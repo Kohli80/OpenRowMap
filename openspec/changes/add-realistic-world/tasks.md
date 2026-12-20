@@ -41,7 +41,7 @@
 
 ## 8. Quality levels (world-rendering)
 
-- [ ] 8.1 Quality controller: levels low, medium and high per R9, automatic drop after 5 seconds below 30 fps, `?quality=` forces a level, level shown in the debug overlay. Verify: unit tests for the drop logic (including no drop when forced, and no raise); `appParams` test for `quality`; Readme debug parameter table updated.
+- [x] 8.1 Quality controller: levels low, medium and high per R9, automatic drop after 5 seconds below 30 fps, `?quality=` forces a level, level shown in the debug overlay. Verify: unit tests for the drop logic (including no drop when forced, and no raise); `appParams` test for `quality`; Readme debug parameter table updated.
 
 ## 9. Integration
 

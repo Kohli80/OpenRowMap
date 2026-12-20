@@ -8,7 +8,7 @@ import { SimRowerSource } from './rower/simRower';
 import { Session } from './session/session';
 import { TabletMode } from './tabletMode';
 import { DistanceSmoother } from './world/distanceSmoother';
-import { defaultQuality } from './world/qualityController';
+import { QualityController, defaultQuality } from './world/qualityController';
 import { createWorld } from './world/world';
 
 const ROUTE_ID = 'linz-ottensheim';
@@ -18,7 +18,11 @@ const HUD_INTERVAL_MS = 250;
 export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, params: AppParams): Promise<void> {
   const hud = new Hud(hudRoot);
   const route = await loadRoute(ROUTE_ID);
-  const world = await createWorld(canvas, route, { dir: routeDir(ROUTE_ID), quality: params.quality ?? defaultQuality() });
+  const startQuality = params.quality ?? defaultQuality();
+  const world = await createWorld(canvas, route, { dir: routeDir(ROUTE_ID), quality: startQuality });
+  // Automatic quality (design R9): drops a level after 5 s below 30 fps; ?quality= forces a level.
+  const quality = new QualityController(startQuality, params.quality !== undefined, performance.now(), (level) => world.setQuality(level));
+  document.addEventListener('visibilitychange', () => quality.reset(performance.now()));
   const endLabel = route.meta.end.label;
   hud.setRoute(route.meta.name, endLabel, route.meta.attribution);
 
@@ -138,6 +142,7 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
     last = now;
     const strokeRate = session.state === 'rowing' ? store.metrics.strokeRate : 0;
     world.frame(dt * clockScale, smoother.valueAt(now), strokeRate);
+    quality.frame(now);
 
     frames++;
     if (now - fpsSince >= 1000) {

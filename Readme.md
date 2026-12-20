@@ -84,7 +84,10 @@ If the browser cannot use Bluetooth (no Web Bluetooth, not HTTPS/localhost, Blue
 | `?sim=1` | Start the simulated rower right away, without the start screen |
 | `&speed=N` | Simulation N times faster (1-100) |
 | `?at=3500` | Show the world standing at 3500 m along the route, without a rower, to check views |
-| `?debug=1` | Overlay with frames per second, session state and raw rower data |
+| `?debug=1` | Overlay with frames per second, quality level, detail textures held, draw calls, trees, session state and raw rower data |
+| `?quality=low\|medium\|high` | Force a quality level and turn off the automatic adjustment |
+
+Quality levels: the app starts at **medium** on touch devices and **high** otherwise. If the frame rate stays below 30 fps for 5 seconds, it drops one level (never back up during a session). **high** has water reflections, 12 detail images and trees up to 900 m; **medium** 8 images and 650 m; **low** 5 images, 400 m and a pixel ratio of 1.
 
 ### Nextcloud sync
 

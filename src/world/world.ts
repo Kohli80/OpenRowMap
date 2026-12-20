@@ -24,6 +24,8 @@ export interface World {
   readonly renderer: THREE.WebGLRenderer;
   /** Debug text: quality level, detail textures held, draw calls. */
   stats(): string;
+  /** Switch the quality level at runtime (design R9). */
+  setQuality(level: QualityLevel): void;
 }
 
 export interface WorldOptions {
@@ -33,7 +35,8 @@ export interface WorldOptions {
 }
 
 export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute, options: WorldOptions): Promise<World> {
-  const quality = QUALITY_SETTINGS[options.quality];
+  let level = options.quality;
+  let quality = QUALITY_SETTINGS[level];
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, quality.maxPixelRatio));
 
@@ -81,8 +84,18 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
   let time = 0;
   return {
     renderer,
+    setQuality(next) {
+      if (next === level) return;
+      level = next;
+      quality = QUALITY_SETTINGS[next];
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, quality.maxPixelRatio));
+      resize();
+      streamer.setLimit(quality.detailTextures);
+      trees.setRange(quality.treeRange);
+      water.setReflection(quality.reflection);
+    },
     stats: () =>
-      [`quality        ${options.quality}`, `detail tex     ${streamer.count}/${quality.detailTextures}`, `draw calls     ${renderer.info.render.calls}`, `render passes  ${1 + water.extraPasses}`, `trees          ${trees.count}`].join('\n'),
+      [`quality        ${level}`, `detail tex     ${streamer.count}/${quality.detailTextures}`, `draw calls     ${renderer.info.render.calls}`, `render passes  ${1 + water.extraPasses}`, `trees          ${trees.count}`].join('\n'),
     frame(dt, distance, strokeRate) {
       time += dt;
       const pose = route.path.poseAt(distance);
