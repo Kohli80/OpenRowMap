@@ -31,8 +31,8 @@
 
 ## 6. Trees (route-data, world-rendering)
 
-- [ ] 6.1 Build step: rasterise OSM forest, wood and scrub areas within the corridor into `vegetation.bin` on a 10 m grid (R5). Verify: unit test of the rasteriser on a known polygon; the preview image shows the mask over the base image.
-- [ ] 6.2 Runtime: instanced broadleaf and conifer trees placed deterministically in mask cells within the quality level's range, rebuilt per 200 m cell, with a fade at the edge (R5). Verify: unit test that placement is deterministic and stays inside the mask; screenshot of a forested bank shows a tree silhouette.
+- [x] 6.1 Build step: rasterise OSM forest, wood and scrub areas within the corridor into `vegetation.bin` on a 10 m grid (R5). Verify: unit test of the rasteriser on a known polygon; the preview image shows the mask over the base image.
+- [x] 6.2 Runtime: instanced broadleaf and conifer trees placed deterministically in mask cells within the quality level's range, rebuilt per 200 m cell, with a fade at the edge (R5). Verify: unit test that placement is deterministic and stays inside the mask; screenshot of a forested bank shows a tree silhouette.
 
 ## 7. Bridges and weirs (route-data, world-rendering)
 

@@ -53,6 +53,7 @@ See proposal.md for the motivation. Current state after `add-danube-rowing-mvp`:
 - The app places trees with deterministic jitter (seeded by cell) in mask cells around the boat, rebuilt as the boat moves (per 200 m cell). Tree range: high 900 m, medium 650 m, low 400 m. Density: about one tree per 60 m², thinned with distance.
 - Trees are two low-poly instanced meshes (broadleaf and conifer, mixed by height above the river), with varying scale and colour, on the terrain height under each tree. One draw call per tree type.
 - Beyond tree range the orthophoto shows the forest from above. A short fade avoids trees popping in.
+- Implementation notes: trees beyond 250 m use a coarse model (20 instead of 80 crown triangles), which raised the high level from 34 to 49 fps in the software renderer. The reflection pass drops trees beyond 300 m in the vertex shader instead of rebuilding instances. Tree bases use the exact mesh triangles of the terrain, not bilinear interpolation, so trunks stand exactly on the drawn ground. Heights are 12–28 m, median about 20 m.
 
 ### R6. Crossings from OSM, drawn as simple solids
 - Bridges: OSM ways with `bridge=*` and `highway` or `railway` that cross the route's water polygons. The asset stores the centreline across the water, deck width (from `width`, else by road type), deck height (terrain height at both banks, interpolated) and pier spacing. The app draws the deck as a box strip with railings and piers down to the river bed.

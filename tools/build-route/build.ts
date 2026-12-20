@@ -14,6 +14,7 @@ import { fetchRiverAreas, fetchRiverLines, toPolygons, type BBox } from './lib/o
 import { chaikin, nearestNode, resample, shortestPath, smoothWaterLevel, trimEnd, type PathSample } from './lib/path.ts';
 import { chunksNear, drawPolyline, encodeJpeg, orthoImage } from './lib/ortho.ts';
 import { writePreview } from './lib/preview.ts';
+import { fetchVegetation, packBits, rasteriseUnion } from './lib/vegetation.ts';
 import { clipRing, openRing, rasterise, subdivide, triangulate, type LocalPolygon } from './lib/water.ts';
 
 interface RouteDefinition {
@@ -54,6 +55,8 @@ const ORTHO_DETAIL_PIXELS = 1600;
 const DETAIL_RADIUS = 1500;
 /** Buildings, trees and crossings are kept within this distance of the path (spec route-data). */
 const CORRIDOR = 1500;
+/** Vegetation mask resolution in metres. */
+const VEGETATION_CELL = 10;
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, '..', '..');
@@ -237,7 +240,52 @@ async function main(): Promise<void> {
   writeFileSync(join(outDir, 'buildings.bin'), Buffer.from(encodeBuildings(buildings).buffer));
   console.log(`  buildings: ${buildings.length} within ${CORRIDOR} m of the path`);
 
-  // 10. Write the asset.
+  // 10. Vegetation: OSM forest, wood and scrub on a 10 m grid, without water, within the corridor (design R5).
+  const vegGrid = {
+    width: Math.floor(sizeX / VEGETATION_CELL) + 1,
+    height: Math.floor(sizeZ / VEGETATION_CELL) + 1,
+    minX,
+    minZ,
+    cellSize: VEGETATION_CELL,
+  };
+  const vegPolygons = (await fetchVegetation(join(cache, 'osm'), corridorBox, lonLatInside)).map((p) => ({
+    outer: openRing(p.outer.map(proj.toLocal)),
+    holes: p.holes.map((h) => openRing(h.map(proj.toLocal))),
+  }));
+  const vegMask = rasteriseUnion(vegPolygons, vegGrid);
+  const waterAt = (p: Vec2) => {
+    const c = Math.round((p.x - minX) / def.cellSize);
+    const r = Math.round((p.z - minZ) / def.cellSize);
+    return mask[r * grid.width + c] === 1;
+  };
+  let vegCells = 0;
+  for (let r = 0; r < vegGrid.height; r++) {
+    for (let c = 0; c < vegGrid.width; c++) {
+      const i = r * vegGrid.width + c;
+      if (!vegMask[i]) continue;
+      const p = { x: minX + c * VEGETATION_CELL, z: minZ + r * VEGETATION_CELL };
+      if (waterAt(p) || distanceToPath(p) > CORRIDOR) vegMask[i] = 0;
+      else vegCells++;
+    }
+  }
+  writeFileSync(join(outDir, 'vegetation.bin'), packBits(vegMask));
+  // Debug: the mask tinted green over the base image.
+  const vegImage = { ...baseImage, rgb: Buffer.from(baseImage.rgb) };
+  for (let j = 0; j < vegImage.height; j++) {
+    for (let i = 0; i < vegImage.width; i++) {
+      const c = Math.round((i + 0.5) * ORTHO_BASE_MPP / VEGETATION_CELL);
+      const r = Math.round((j + 0.5) * ORTHO_BASE_MPP / VEGETATION_CELL);
+      if (c >= vegGrid.width || r >= vegGrid.height || !vegMask[r * vegGrid.width + c]) continue;
+      const o = (j * vegImage.width + i) * 3;
+      vegImage.rgb[o] = vegImage.rgb[o] >> 1;
+      vegImage.rgb[o + 1] = Math.min(255, (vegImage.rgb[o + 1] >> 1) + 110);
+      vegImage.rgb[o + 2] = vegImage.rgb[o + 2] >> 1;
+    }
+  }
+  writeFileSync(join(debugDir, 'vegetation.jpg'), await encodeJpeg(vegImage, 85));
+  console.log(`  vegetation: ${vegPolygons.length} OSM areas, ${((vegCells * VEGETATION_CELL ** 2) / 1e6).toFixed(1)} km² in the corridor`);
+
+  // 11. Write the asset.
   let minH = Infinity;
   let maxH = -Infinity;
   for (const h of heights) {
@@ -280,6 +328,7 @@ async function main(): Promise<void> {
     water: { file: 'water.bin', vertexCount: mesh.vertices.length, indexCount: indices.length },
     ortho,
     buildings: { file: 'buildings.bin', count: buildings.length },
+    vegetation: { file: 'vegetation.bin', ...vegGrid },
     attribution: ATTRIBUTION,
   };
   writeFileSync(join(outDir, 'route.json'), JSON.stringify(meta, null, 2) + '\n');
@@ -287,7 +336,7 @@ async function main(): Promise<void> {
   writeFileSync(join(outDir, 'terrain.bin'), Buffer.from(terrain.buffer));
   writeFileSync(join(outDir, 'water.bin'), Buffer.concat([Buffer.from(water.buffer), Buffer.from(indices.buffer)]));
 
-  // 11. Debug output and checks.
+  // 12. Debug output and checks.
   writeDebugGeoJson(join(debugDir, 'debug.geojson'), samples, clipped, def, proj.toLonLat);
   writePreview(join(debugDir, 'preview.png'), grid, heights, mask, samples, [
     { p: startLocal, rgb: [40, 200, 60] },
@@ -320,6 +369,7 @@ async function main(): Promise<void> {
     ['path on water', onWater > 0.98, `${(onWater * 100).toFixed(1)} %`],
     ['water rises upstream', waterLevel[waterLevel.length - 1] >= waterLevel[0], `${waterLevel[0].toFixed(1)} -> ${waterLevel[waterLevel.length - 1].toFixed(1)} m`],
     ['heights plausible', minH > 150 && maxH > 450 && maxH < 1200, `${minH.toFixed(0)} .. ${maxH.toFixed(0)} m`],
+    ['vegetation', vegCells > 10000, `${vegCells} cells`],
     ['buildings', buildings.length > 1000, `${buildings.length}`],
     ['water mesh', mesh.indices.length > 0, `${mesh.vertices.length} vertices, ${mesh.indices.length / 3} triangles`],
     ['startup size', budget.startupOk, formatMB(budget.startup)],

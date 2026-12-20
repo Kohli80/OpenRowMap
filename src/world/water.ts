@@ -16,7 +16,7 @@ export interface Water {
     scene: THREE.Scene,
     camera: THREE.PerspectiveCamera,
     waterLevel: number,
-    excluded: THREE.Object3D[],
+    hooks?: { before?: () => void; after?: () => void },
   ): void;
   setReflection(on: boolean): void;
   /** Render passes the water adds per frame (0 or 1), for the debug overlay. */
@@ -177,7 +177,7 @@ export function buildWater(route: LoadedRoute, reflectionOn: boolean): Water {
       reflection = on;
       if (!on) target.setSize(1, 1);
     },
-    update(time, renderer, scene, camera, waterLevel, excluded) {
+    update(time, renderer, scene, camera, waterLevel, hooks) {
       material.uniforms.time.value = time;
       material.uniforms.useReflection.value = reflection ? 1 : 0;
       if (!reflection) return;
@@ -188,14 +188,15 @@ export function buildWater(route: LoadedRoute, reflectionOn: boolean): Water {
       if (target.width !== w || target.height !== h) target.setSize(w, h);
 
       if (!mirror.setup(camera, waterLevel, textureMatrix)) return;
-      const hidden = [mesh, ...excluded].filter((o) => o.visible);
-      for (const o of hidden) o.visible = false;
+      mesh.visible = false;
+      hooks?.before?.();
       const previous = renderer.getRenderTarget();
       renderer.setRenderTarget(target);
       renderer.clear();
       renderer.render(scene, mirror.camera);
       renderer.setRenderTarget(previous);
-      for (const o of hidden) o.visible = true;
+      hooks?.after?.();
+      mesh.visible = true;
     },
   };
 }

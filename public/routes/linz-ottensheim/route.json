@@ -237,6 +237,14 @@
     "file": "buildings.bin",
     "count": 12748
   },
+  "vegetation": {
+    "file": "vegetation.bin",
+    "width": 1503,
+    "height": 793,
+    "minX": -12540,
+    "minZ": -5120,
+    "cellSize": 10
+  },
   "attribution": [
     "© OpenStreetMap contributors (ODbL)",
     "Orthofoto: © basemap.at (CC BY 4.0)",

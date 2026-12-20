@@ -8,11 +8,14 @@ import { OrthoStreamer, loadImageTexture } from './orthoStreamer';
 import { QUALITY_SETTINGS, type QualityLevel } from './quality';
 import { HORIZON_COLOR, SUN_COLOR, SUN_DIRECTION, buildSky } from './sky';
 import { buildTerrain } from './terrain';
+import { buildTrees } from './trees';
 import { buildWater } from './water';
 
 /** Exponential haze: about 9 % at 1 km, 43 % at 2.5 km, 76 % at 4 km, hiding the terrain edge. */
 const FOG_DENSITY = 0.0003;
 const FAR = 9000;
+/** Trees drawn in the water reflection, metres from the camera (design R7). */
+const REFLECTED_TREES = 300;
 
 export interface World {
   /** Advance and draw one frame. `distance` is the smoothed session distance in metres. */
@@ -52,6 +55,8 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
   const terrain = buildTerrain(route, baseTexture);
   scene.add(terrain.group);
   scene.add(buildBuildings(route, terrain));
+  const trees = buildTrees(route, terrain.heightAt, quality.treeRange);
+  scene.add(trees.group);
   const streamer = new OrthoStreamer(options.dir, route.meta.ortho, terrain.chunks, renderer, baseTexture, quality.detailTextures);
   const water = buildWater(route, quality.reflection);
   scene.add(water.mesh);
@@ -75,7 +80,7 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
   return {
     renderer,
     stats: () =>
-      [`quality        ${options.quality}`, `detail tex     ${streamer.count}/${quality.detailTextures}`, `draw calls     ${renderer.info.render.calls}`, `render passes  ${1 + water.extraPasses}`].join('\n'),
+      [`quality        ${options.quality}`, `detail tex     ${streamer.count}/${quality.detailTextures}`, `draw calls     ${renderer.info.render.calls}`, `render passes  ${1 + water.extraPasses}`, `trees          ${trees.count}`].join('\n'),
     frame(dt, distance, strokeRate) {
       time += dt;
       const pose = route.path.poseAt(distance);
@@ -86,8 +91,12 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
       chase.update(pose, dt);
       sky.position.copy(camera.position);
       camera.updateMatrixWorld();
-      water.update(time, renderer, scene, camera, pose.y, []);
+      water.update(time, renderer, scene, camera, pose.y, {
+        before: () => trees.setMaxDistance(REFLECTED_TREES),
+        after: () => trees.setMaxDistance(Infinity),
+      });
       streamer.update(pose.x, pose.z, performance.now());
+      trees.update(pose.x, pose.z, pose.y);
       renderer.render(scene, camera);
     },
   };

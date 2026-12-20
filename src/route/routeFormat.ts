@@ -95,6 +95,15 @@ export interface VegetationMeta {
   minZ: number;
 }
 
+/** True if the vegetation mask is set at the grid vertex nearest to (x, z). */
+export function isVegetation(meta: VegetationMeta, bits: Uint8Array, x: number, z: number): boolean {
+  const c = Math.round((x - meta.minX) / meta.cellSize);
+  const r = Math.round((z - meta.minZ) / meta.cellSize);
+  if (c < 0 || r < 0 || c >= meta.width || r >= meta.height) return false;
+  const i = r * meta.width + c;
+  return (bits[i >> 3] & (1 << (i & 7))) !== 0;
+}
+
 /** One building in buildings.bin. Rings are open; the first is the outer ring. */
 export interface Building {
   base: number;

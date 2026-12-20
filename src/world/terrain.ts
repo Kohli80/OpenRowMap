@@ -100,10 +100,13 @@ export function buildTerrain(route: LoadedRoute, baseTexture: THREE.Texture | nu
     const r = Math.floor(fr);
     const tx = fc - c;
     const tz = fr - r;
-    const i = r * width + c;
-    const top = h[i] * (1 - tx) + h[i + 1] * tx;
-    const bottom = h[i + width] * (1 - tx) + h[i + width + 1] * tx;
-    return top * (1 - tz) + bottom * tz;
+    const a = h[r * width + c];
+    const b = h[r * width + c + 1];
+    const d = h[(r + 1) * width + c];
+    const e = h[(r + 1) * width + c + 1];
+    // Same split as the mesh: triangles (a, d, b) and (b, d, e), diagonal from b to d.
+    if (tx + tz <= 1) return a + (b - a) * tx + (d - a) * tz;
+    return e + (d - e) * (1 - tx) + (b - e) * (1 - tz);
   };
 
   return { group, chunks, heightAt };

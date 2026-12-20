@@ -116,7 +116,8 @@ describe('Linz-Ottensheim buildings', () => {
     return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
   };
   const meta: RouteMeta = JSON.parse(readFileSync(`${dir}/route.json`, 'utf8'));
-  const route = parseRoute(meta, {
+  // Vegetation is not needed here.
+  const route = parseRoute({ ...meta, vegetation: undefined }, {
     path: file('path.bin'),
     terrain: file('terrain.bin'),
     water: file('water.bin'),
