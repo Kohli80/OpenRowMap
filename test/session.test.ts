@@ -1,0 +1,180 @@
+import { describe, expect, it } from 'vitest';
+import { MetricsStore } from '../src/rower/rowerSource';
+import { SimRowerModel } from '../src/rower/simRower';
+import { Session, type SessionSummary } from '../src/session/session';
+import type { RowerMetrics } from '../src/rower/types';
+
+/** Session with a manual clock in seconds. */
+function setup(routeLength = 13_000) {
+  let t = 0;
+  const session = new Session({ routeLength, now: () => t * 1000 });
+  const store = new MetricsStore();
+  return {
+    session,
+    feed: (m: RowerMetrics) => session.update(store.merge(m)),
+    advance: (seconds: number) => (t += seconds),
+  };
+}
+
+describe('Session distance (4.1)', () => {
+  it('starts at 0 m when the monitor already shows distance', () => {
+    const { session, feed } = setup();
+    feed({ totalDistance: 350, strokeRate: 0, strokeCount: 40 });
+    expect(session.distance).toBe(0);
+    feed({ totalDistance: 360 });
+    expect(session.distance).toBe(10);
+  });
+
+  it('continues from the same distance after a monitor reset', () => {
+    const { session, feed } = setup();
+    feed({ totalDistance: 1000 });
+    feed({ totalDistance: 1500 }); // 500 m rowed
+    feed({ totalDistance: 0 }); // monitor reset
+    expect(session.distance).toBe(500);
+    feed({ totalDistance: 20 });
+    expect(session.distance).toBe(520);
+  });
+
+  it('never goes backwards', () => {
+    const { session, feed } = setup();
+    feed({ totalDistance: 100 });
+    feed({ totalDistance: 180 });
+    feed({ totalDistance: 179 });
+    expect(session.distance).toBe(80);
+  });
+
+  it('ignores updates without a distance', () => {
+    const { session, feed } = setup();
+    feed({ strokeRate: 20, strokeCount: 1 });
+    expect(session.distance).toBe(0);
+  });
+});
+
+describe('Session timing (4.2)', () => {
+  it('stays at 0:00 until the first stroke', () => {
+    const { session, feed, advance } = setup();
+    feed({ totalDistance: 0, strokeRate: 0, strokeCount: 12 });
+    advance(30);
+    feed({ totalDistance: 0, strokeRate: 0, strokeCount: 12 });
+    expect(session.state).toBe('waiting');
+    expect(session.elapsed).toBe(0);
+  });
+
+  it('starts the clock with the first stroke', () => {
+    const { session, feed, advance } = setup();
+    feed({ totalDistance: 0, strokeRate: 0, strokeCount: 12 });
+    advance(10);
+    feed({ strokeRate: 0, strokeCount: 13 }); // first stroke counted
+    expect(session.state).toBe('rowing');
+    advance(42);
+    expect(session.elapsed).toBe(42);
+  });
+
+  it('starts the clock on stroke rate or distance when the rower has no stroke count', () => {
+    const a = setup();
+    a.feed({ strokeRate: 18 });
+    expect(a.session.state).toBe('rowing');
+
+    const b = setup();
+    b.feed({ totalDistance: 50 });
+    b.feed({ totalDistance: 53 });
+    expect(b.session.state).toBe('rowing');
+  });
+
+  it('pauses while disconnected and freezes progress', () => {
+    const { session, feed, advance } = setup();
+    feed({ totalDistance: 0, strokeRate: 24, strokeCount: 0 });
+    advance(60);
+    feed({ totalDistance: 250 });
+    session.setConnected(false);
+    advance(120); // away for 2 minutes
+    feed({ totalDistance: 900 }); // ignored while disconnected
+    expect(session.elapsed).toBe(60);
+    expect(session.distance).toBe(250);
+
+    session.setConnected(true);
+    advance(10);
+    expect(session.elapsed).toBe(70);
+  });
+
+  it('continues from the same position after reconnecting, whatever the rower reports', () => {
+    const { session, feed } = setup();
+    feed({ totalDistance: 0, strokeRate: 24 });
+    feed({ totalDistance: 400 });
+    session.setConnected(false);
+    session.setConnected(true);
+    feed({ totalDistance: 650 }); // rower kept counting while we were away
+    expect(session.distance).toBe(400);
+    feed({ totalDistance: 660 });
+    expect(session.distance).toBe(410);
+
+    session.setConnected(false);
+    session.setConnected(true);
+    feed({ totalDistance: 0 }); // rower was switched off and on
+    feed({ totalDistance: 5 });
+    expect(session.distance).toBe(415);
+  });
+});
+
+describe('Session finish (4.2)', () => {
+  it('finishes at the route length with a summary', () => {
+    const { session, feed, advance } = setup(1000);
+    const finished: SessionSummary[] = [];
+    session.onFinish((s) => finished.push(s));
+
+    feed({ totalDistance: 0, strokeRate: 24, strokeCount: 0 });
+    advance(130);
+    feed({ totalDistance: 500, strokeRate: 24, strokeCount: 52 });
+    advance(130);
+    feed({ totalDistance: 1012, strokeRate: 24, strokeCount: 104 });
+
+    expect(session.state).toBe('finished');
+    expect(session.distance).toBe(1000); // clamped to the end point
+    expect(session.remaining).toBe(0);
+    expect(finished).toHaveLength(1);
+    expect(finished[0].distance).toBe(1000);
+    expect(finished[0].elapsed).toBe(260);
+    expect(finished[0].avgPace).toBe(130);
+    expect(finished[0].avgStrokeRate).toBe(24);
+  });
+
+  it('stops counting time and distance after finishing', () => {
+    const { session, feed, advance } = setup(100);
+    feed({ totalDistance: 0, strokeRate: 20 });
+    advance(30);
+    feed({ totalDistance: 120 });
+    advance(60);
+    feed({ totalDistance: 300 });
+    expect(session.elapsed).toBe(30);
+    expect(session.distance).toBe(100);
+  });
+
+  it('falls back to averaging stroke rate when there is no stroke count', () => {
+    const { session, feed, advance } = setup(100);
+    feed({ totalDistance: 0, strokeRate: 20 });
+    advance(10);
+    feed({ totalDistance: 50, strokeRate: 24 });
+    advance(10);
+    feed({ totalDistance: 100, strokeRate: 22 });
+    expect(session.summary().avgStrokeRate).toBe(22);
+  });
+});
+
+describe('Session with the simulated rower', () => {
+  it('reaches the end of a 2 km route at a plausible average pace', () => {
+    let t = 0;
+    const session = new Session({ routeLength: 2000, now: () => t * 1000 });
+    const store = new MetricsStore();
+    const model = new SimRowerModel({ seed: 7, rowSeconds: 0 });
+    for (let s = 0; s < 1200 && session.state !== 'finished'; s++) {
+      t += 1;
+      session.update(store.merge(model.step(1)));
+    }
+    const summary = session.summary();
+    expect(session.state).toBe('finished');
+    expect(summary.avgPace!).toBeGreaterThan(115);
+    expect(summary.avgPace!).toBeLessThan(145);
+    expect(summary.avgStrokeRate!).toBeGreaterThan(21);
+    expect(summary.avgStrokeRate!).toBeLessThan(27);
+  });
+});

@@ -26,8 +26,8 @@ Development continues with the simulated rower (3.3) in the meantime. Tasks that
 
 ## 4. Session logic
 
-- [ ] 4.1 Implement session distance with a start offset and a re-offset when the reported total drops (D4). Verify: unit tests for a non-zero start distance and a monitor reset.
-- [ ] 4.2 Implement elapsed time that starts on the first stroke and pauses while disconnected, plus finish detection at the route length. Verify: unit tests for each case.
+- [x] 4.1 Implement session distance with a start offset and a re-offset when the reported total drops (D4). Verify: unit tests for a non-zero start distance and a monitor reset.
+- [x] 4.2 Implement elapsed time that starts on the first stroke and pauses while disconnected, plus finish detection at the route length. Verify: unit tests for each case.
 
 ## 5. Route data (route-data)
 
