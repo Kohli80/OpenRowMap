@@ -50,7 +50,7 @@
 
 ## 10. Integration
 
-- [ ] 10.1 Rebuild the Linz–Ottensheim asset and commit it with the app. Verify: all route build checks pass, the size budget passes, `npm test`, `npm run build` and `openspec validate --strict` succeed.
+- [x] 10.1 Rebuild the Linz–Ottensheim asset and commit it with the app. Verify: all route build checks pass, the size budget passes, `npm test`, `npm run build` and `openspec validate --strict` succeed.
 - [ ] 10.2 Full ride on the tablet with automatic quality. Verify: the frame rate stays at or above 30 fps for the whole route and the level it settles on is noted. (Needs the tablet.)
 
 ## Workflow follow-up
