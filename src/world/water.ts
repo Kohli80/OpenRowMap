@@ -135,7 +135,7 @@ const fragmentShader = /* glsl */ `
         float us = u - 7.5;
         if (us > -1.0 && us < 40.0 && abs(across) < 2.5) {
           float w = 0.12 + 0.03 * max(us, 0.0);
-          foam += 0.35 * speedF * exp(-across * across / w) * exp(-max(us, 0.0) / 10.0) * smoothstep(-1.0, 0.0, us);
+          foam += 0.15 * speedF * exp(-across * across / w) * exp(-max(us, 0.0) / 10.0) * smoothstep(-1.0, 0.0, us);
         }
       }
       // Expanding rings from where the blades entered and left the water.
@@ -152,7 +152,7 @@ const fragmentShader = /* glsl */ `
         float ring = exp(-x * x / (2.0 * width * width)) * exp(-age * 0.4) * (1.0 - age / 6.0);
         g += (d / max(r, 0.01)) * (rp.w * 0.9 * ring * cos(x * 6.2831853 / 0.6) / sqrt(1.0 + r));
         // The puddle itself: a short bright swirl where the blade was.
-        foam += rp.w * 1.0 * exp(-r * r / 0.4) * exp(-age * 2.0);
+        foam += rp.w * 0.4 * exp(-r * r / 0.4) * exp(-age * 2.0);
       }
     }
     vec3 N = normalize(vec3(-g.x, 1.0, -g.y));
@@ -171,7 +171,7 @@ const fragmentShader = /* glsl */ `
     vec3 color = mix(riverColor, reflected, fresnel);
     float glint = pow(max(dot(R, sunDirection), 0.0), 400.0);
     color += sunColor * glint * 2.5;
-    color = mix(color, vec3(0.78, 0.82, 0.82), clamp(foam, 0.0, 0.6));
+    color = mix(color, vec3(0.78, 0.82, 0.82), clamp(foam, 0.0, 0.35));
 
     gl_FragColor = vec4(color, 1.0);
     #include <tonemapping_fragment>
