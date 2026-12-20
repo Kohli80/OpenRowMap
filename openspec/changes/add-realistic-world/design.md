@@ -19,7 +19,7 @@ See proposal.md for the motivation. Current state after `add-danube-rowing-mvp`:
 **Non-Goals:**
 - Photogrammetric 3D (meshes of real buildings) and textured façades. Walls get plain plaster colours.
 - Roof shapes other than flat. The roof photo carries the visual detail.
-- Boat wake, splashes, other boats, people, animated traffic, clouds and day/night or weather changes.
+- Spray and 3D splashes (the wake and ripples are shading only, see R11), other boats, people, animated traffic, clouds and day/night or weather changes.
 - Higher terrain resolution than the current 20 m grid.
 - Ships and moving bridges at the power plant lock.
 
@@ -88,6 +88,14 @@ See proposal.md for the motivation. Current state after `add-danube-rowing-mvp`:
 - `route.json` gets `version: 2` and new sections `ortho`, `buildings`, `vegetation`, `crossings`, each with file names and grid or chunk layout.
 - The app refuses version 1 with a clear error instead of drawing a half-empty world. The Linz–Ottensheim asset is rebuilt and committed.
 - `.gitattributes` adds `*.jpg binary`. Git holds the 30–40 MB of detail images; this is acceptable for one route, and Git LFS can come later if more routes are added.
+
+### R11. Wake and oar ripples in the water shader
+- Added after the first review: the user asked for waves from the boat and the oars.
+- Both only change the water normal (and add a little foam brightness), so they need no extra geometry or render pass and run at every quality level. They are evaluated only within about 80 m of the boat.
+- **Wake:** in the boat's frame, a Kelvin wedge (arms at 19.5° from the course) starting at the bow, with short divergent waves along the arms, fading with distance behind the boat; a narrow foam trail behind the stern. Strength follows the boat speed, which the world takes from the smoothed distance.
+- **Ripples:** at each catch and each finish the world records both blade positions (from the oar pose and the boat transform) in a ring buffer of 16 sources (world position, start time, strength). The shader draws expanding ring wave packets from each source, fading over about 6 seconds, with brief foam at the catch. Sources are fixed in the world, so they fall behind the boat.
+- Alternative: a simulated height field around the boat (render-to-texture wave equation). Rejected: an extra pass every frame and a moving simulation window for a modest gain at this camera distance.
+- Implementation notes: the world passes the boat position, direction and speed each frame (`setBoat`) and calls `addRipple` for both blades on each catch (strength 1, with foam) and finish (0.6). Each frame the water copies the live sources (younger than 6 s) to the front of the uniform array and passes their count, so the shader loops only over those. The wake is evaluated within 80 m, only near the wedge arms and the trail; the rings only within 40 m of the boat and 10 m of their source. With a 4× CPU throttle in SwiftShader at high quality the frame rate stayed at 22–27 fps with the wake, against 23–24 fps without. The first version, which skipped none of this, cost about 20 %.
 
 ## Risks / Trade-offs
 

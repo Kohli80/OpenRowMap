@@ -43,10 +43,15 @@
 
 - [x] 8.1 Quality controller: levels low, medium and high per R9, automatic drop after 5 seconds below 30 fps, `?quality=` forces a level, level shown in the debug overlay. Verify: unit tests for the drop logic (including no drop when forced, and no raise); `appParams` test for `quality`; Readme debug parameter table updated.
 
-## 9. Integration
+## 9. Wake and oar ripples (world-rendering)
 
-- [ ] 9.1 Rebuild the Linz–Ottensheim asset and commit it with the app. Verify: all route build checks pass, the size budget passes, `npm test`, `npm run build` and `openspec validate --strict` succeed.
-- [ ] 9.2 Full ride on the tablet with automatic quality. Verify: the frame rate stays at or above 30 fps for the whole route and the level it settles on is noted. (Needs the tablet.)
+- [x] 9.1 Blade entry and exit events from the stroke animation, with blade world positions from the oar pose and boat transform (R11). Verify: unit tests that a catch and a finish fire once per stroke, none while resting, and that the blade positions lie about 2.6 m to each side of the boat.
+- [x] 9.2 Wake and ring ripples in the water shader, driven by boat speed and a ring buffer of 16 ripple sources (R11). Verify: screenshots while rowing with `?sim=1` show the V-shaped wake and ripple pairs falling behind the boat; with the boat at rest none form; frame rate at high quality stays within 10 % of the value before.
+
+## 10. Integration
+
+- [ ] 10.1 Rebuild the Linz–Ottensheim asset and commit it with the app. Verify: all route build checks pass, the size budget passes, `npm test`, `npm run build` and `openspec validate --strict` succeed.
+- [ ] 10.2 Full ride on the tablet with automatic quality. Verify: the frame rate stays at or above 30 fps for the whole route and the level it settles on is noted. (Needs the tablet.)
 
 ## Workflow follow-up
 

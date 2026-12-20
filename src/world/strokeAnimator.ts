@@ -13,6 +13,13 @@ export interface OarPose {
   slide: number;
 }
 
+export interface StrokeEvents {
+  /** Blades entered the water. */
+  catch: boolean;
+  /** Blades left the water. */
+  finish: boolean;
+}
+
 const CATCH = -0.85;
 const FINISH = 0.55;
 const RECOVERY_LIFT = 0.25;
@@ -29,13 +36,24 @@ export class StrokeAnimator {
   private cycles = 0;
   private blend = 0; // 0 = resting, 1 = rowing
 
-  /** Advance by `dt` seconds at `strokeRate` strokes per minute. */
-  update(dt: number, strokeRate: number | undefined): void {
+  /**
+   * Advance by `dt` seconds at `strokeRate` strokes per minute. Reports whether the blades
+   * entered the water (catch, start of the drive) or left it (finish) during this step.
+   */
+  update(dt: number, strokeRate: number | undefined): StrokeEvents {
     const rowing = strokeRate !== undefined && strokeRate > 0;
+    const before = this.cycles;
     if (rowing) this.cycles += (strokeRate / 60) * dt;
+    // Only strokes the oars really show: not while easing in from or out to rest.
+    const visible = rowing && this.blend > 0.5;
+    const events: StrokeEvents = {
+      catch: visible && Math.floor(this.cycles) > Math.floor(before),
+      finish: visible && Math.floor(this.cycles - DRIVE_FRACTION) > Math.floor(before - DRIVE_FRACTION),
+    };
     const target = rowing ? 1 : 0;
     this.blend += (target - this.blend) * (1 - Math.exp(-dt / SETTLE_TIME));
     if (!rowing && this.blend < 0.01) this.blend = 0;
+    return events;
   }
 
   /** Number of completed stroke cycles so far. */

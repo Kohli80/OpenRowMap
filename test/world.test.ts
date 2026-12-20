@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DistanceSmoother } from '../src/world/distanceSmoother';
-import { StrokeAnimator } from '../src/world/strokeAnimator';
+import { bladePositions } from '../src/world/boat';
+import { DRIVE_FRACTION, StrokeAnimator } from '../src/world/strokeAnimator';
 
 describe('DistanceSmoother (6.4)', () => {
   /** Rower reporting `speed` m/s once per second, rendered at 60 fps. */
@@ -86,5 +87,52 @@ describe('StrokeAnimator (6.3)', () => {
     }
     expect(Math.min(...lifts)).toBeLessThan(0.01);
     expect(Math.max(...lifts)).toBeGreaterThan(0.2);
+  });
+});
+
+describe('blade entry and exit (9.1)', () => {
+  it('fires one catch and one finish per stroke while rowing', () => {
+    const a = new StrokeAnimator();
+    let catches = 0;
+    let finishes = 0;
+    const times: Array<{ t: number; kind: string }> = [];
+    for (let t = 0; t < 60; t += 1 / 60) {
+      const e = a.update(1 / 60, 24);
+      if (e.catch) (catches++, times.push({ t, kind: 'catch' }));
+      if (e.finish) (finishes++, times.push({ t, kind: 'finish' }));
+    }
+    // 24 strokes in 60 s; the first may be lost while the oars ease in from rest.
+    expect(catches).toBeGreaterThanOrEqual(22);
+    expect(catches).toBeLessThanOrEqual(24);
+    expect(Math.abs(catches - finishes)).toBeLessThanOrEqual(1);
+    // A finish follows each catch after the drive: 40 % of 2.5 s.
+    const firstCatch = times.find((x) => x.kind === 'catch')!;
+    const nextFinish = times.find((x) => x.kind === 'finish' && x.t > firstCatch.t)!;
+    expect(nextFinish.t - firstCatch.t).toBeCloseTo(DRIVE_FRACTION * 2.5, 1);
+  });
+
+  it('fires nothing while resting', () => {
+    const a = new StrokeAnimator();
+    for (let t = 0; t < 10; t += 1 / 60) {
+      const e = a.update(1 / 60, 0);
+      expect(e.catch || e.finish).toBe(false);
+    }
+  });
+
+  it('puts the blades about 2.6 m to each side of the boat, ahead at the catch', () => {
+    // Boat at the origin, heading 0 (bow along +z).
+    const [left, right] = bladePositions(-0.85, 0, 0, 0);
+    expect(left[0]).toBeCloseTo(-right[0]);
+    expect(Math.hypot(...right)).toBeGreaterThan(2.3);
+    expect(Math.hypot(...right)).toBeLessThan(2.8);
+    expect(right[1]).toBeGreaterThan(1); // towards the bow at the catch
+    expect(bladePositions(0.55, 0, 0, 0)[1][1]).toBeLessThan(0); // towards the stern at the finish
+  });
+
+  it('turns with the boat', () => {
+    // Heading +90°: the bow points along +x, so the right blade (+x in the boat frame) moves to -z.
+    const [, right] = bladePositions(0, 100, 50, Math.PI / 2);
+    expect(right[0]).toBeCloseTo(100);
+    expect(right[1]).toBeLessThan(50 - 2);
   });
 });

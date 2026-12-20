@@ -13,6 +13,7 @@ The MVP world is terrain shaded with green and grey colour ramps plus a flat blu
 - Trees appear as low-poly 3D trees inside forest areas near the boat, so the banks have a real silhouette from water level.
 - Bridges and weirs on the route appear as 3D structures.
 - The water gets moving waves, sun glints and reflections of the banks and sky, in a colour close to the Danube.
+- The boat leaves a V-shaped wake, and the blades leave spreading ripples where they enter and leave the water.
 - The sky becomes a sky with a sun, with matching light and distance haze.
 - The app picks a quality level that keeps at least 30 fps on the tablet: it drops reflections, tree range and texture detail when the frame rate is too low. `?quality=low|medium|high` forces a level.
 - The attribution adds basemap.at.

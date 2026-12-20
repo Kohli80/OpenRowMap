@@ -70,6 +70,17 @@ The system SHALL render the water with moving waves, sun glints and a colour clo
 - **WHEN** the quality level is high
 - **THEN** the banks, buildings and sky are mirrored in the water, distorted by the waves
 
+### Requirement: Boat and oars disturb the water
+The system SHALL show a V-shaped wake behind the moving boat that grows with its speed, and SHALL show ripples spreading from where the blades enter and leave the water on each stroke. The ripples SHALL stay where they formed while the boat moves on.
+
+#### Scenario: Rowing steadily
+- **WHEN** the boat moves at rowing speed
+- **THEN** a V-shaped wake trails behind it, and each stroke leaves a pair of spreading ripples on both sides that fall behind the boat and fade within seconds
+
+#### Scenario: Boat at rest
+- **WHEN** the boat stops and the oars rest
+- **THEN** no new wake or ripples form and the existing ones fade out
+
 ### Requirement: Sky with sun and haze
 The system SHALL render a sky with a visible sun position, light the scene from that sun, and fade distant scenery towards the horizon colour of the sky.
 

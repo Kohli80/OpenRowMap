@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { LoadedRoute } from '../route/route';
-import { buildBoat } from './boat';
+import { bladePositions, buildBoat } from './boat';
 import { buildBuildings } from './buildings';
 import { buildCrossings } from './crossings';
 import { ChaseCamera } from './chaseCamera';
@@ -82,6 +82,9 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
   resize();
 
   let time = 0;
+  // Boat speed for the wake, smoothed from the distance (design R11).
+  let lastDistance: number | undefined;
+  let speed = 0;
   return {
     renderer,
     setQuality(next) {
@@ -99,8 +102,19 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
     frame(dt, distance, strokeRate) {
       time += dt;
       const pose = route.path.poseAt(distance);
-      strokes.update(dt, strokeRate);
+      const events = strokes.update(dt, strokeRate);
       boat.setOars(strokes.pose);
+      if (dt > 0) {
+        const raw = lastDistance === undefined ? 0 : Math.max(0, (distance - lastDistance) / dt);
+        speed += (Math.min(raw, 8) - speed) * Math.min(1, dt * 2);
+      }
+      lastDistance = distance;
+      water.setBoat(pose.x, pose.z, Math.sin(pose.heading), Math.cos(pose.heading), speed);
+      if (events.catch || events.finish) {
+        for (const [bx, bz] of bladePositions(strokes.pose.sweep, pose.x, pose.z, pose.heading)) {
+          water.addRipple(bx, bz, events.catch ? 1 : 0.6);
+        }
+      }
       boat.group.position.set(pose.x, pose.y + 0.02 * Math.sin(time * 2.1), pose.z);
       boat.group.rotation.y = pose.heading;
       chase.update(pose, dt);

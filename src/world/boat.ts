@@ -7,6 +7,22 @@ const RIGGER = 0.8; // oarlock distance from the centre line
 const OAR_INBOARD = 0.85;
 const OAR_OUTBOARD = 2.05;
 
+/** Blade centre distance from the oarlock along the oar. */
+const BLADE_OUT = OAR_OUTBOARD - 0.2;
+
+/**
+ * World positions (x, z) of the left and right blade for an oar pose, with the boat at
+ * (x, z) turned by `heading` (Three.js rotation.y; the bow points along +z before turning).
+ */
+export function bladePositions(sweep: number, x: number, z: number, heading: number): Array<[number, number]> {
+  // In the boat frame both blades sit at the same distance along +z; x is mirrored.
+  const across = RIGGER + BLADE_OUT * Math.cos(sweep);
+  const along = -BLADE_OUT * Math.sin(sweep);
+  const cos = Math.cos(heading);
+  const sin = Math.sin(heading);
+  return [-across, across].map((lx) => [x + lx * cos + along * sin, z - lx * sin + along * cos]);
+}
+
 export interface Boat {
   group: THREE.Group;
   setOars(pose: OarPose): void;
