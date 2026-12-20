@@ -70,6 +70,16 @@ Data sources:
 
 The attribution is stored in `route.json` and shown in the app.
 
+### Debug parameters
+
+| Parameter | Effect |
+|---|---|
+| `?sim=1` | Simulated rower instead of Bluetooth |
+| `&speed=N` | Simulation N times faster (1-100) |
+| `?at=3500` | Show the world standing at 3500 m along the route, without a rower, to check views |
+
+The overlay at the top left shows frames per second, session values and raw rower data. It is temporary until the HUD (task 7.1).
+
 ### Nextcloud sync
 
 This folder is inside a Nextcloud sync folder. [.sync-exclude.lst](.sync-exclude.lst) keeps `node_modules/`, `dist/` and other generated folders from being uploaded. Keep it in step with [.gitignore](.gitignore).

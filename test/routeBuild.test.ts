@@ -4,7 +4,7 @@ import { PATH_STRIDE, type RouteMeta } from '../src/route/routeFormat';
 import { makeProjection, pointInRing, type Vec2 } from '../tools/build-route/lib/geo.ts';
 import { assembleRings } from '../tools/build-route/lib/osm.ts';
 import { chaikin, resample, shortestPath, smoothWaterLevel, trimEnd } from '../tools/build-route/lib/path.ts';
-import { clipRing, rasterise, triangulate } from '../tools/build-route/lib/water.ts';
+import { clipRing, rasterise, subdivide, triangulate } from '../tools/build-route/lib/water.ts';
 
 const ROUTE_DIR = 'public/routes/linz-ottensheim';
 
@@ -72,6 +72,20 @@ describe('water areas (5.4)', () => {
   it('triangulates a polygon with a hole', () => {
     const { indices } = triangulate([{ outer: square(0, 0, 100), holes: [square(40, 40, 20)] }]);
     expect(indices.length / 3).toBe(8);
+  });
+
+  it('subdivides long triangles, faces them all up and keeps the area', () => {
+    const tri = { vertices: [{ x: 0, z: 0 }, { x: 0, z: 400 }, { x: 300, z: 0 }], indices: [0, 2, 1] };
+    const { vertices, indices } = subdivide(tri, 50);
+    let area = 0;
+    for (let i = 0; i < indices.length; i += 3) {
+      const [a, b, c] = [vertices[indices[i]], vertices[indices[i + 1]], vertices[indices[i + 2]]];
+      for (const [p, q] of [[a, b], [b, c], [c, a]]) expect(Math.hypot(p.x - q.x, p.z - q.z)).toBeLessThanOrEqual(50);
+      const ny = (b.z - a.z) * (c.x - a.x) - (b.x - a.x) * (c.z - a.z);
+      expect(ny).toBeGreaterThan(0);
+      area += ny / 2;
+    }
+    expect(area).toBeCloseTo((300 * 400) / 2, 6);
   });
 
   it('rasterises the inside of rings and leaves holes dry', () => {

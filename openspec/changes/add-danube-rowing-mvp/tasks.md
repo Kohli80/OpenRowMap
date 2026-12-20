@@ -40,11 +40,11 @@ Development continues with the simulated rower (3.3) in the meantime. Tasks that
 
 ## 6. World (world-rendering)
 
-- [ ] 6.1 Render the chunked terrain from `terrain.bin` with height/slope vertex colours, flat shading and fog. Verify: the Linzer Pforte valley is recognisable in the browser.
-- [ ] 6.2 Render the water mesh at the water level and lower the terrain under it (D8). Verify: no terrain shows through the water along the whole route in a sim run at `speed=10`.
-- [ ] 6.3 Add a low-poly boat and oars, with the oar animation tied to stroke rate and resting when no strokes are made. Verify: at 24 spm in the sim the oars cycle 24 times per minute, and they stop when the sim pauses.
-- [ ] 6.4 Implement the interpolating smoother (D5) and move the boat with it. Verify: unit test that the display distance never decreases and never exceeds the last reported distance. Visually, the boat glides with no once-per-second steps.
-- [ ] 6.5 Implement the chase camera with smoothed heading. Verify: no sudden rotation through the river bends in a sim run.
+- [x] 6.1 Render the chunked terrain from `terrain.bin` with height/slope vertex colours, flat shading and fog. Verify: the Linzer Pforte valley is recognisable in the browser.
+- [x] 6.2 Render the water mesh at the water level and lower the terrain under it (D8). Verify: no terrain shows through the water along the whole route in a sim run at `speed=10`.
+- [x] 6.3 Add a low-poly boat and oars, with the oar animation tied to stroke rate and resting when no strokes are made. Verify: at 24 spm in the sim the oars cycle 24 times per minute, and they stop when the sim pauses.
+- [x] 6.4 Implement the interpolating smoother (D5) and move the boat with it. Verify: unit test that the display distance never decreases and never exceeds the last reported distance. Visually, the boat glides with no once-per-second steps.
+- [x] 6.5 Implement the chase camera with smoothed heading. Verify: no sudden rotation through the river bends in a sim run.
 - [ ] 6.6 Measure performance on the Android tablet. Cap pixel ratio at 1.5 and tune chunk size and fog. Verify: at least 30 fps over a full sim run, checked via an fps overlay or `chrome://inspect`.
 
 ## 7. HUD (rowing-hud)

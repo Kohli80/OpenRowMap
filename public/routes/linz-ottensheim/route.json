@@ -36,8 +36,8 @@
   },
   "water": {
     "file": "water.bin",
-    "vertexCount": 938,
-    "indexCount": 2808
+    "vertexCount": 22931,
+    "indexCount": 132864
   },
   "attribution": [
     "© OpenStreetMap contributors (ODbL)",

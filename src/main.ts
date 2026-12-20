@@ -1,76 +1,77 @@
-import * as THREE from 'three';
 import './style.css';
 import { parseAppParams } from './appParams';
 import { createDebugMetrics } from './hud/debugMetrics';
-import { MetricsStore } from './rower/rowerSource';
 import { loadRoute } from './route/route';
+import { MetricsStore } from './rower/rowerSource';
 import { SimRowerSource } from './rower/simRower';
 import { Session } from './session/session';
-
-// Bootstrap only: a renderer and an empty scene so the toolchain can be checked.
-// The world, HUD and rower sources are added by later tasks (see openspec change add-danube-rowing-mvp).
-
-const canvas = document.querySelector<HTMLCanvasElement>('#world')!;
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
-
-const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x9cc7e0);
-
-const camera = new THREE.PerspectiveCamera(60, 1, 0.5, 5000);
-camera.position.set(0, 5, 10);
-camera.lookAt(0, 0, 0);
-
-function resize(): void {
-  const { innerWidth: w, innerHeight: h } = window;
-  renderer.setSize(w, h, false);
-  camera.aspect = w / h;
-  camera.updateProjectionMatrix();
-}
-window.addEventListener('resize', resize);
-resize();
-
-renderer.setAnimationLoop(() => renderer.render(scene, camera));
-
-// Rower data. Only the simulator exists so far; Bluetooth follows in task 3.4.
-const params = parseAppParams(window.location.search);
-const showMetrics = createDebugMetrics(document.querySelector<HTMLElement>('#hud')!);
+import { DistanceSmoother } from './world/distanceSmoother';
+import { createWorld } from './world/world';
 
 const ROUTE_ID = 'linz-ottensheim';
+
+const params = parseAppParams(window.location.search);
+const canvas = document.querySelector<HTMLCanvasElement>('#world')!;
+const showMetrics = createDebugMetrics(document.querySelector<HTMLElement>('#hud')!);
 
 async function start(): Promise<void> {
   showMetrics({}, `Loading route ${ROUTE_ID}...`);
   const route = await loadRoute(ROUTE_ID);
-
-  if (!params.sim) {
-    showMetrics({}, `${route.meta.name} (${(route.path.length / 1000).toFixed(2)} km)\nNo rower source yet: open with ?sim=1 to use the simulated rower.`);
-    return;
-  }
+  const world = createWorld(canvas, route);
 
   const store = new MetricsStore();
-  const source = new SimRowerSource({ speed: params.speed });
+  const smoother = new DistanceSmoother();
   // The simulator runs `speed` times faster than real time, so its session clock must too.
-  const session = new Session({ routeLength: route.path.length, now: () => performance.now() * params.speed });
-  const note = `${route.meta.name}\nsimulated rower, speed x${params.speed}`;
-  const render = () => {
-    const s = session.summary();
-    const pose = route.path.poseAt(s.distance);
-    const sessionLines =
-      `session        ${session.state}\n` +
-      `distance       ${s.distance.toFixed(0)} m\n` +
-      `elapsed        ${s.elapsed.toFixed(0)} s\n` +
-      `remaining      ${session.remaining.toFixed(0)} m\n` +
-      `position       x ${pose.x.toFixed(0)} z ${pose.z.toFixed(0)} y ${pose.y.toFixed(1)} heading ${((pose.heading * 180) / Math.PI).toFixed(0)}°`;
-    showMetrics(store.metrics, `${note}\n${sessionLines}\n--- rower`);
-  };
-  source.onStateChange((state) => session.setConnected(state === 'connected'));
-  source.onMetrics((partial) => {
-    session.update(store.merge(partial));
-    render();
+  const clockScale = params.sim ? params.speed : 1;
+  const session = new Session({ routeLength: route.path.length, now: () => performance.now() * clockScale });
+  let note = route.meta.name;
+
+  if (params.at !== undefined) {
+    smoother.reset(params.at, performance.now());
+    note += `\nview at ${params.at} m (debug)`;
+  } else if (params.sim) {
+    const source = new SimRowerSource({ speed: params.speed });
+    note += `\nsimulated rower, speed x${params.speed}`;
+    source.onStateChange((state) => session.setConnected(state === 'connected'));
+    source.onMetrics((partial) => {
+      session.update(store.merge(partial));
+      // Only readings that carry a distance drive the boat; stroke-only packets must not reset the glide.
+      if (partial.totalDistance !== undefined) smoother.push(session.distance, performance.now());
+    });
+    await source.connect();
+  } else {
+    note += '\nNo rower source yet: open with ?sim=1 to use the simulated rower.';
+  }
+
+  // Frame loop, with an fps readout for tuning on the tablet (task 6.6).
+  let last = performance.now();
+  let frames = 0;
+  let fpsSince = last;
+  let fps = 0;
+  world.renderer.setAnimationLoop(() => {
+    const now = performance.now();
+    const dt = Math.min(0.1, (now - last) / 1000);
+    last = now;
+    const strokeRate = session.state === 'rowing' ? store.metrics.strokeRate : 0;
+    world.frame(dt * clockScale, smoother.valueAt(now), strokeRate);
+
+    frames++;
+    if (now - fpsSince >= 1000) {
+      fps = (frames * 1000) / (now - fpsSince);
+      frames = 0;
+      fpsSince = now;
+      const s = session.summary();
+      showMetrics(
+        store.metrics,
+        `${note}\n` +
+          `fps            ${fps.toFixed(0)}\n` +
+          `session        ${session.state}\n` +
+          `distance       ${s.distance.toFixed(0)} m\n` +
+          `elapsed        ${s.elapsed.toFixed(0)} s\n` +
+          `remaining      ${session.remaining.toFixed(0)} m\n--- rower`,
+      );
+    }
   });
-  session.onFinish(render);
-  render();
-  await source.connect();
 }
 
 start().catch((err: unknown) => {

@@ -71,6 +71,53 @@ export function triangulate(polygons: LocalPolygon[]): { vertices: Vec2[]; indic
 }
 
 /**
+ * Makes every triangle face up (+y) and splits triangles by longest-edge bisection until no edge
+ * exceeds `maxEdge` metres. Earcut produces kilometre-long slivers; once split, per-vertex water
+ * levels follow the river closely. Shared edges reuse their midpoint, so neighbours split alike.
+ */
+export function subdivide(mesh: { vertices: Vec2[]; indices: number[] }, maxEdge: number): { vertices: Vec2[]; indices: number[] } {
+  const vertices = mesh.vertices.slice();
+  const midpoints = new Map<string, number>();
+  const midpoint = (a: number, b: number): number => {
+    const key = a < b ? `${a},${b}` : `${b},${a}`;
+    let m = midpoints.get(key);
+    if (m === undefined) {
+      m = vertices.length;
+      vertices.push({ x: (vertices[a].x + vertices[b].x) / 2, z: (vertices[a].z + vertices[b].z) / 2 });
+      midpoints.set(key, m);
+    }
+    return m;
+  };
+  const len = (a: number, b: number) => Math.hypot(vertices[a].x - vertices[b].x, vertices[a].z - vertices[b].z);
+
+  const out: number[] = [];
+  const stack: Array<[number, number, number]> = [];
+  for (let i = 0; i < mesh.indices.length; i += 3) {
+    const [a, b, c] = [mesh.indices[i], mesh.indices[i + 1], mesh.indices[i + 2]];
+    // Up-facing (+y) when (b - a) x (c - a) has a positive y component.
+    const ny = (vertices[b].z - vertices[a].z) * (vertices[c].x - vertices[a].x) - (vertices[b].x - vertices[a].x) * (vertices[c].z - vertices[a].z);
+    if (ny === 0) continue; // degenerate
+    stack.push(ny > 0 ? [a, b, c] : [a, c, b]);
+  }
+  while (stack.length > 0) {
+    const [a, b, c] = stack.pop()!;
+    const ab = len(a, b);
+    const bc = len(b, c);
+    const ca = len(c, a);
+    const longest = Math.max(ab, bc, ca);
+    if (longest <= maxEdge) {
+      out.push(a, b, c);
+      continue;
+    }
+    // Rotate so the longest edge is (p, q) with r opposite; splitting keeps the winding.
+    const [p, q, r] = longest === ab ? [a, b, c] : longest === bc ? [b, c, a] : [c, a, b];
+    const m = midpoint(p, q);
+    stack.push([p, m, r], [m, q, r]);
+  }
+  return { vertices, indices: out };
+}
+
+/**
  * Even-odd scanline rasterisation of all rings onto grid vertices.
  * Returns 1 for grid vertices inside water, row-major (z rows, x columns).
  */

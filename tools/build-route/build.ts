@@ -11,7 +11,7 @@ import { dist, makeProjection, pointInRing, type LonLat, type Vec2 } from './lib
 import { fetchRiverAreas, fetchRiverLines, toPolygons, type BBox } from './lib/osm.ts';
 import { chaikin, nearestNode, resample, shortestPath, smoothWaterLevel, trimEnd, type PathSample } from './lib/path.ts';
 import { writePreview } from './lib/preview.ts';
-import { clipRing, openRing, rasterise, triangulate, type LocalPolygon } from './lib/water.ts';
+import { clipRing, openRing, rasterise, subdivide, triangulate, type LocalPolygon } from './lib/water.ts';
 
 interface RouteDefinition {
   id: string;
@@ -38,6 +38,8 @@ const ATTRIBUTION = [
 const RIVERBED_DEPTH = 2;
 /** Water further than this beyond the first/last path sample takes its level from the DEM. */
 const BEYOND_END = 150;
+/** Longest allowed water triangle edge, so the surface follows the per-sample water level. */
+const WATER_MAX_EDGE = 50;
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, '..', '..');
@@ -147,7 +149,7 @@ async function main(): Promise<void> {
   const clipped = channel
     .map((p) => ({ outer: clipRing(p.outer, rect), holes: p.holes.map((h) => clipRing(h, rect)).filter((h) => h.length >= 3) }))
     .filter((p) => p.outer.length >= 3);
-  const mesh = triangulate(clipped);
+  const mesh = subdivide(triangulate(clipped), WATER_MAX_EDGE);
 
   // 8. Write the asset.
   let minH = Infinity;

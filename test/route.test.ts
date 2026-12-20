@@ -62,7 +62,7 @@ describe('parseRoute with the Linz-Ottensheim asset', () => {
     expect(route.path.length).toBeCloseTo(meta.length, 0);
     expect(route.heights).toHaveLength(meta.terrain.width * meta.terrain.height);
     expect(route.water.positions).toHaveLength(meta.water.vertexCount * 3);
-    expect(Math.max(...route.water.indices)).toBeLessThan(meta.water.vertexCount);
+    expect(route.water.indices.reduce((m, i) => Math.max(m, i), 0)).toBeLessThan(meta.water.vertexCount);
   });
 
   it('puts the boat on the Danube water level along the whole route', () => {
@@ -71,6 +71,32 @@ describe('parseRoute with the Linz-Ottensheim asset', () => {
       expect(p.y).toBeGreaterThan(250);
       expect(p.y).toBeLessThan(255);
     }
+  });
+
+  it('has no terrain above the water around the boat along the whole route (6.2)', () => {
+    const { width, height, cellSize, minX, minZ } = meta.terrain;
+    const terrainAt = (x: number, z: number) => {
+      const fc = (x - minX) / cellSize;
+      const fr = (z - minZ) / cellSize;
+      const c = Math.floor(fc);
+      const r = Math.floor(fr);
+      const h = (cc: number, rr: number) => route.heights[Math.min(height - 1, rr) * width + Math.min(width - 1, cc)];
+      // Upper bound over the cell: the rendered triangles never exceed their highest corner.
+      return Math.max(h(c, r), h(c + 1, r), h(c, r + 1), h(c + 1, r + 1));
+    };
+    const offenders: string[] = [];
+    for (let d = 0; d <= route.path.length; d += 50) {
+      const p = route.path.poseAt(d);
+      // Perpendicular to the direction of travel. +-10 m covers hull and oars (+-3 m) with margin;
+      // further out the river narrows to ~60 m in the power plant tailwater, where banks are real.
+      const nx = -p.dirZ;
+      const nz = p.dirX;
+      for (const side of [-10, -5, 0, 5, 10]) {
+        const t = terrainAt(p.x + nx * side, p.z + nz * side);
+        if (t >= p.y) offenders.push(`${d} m, ${side} m: terrain ${t.toFixed(1)} >= water ${p.y.toFixed(1)}`);
+      }
+    }
+    expect(offenders).toEqual([]);
   });
 
   it('rejects files that do not match route.json', () => {
