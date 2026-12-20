@@ -127,15 +127,15 @@ const fragmentShader = /* glsl */ `
         float s = abs(across) - 0.354 * u; // distance to the arm, negative inside the wedge
         if (s > -7.0 && s < 0.8) {
           float packet = exp(s / 2.2) * smoothstep(0.8, 0.0, s);
-          float env = exp(-u / 40.0) * smoothstep(0.0, 2.0, u);
-          float slope = 0.4 * speedF * env * packet * cos(6.2831853 * s / 1.1);
+          float env = exp(-u / 60.0) * smoothstep(0.0, 2.0, u);
+          float slope = 0.9 * speedF * env * packet * cos(6.2831853 * s / 1.4);
           g += (sign(across) * perp + 0.354 * dir) * slope;
         }
         // Foam trail behind the stern, widening and fading.
         float us = u - 7.5;
         if (us > -1.0 && us < 40.0 && abs(across) < 2.5) {
           float w = 0.12 + 0.03 * max(us, 0.0);
-          foam += 0.25 * speedF * exp(-across * across / w) * exp(-max(us, 0.0) / 10.0) * smoothstep(-1.0, 0.0, us);
+          foam += 0.35 * speedF * exp(-across * across / w) * exp(-max(us, 0.0) / 10.0) * smoothstep(-1.0, 0.0, us);
         }
       }
       // Expanding rings from where the blades entered and left the water.
@@ -149,10 +149,10 @@ const fragmentShader = /* glsl */ `
         float r = sqrt(r2);
         float x = r - (0.2 + 0.85 * age);
         float width = 0.3 + 0.22 * age;
-        float ring = exp(-x * x / (2.0 * width * width)) * exp(-age * 0.6) * (1.0 - age / 6.0);
-        g += (d / max(r, 0.01)) * (rp.w * 0.4 * ring * cos(x * 6.2831853 / 0.42) / sqrt(1.0 + r));
+        float ring = exp(-x * x / (2.0 * width * width)) * exp(-age * 0.4) * (1.0 - age / 6.0);
+        g += (d / max(r, 0.01)) * (rp.w * 0.9 * ring * cos(x * 6.2831853 / 0.6) / sqrt(1.0 + r));
         // The puddle itself: a short bright swirl where the blade was.
-        foam += rp.w * 0.7 * exp(-r * r / 0.3) * exp(-age * 2.0);
+        foam += rp.w * 1.0 * exp(-r * r / 0.4) * exp(-age * 2.0);
       }
     }
     vec3 N = normalize(vec3(-g.x, 1.0, -g.y));
