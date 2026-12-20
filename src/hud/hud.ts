@@ -1,0 +1,186 @@
+import './hud.css';
+import type { BluetoothSupport } from '../rower/bleRower';
+import type { ConnectionState } from '../rower/rowerSource';
+import type { SessionSummary } from '../session/session';
+import { formatKm, formatMetreNumber, formatMetres, formatPace, formatStrokeRate, formatTime } from './format';
+
+export interface HudValues {
+  distance: number;
+  remaining: number;
+  elapsed: number;
+  pace: number | undefined;
+  strokeRate: number | undefined;
+}
+
+export type HudConnection = ConnectionState | 'simulated';
+
+type TileKey = 'pace' | 'strokeRate' | 'distance' | 'time';
+
+export interface StartOptions {
+  bluetooth: BluetoothSupport;
+  onBluetooth(): void;
+  onSimulation(): void;
+  /** Shown under the buttons, e.g. after a failed connection attempt. */
+  message?: string;
+}
+
+const CONNECTION_TEXT: Record<HudConnection, string> = {
+  connected: 'Verbunden',
+  connecting: 'Verbinde…',
+  disconnected: 'Getrennt',
+  simulated: 'Simulation',
+};
+
+const BLUETOOTH_PROBLEM: Record<Exclude<BluetoothSupport, { ok: true }>['reason'], string> = {
+  'insecure-context': 'Bluetooth braucht eine sichere Verbindung. Öffne die App über https:// oder localhost.',
+  'no-web-bluetooth': 'Dieser Browser unterstützt kein Web Bluetooth. Verwende Chrome auf Android oder am Desktop.',
+  'no-adapter': 'Kein Bluetooth verfügbar. Schalte Bluetooth ein und lade die Seite neu.',
+};
+
+/** Small DOM helper: element with class and optional text. */
+function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string): HTMLElementTagNameMap[K] {
+  const e = document.createElement(tag);
+  if (className) e.className = className;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+
+function button(label: string, onClick: () => void, secondary = false): HTMLButtonElement {
+  const b = el('button', secondary ? 'secondary' : undefined, label);
+  b.type = 'button';
+  b.addEventListener('click', onClick);
+  return b;
+}
+
+/** Heads-up display: live metrics, route progress, connection state, notices and the finish screen. */
+export class Hud {
+  private readonly routeName = el('span', 'hud-name');
+  private readonly connection = el('span', 'hud-conn');
+  private readonly remainingValue = el('div', 'value');
+  private readonly remainingLabel = el('div', 'label');
+  private readonly tiles: Record<TileKey, HTMLElement> = {
+    pace: el('div', 'value'),
+    strokeRate: el('div', 'value'),
+    distance: el('div', 'value'),
+    time: el('div', 'value'),
+  };
+  private readonly attribution = el('div', 'hud-attribution');
+  private readonly overlay = el('div', 'hud-overlay');
+  private readonly live = el('div', 'hud-live');
+
+  constructor(root: HTMLElement) {
+    root.replaceChildren();
+
+    const top = el('div', 'hud-top');
+    const route = el('div', 'hud-route');
+    route.append(this.routeName, this.connection);
+    const remaining = el('div', 'hud-remaining');
+    remaining.append(this.remainingValue, this.remainingLabel);
+    top.append(route, remaining);
+
+    const tiles = el('div', 'hud-tiles');
+    const tile = (key: TileKey, label: string, primary = false) => {
+      const t = el('div', primary ? 'hud-tile primary' : 'hud-tile');
+      t.dataset.metric = key;
+      t.append(el('div', 'label', label), this.tiles[key]);
+      tiles.append(t);
+    };
+    tile('pace', 'Pace /500m', true);
+    tile('strokeRate', 'Schlagzahl spm');
+    tile('distance', 'Distanz m');
+    tile('time', 'Zeit');
+
+    this.live.append(top, tiles);
+    this.live.hidden = true;
+    this.overlay.hidden = true;
+    root.append(this.live, this.attribution, this.overlay);
+    this.setConnection('disconnected');
+  }
+
+  setRoute(name: string, endLabel: string, attribution: string[]): void {
+    this.routeName.textContent = name;
+    this.remainingLabel.textContent = `bis ${endLabel}`;
+    this.attribution.textContent = attribution.join(' · ');
+  }
+
+  /** Shows or hides the live metrics (hidden on start and finish screens). */
+  showLive(visible: boolean): void {
+    this.live.hidden = !visible;
+  }
+
+  update(v: HudValues): void {
+    this.tiles.pace.textContent = formatPace(v.pace);
+    this.tiles.strokeRate.textContent = formatStrokeRate(v.strokeRate);
+    this.tiles.distance.textContent = formatMetreNumber(v.distance);
+    this.tiles.time.textContent = formatTime(v.elapsed);
+    this.remainingValue.textContent = formatKm(v.remaining);
+  }
+
+  setConnection(state: HudConnection): void {
+    this.connection.dataset.state = state;
+    this.connection.textContent = CONNECTION_TEXT[state];
+  }
+
+  showStart(o: StartOptions): void {
+    const card = el('div', 'hud-card');
+    card.dataset.screen = 'start';
+    card.append(el('h1', undefined, this.routeName.textContent ?? ''), el('p', undefined, 'Verbinde dein Rudergerät oder starte eine Simulation.'));
+    const actions = el('div', 'hud-actions');
+    const bt = button('Rudergerät verbinden', o.onBluetooth);
+    bt.disabled = !o.bluetooth.ok;
+    actions.append(bt, button('Simulation starten', o.onSimulation, true));
+    card.append(actions);
+    if (!o.bluetooth.ok) {
+      const p = el('p', 'warn', BLUETOOTH_PROBLEM[o.bluetooth.reason]);
+      p.dataset.notice = 'unsupported';
+      card.append(p);
+    }
+    if (o.message) card.append(el('p', 'warn', o.message));
+    this.showOverlay(card, true);
+  }
+
+  /** A notice in the middle of the screen, e.g. a lost connection, with an optional action. */
+  showNotice(id: string, text: string, action?: { label: string; onClick: () => void }): void {
+    const card = el('div', 'hud-card');
+    card.dataset.notice = id;
+    card.append(el('p', 'warn', text));
+    if (action) {
+      const actions = el('div', 'hud-actions');
+      actions.append(button(action.label, action.onClick));
+      card.append(actions);
+    }
+    this.showOverlay(card, false);
+  }
+
+  showFinish(summary: SessionSummary, endLabel: string, onNewSession: () => void): void {
+    const card = el('div', 'hud-card');
+    card.dataset.screen = 'finish';
+    card.append(el('h2', undefined, `Geschafft: ${endLabel} erreicht!`));
+    const grid = el('div', 'hud-summary');
+    const item = (label: string, value: string, key: string) => {
+      const box = el('div');
+      box.dataset.summary = key;
+      box.append(el('div', 'label', label), el('div', 'value', value));
+      grid.append(box);
+    };
+    item('Distanz', formatMetres(summary.distance), 'distance');
+    item('Zeit', formatTime(summary.elapsed), 'time');
+    item('Ø Pace /500m', formatPace(summary.avgPace), 'avgPace');
+    item('Ø Schlagzahl spm', formatStrokeRate(summary.avgStrokeRate), 'avgStrokeRate');
+    const actions = el('div', 'hud-actions');
+    actions.append(button('Neue Fahrt', onNewSession));
+    card.append(grid, actions);
+    this.showOverlay(card, true);
+  }
+
+  hideOverlay(): void {
+    this.overlay.hidden = true;
+    this.overlay.replaceChildren();
+  }
+
+  private showOverlay(card: HTMLElement, dim: boolean): void {
+    this.overlay.className = dim ? 'hud-overlay dim' : 'hud-overlay';
+    this.overlay.replaceChildren(card);
+    this.overlay.hidden = false;
+  }
+}

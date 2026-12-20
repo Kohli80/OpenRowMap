@@ -70,15 +70,20 @@ Data sources:
 
 The attribution is stored in `route.json` and shown in the app.
 
+### Using the app
+
+Opening the app shows a start screen with **Rudergerät verbinden** (Web Bluetooth, FTMS) and **Simulation starten**. Starting a session switches to fullscreen and landscape and keeps the screen awake, where the browser allows it. The HUD shows pace /500m, stroke rate, distance, time and the distance remaining. At the end of the route a summary appears with **Neue Fahrt**. If the Bluetooth connection drops, the session pauses and offers **Neu verbinden**.
+
+If the browser cannot use Bluetooth (no Web Bluetooth, not HTTPS/localhost, Bluetooth off), the connect button is disabled with an explanation, and the simulation is still available.
+
 ### Debug parameters
 
 | Parameter | Effect |
 |---|---|
-| `?sim=1` | Simulated rower instead of Bluetooth |
+| `?sim=1` | Start the simulated rower right away, without the start screen |
 | `&speed=N` | Simulation N times faster (1-100) |
 | `?at=3500` | Show the world standing at 3500 m along the route, without a rower, to check views |
-
-The overlay at the top left shows frames per second, session values and raw rower data. It is temporary until the HUD (task 7.1).
+| `?debug=1` | Overlay with frames per second, session state and raw rower data |
 
 ### Nextcloud sync
 

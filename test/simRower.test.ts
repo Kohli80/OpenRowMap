@@ -137,6 +137,12 @@ describe('parseAppParams', () => {
     ['?sim=1&speed=-3', { sim: true, speed: 1 }],
     ['?sim=1&speed=1000', { sim: true, speed: 100 }],
   ])('%s', (search, expected) => {
-    expect(parseAppParams(search)).toEqual(expected);
+    expect(parseAppParams(search)).toMatchObject(expected);
+  });
+
+  it('reads the debug view parameters', () => {
+    expect(parseAppParams('?at=3500&debug=1')).toEqual({ sim: false, speed: 1, at: 3500, debug: true });
+    expect(parseAppParams('?at=').at).toBeUndefined();
+    expect(parseAppParams('?at=-5').at).toBe(0);
   });
 });

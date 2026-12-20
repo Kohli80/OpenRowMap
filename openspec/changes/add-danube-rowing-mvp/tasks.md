@@ -21,7 +21,7 @@ Development continues with the simulated rower (3.3) in the meantime. Tasks that
 - [x] 3.2 Implement the `RowerSource` interface and metric merging with "unavailable" for fields never received. Verify: unit test where split notifications combine into one set of metrics.
 - [x] 3.3 Implement `SimRowerSource` with stroke rate/pace variation, pauses, and a `speed` multiplier. It emits FTMS-encoded Rower Data packets, split over two notifications, that go through `ftmsParser` like real data (D10). Verify: unit test that distance increases monotonically at a plausible pace, and `?sim=1` drives the metrics in the browser.
 - [ ] 3.4 Implement `BleRowerSource`: connect on tap with a filter on 0x1826, subscribe to 0x2AD1, plus a Control Point write if task 1.3 requires it. Verify: connects to the MR380 from Chrome on the tablet and metrics update.
-- [ ] 3.5 Detect missing Web Bluetooth or an insecure context and show a message that still offers the simulator. Verify: opening in Firefox shows the message and the sim link.
+- [x] 3.5 Detect missing Web Bluetooth or an insecure context and show a message that still offers the simulator. Verify: opening in Firefox shows the message and the sim link.
 - [ ] 3.6 Handle disconnects with a notice and reconnect, keeping progress. Verify: switch the rower off mid-session and back on, reconnect, and progress continues from the same distance.
 
 ## 4. Session logic
@@ -49,9 +49,9 @@ Development continues with the simulated rower (3.3) in the meantime. Tasks that
 
 ## 7. HUD (rowing-hud)
 
-- [ ] 7.1 Build the DOM overlay with distance, pace /500m, spm, elapsed time, km remaining and route name, with placeholders for unavailable metrics. Verify: values match the sim's metrics, and a never-sent metric shows the placeholder.
-- [ ] 7.2 Add notices for connection state, disconnects and unsupported browsers, plus data attribution. Verify: each notice appears in its scenario (see the specs), and attribution is visible.
-- [ ] 7.3 Build the finish screen with session summary and a new-session action. Verify: a sim run at `speed=10` reaches Ottensheim and shows total distance, time, average pace and average spm.
+- [x] 7.1 Build the DOM overlay with distance, pace /500m, spm, elapsed time, km remaining and route name, with placeholders for unavailable metrics. Verify: values match the sim's metrics, and a never-sent metric shows the placeholder.
+- [x] 7.2 Add notices for connection state, disconnects and unsupported browsers, plus data attribution. Verify: each notice appears in its scenario (see the specs), and attribution is visible.
+- [x] 7.3 Build the finish screen with session summary and a new-session action. Verify: a sim run at `speed=10` reaches Ottensheim and shows total distance, time, average pace and average spm.
 - [ ] 7.4 Add fullscreen and landscape on session start, plus Screen Wake Lock. Verify: on the tablet the screen stays on for a 10-minute session.
 
 ## 8. Deployment and end-to-end check
