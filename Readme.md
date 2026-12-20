@@ -41,7 +41,9 @@ Web Bluetooth needs a secure context. The tablet opens the PC's dev server as `l
 
 ### Simulated rower
 
-Append `?sim=1` to the URL to drive the app with a simulated rower instead of Bluetooth, for example `http://localhost:5173/?sim=1`. `&speed=10` runs the simulation ten times faster to check a whole route quickly. (The simulator is added by task 3.3.)
+Append `?sim=1` to the URL to drive the app with a simulated rower instead of Bluetooth, for example `http://localhost:5173/?sim=1`. `&speed=10` runs the simulation ten times faster to check a whole route quickly (maximum 100).
+
+The simulator rows at about 24 strokes/min and a pace of about 2:10 /500m with small variations, pauses for 20 s every 4 minutes, and glides to a stop in the pauses like a water rower. It sends real FTMS Rower Data packets through the same parser as the Bluetooth connection will.
 
 ### Nextcloud sync
 

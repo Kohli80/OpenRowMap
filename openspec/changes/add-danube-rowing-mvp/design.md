@@ -93,7 +93,7 @@ At runtime, `distanceToPose` does a binary search on the cumulative distances an
 Binary files keep the asset small and fast to parse. JSON is used only where people need to read the content.
 
 ### D10 Simulator
-`SimRowerSource` emits notifications in the same `RowerMetrics` form at 1 Hz. It uses a configurable stroke rate and pace with small random variation, plus pauses, so the smoothing and the stop behaviour get exercised. It is selected with `?sim=1`. With `?sim=1&speed=10`, the route can be checked end to end in minutes.
+No rowing machine is available at first, so the simulator is the main data source during development. It encodes its state as real FTMS Rower Data packets, split over two notifications as many rowers do, and feeds them through `ftmsParser`. This exercises the same parsing and merging path as Bluetooth, so switching to the real rower later only swaps the source. It sends at 1 Hz. It uses a configurable stroke rate and pace with small random variation, plus pauses, so the smoothing and the stop behaviour get exercised. It is selected with `?sim=1`. With `?sim=1&speed=10`, the route can be checked end to end in minutes.
 
 ### D11 Dev and hosting
 - **Production:** GitHub Pages, built by a GitHub Actions workflow.

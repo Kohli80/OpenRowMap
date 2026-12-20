@@ -1,10 +1,13 @@
 # Tasks
 
-## 1. Spike: confirm MR380 FTMS
+## 1. Spike: confirm MR380 FTMS (deferred until a rower is available)
+
+Development continues with the simulated rower (3.3) in the meantime. Tasks that need the real machine (1.x, 3.4/3.6 verification, 8.2) wait for this group.
 
 - [ ] 1.1 Scan the MR380 with nRF Connect while rowing. Verify: service 0x1826 and characteristic 0x2AD1 are listed, or the absence is recorded. If FTMS is missing, stop and re-plan `ftms-connection`.
 - [ ] 1.2 Subscribe to 0x2AD1 while rowing, then idle, then row again. Save at least 20 raw notification hex dumps to `test/fixtures/mr380-rower-data.txt`. Verify: the file exists with notes on which flags appear and the notification interval.
 - [ ] 1.3 Check whether data streams without writing to the Fitness Machine Control Point (0x2AD9). Verify: the result is noted in design.md (D3 or Risks), with the required command if one is needed.
+- [ ] 1.4 Run the parser against the captures from 1.2. Verify: the "MR380 captures" tests in `test/ftmsParser.test.ts` run (not skipped) and pass.
 
 ## 2. Project setup
 
@@ -14,9 +17,9 @@
 
 ## 3. Rower data (ftms-connection)
 
-- [ ] 3.1 Implement `ftmsParser` for all Rower Data flags (D3). Verify: unit tests for each flag field, the inverted bit 0, and the MR380 fixtures from 1.2 all pass.
-- [ ] 3.2 Implement the `RowerSource` interface and metric merging with "unavailable" for fields never received. Verify: unit test where split notifications combine into one set of metrics.
-- [ ] 3.3 Implement `SimRowerSource` with stroke rate/pace variation, pauses, and a `speed` multiplier (D10). Verify: unit test that distance increases monotonically at a plausible pace, and `?sim=1` drives the metrics in the browser.
+- [x] 3.1 Implement `ftmsParser` for all Rower Data flags (D3). Verify: unit tests for each flag field and the inverted bit 0 pass. (The test against real MR380 captures is task 1.4.)
+- [x] 3.2 Implement the `RowerSource` interface and metric merging with "unavailable" for fields never received. Verify: unit test where split notifications combine into one set of metrics.
+- [x] 3.3 Implement `SimRowerSource` with stroke rate/pace variation, pauses, and a `speed` multiplier. It emits FTMS-encoded Rower Data packets, split over two notifications, that go through `ftmsParser` like real data (D10). Verify: unit test that distance increases monotonically at a plausible pace, and `?sim=1` drives the metrics in the browser.
 - [ ] 3.4 Implement `BleRowerSource`: connect on tap with a filter on 0x1826, subscribe to 0x2AD1, plus a Control Point write if task 1.3 requires it. Verify: connects to the MR380 from Chrome on the tablet and metrics update.
 - [ ] 3.5 Detect missing Web Bluetooth or an insecure context and show a message that still offers the simulator. Verify: opening in Firefox shows the message and the sim link.
 - [ ] 3.6 Handle disconnects with a notice and reconnect, keeping progress. Verify: switch the rower off mid-session and back on, reconnect, and progress continues from the same distance.
