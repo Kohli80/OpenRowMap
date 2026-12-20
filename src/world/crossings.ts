@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { LoadedRoute } from '../route/route';
-import type { Crossing } from '../route/routeFormat';
+import type { Building, Crossing } from '../route/routeFormat';
 import { appendBuilding, emptyArrays } from './buildings';
 
 const DECK_THICKNESS = 1.6;
@@ -96,7 +96,17 @@ export function buildCrossings(route: LoadedRoute, groundAt: (x: number, z: numb
   const dams = emptyArrays();
   for (const c of route.crossings) {
     if (c.area) {
-      appendBuilding({ base: c.waterLevel - WALL_DEPTH, top: c.heights[0], rings: [new Float32Array(c.points.flat())] }, DAM, dams);
+      const dam: Building = {
+        base: c.waterLevel - WALL_DEPTH,
+        top: c.heights[0],
+        kind: 'industrial',
+        levels: 1,
+        roof: 'flat',
+        roofHeight: 0,
+        color: DAM.getHex(),
+        rings: [new Float32Array(c.points.flat())],
+      };
+      appendBuilding(dam, DAM, dams);
       continue;
     }
     for (let i = 1; i < c.points.length; i++) {

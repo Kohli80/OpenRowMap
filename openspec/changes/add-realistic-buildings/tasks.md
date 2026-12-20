@@ -2,10 +2,10 @@
 
 ## 1. Building data in the route build
 
-- [ ] 1.1 Building record with kind, storey count, roof shape, roof height and wall colour; encode/decode and route format version 3, version 2 rejected (D1). Verify: unit tests round-trip the new record and `parseRoute` rejects a version 2 meta with a message naming the version.
-- [ ] 1.2 Kind mapping, storey count, `building:colour` parsing with the colour-name table and the palettes by kind (D6). Verify: unit tests cover `#rgb`, `#rrggbb`, a colour name, an unknown value, softened saturated colours, the same palette colour for the same OSM id, and the storey count from `height=15`.
-- [ ] 1.3 Roof decision: explicit `roof:shape` mapping, minimum-area bounding rectangle, the implicit pitched-roof rule, gabled vs hipped and roof height with the 2.5 m wall minimum (D2). Verify: unit tests for a tagged hipped roof, a 120 m² rectangular house (gabled, height from width), an L-shaped house under 80 % fill (flat), a 500 m² building (flat) and a five-storey block (flat).
-- [ ] 1.4 Wire the new attributes into the route build and rebuild the Linz–Ottensheim asset; add build checks for the share of pitched roofs and the size budget. Verify: `npm run build:route` passes all checks; the log reports how many buildings got gabled, hipped and flat roofs and how many had a tagged colour; total size stays within 60 MB.
+- [x] 1.1 Building record with kind, storey count, roof shape, roof height and wall colour; encode/decode and route format version 3, version 2 rejected (D1). Verify: unit tests round-trip the new record and `parseRoute` rejects a version 2 meta with a message naming the version.
+- [x] 1.2 Kind mapping, storey count, `building:colour` parsing with the colour-name table and the palettes by kind (D6). Verify: unit tests cover `#rgb`, `#rrggbb`, a colour name, an unknown value, softened saturated colours, the same palette colour for the same OSM id, and the storey count from `height=15`.
+- [x] 1.3 Roof decision: explicit `roof:shape` mapping, minimum-area bounding rectangle, the implicit pitched-roof rule, gabled vs hipped and roof height with the 2.5 m wall minimum (D2). Verify: unit tests for a tagged hipped roof, a 120 m² rectangular house (gabled, height from width), an L-shaped house under 80 % fill (flat), a 500 m² building (flat) and a five-storey block (flat).
+- [x] 1.4 Wire the new attributes into the route build and rebuild the Linz–Ottensheim asset; add build checks for the share of pitched roofs and the size budget. Verify: `npm run build:route` passes all checks; the log reports how many buildings got gabled, hipped and flat roofs and how many had a tagged colour; total size stays within 60 MB.
 
 ## 2. Roofs at runtime
 

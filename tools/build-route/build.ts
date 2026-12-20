@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PATH_STRIDE, ROUTE_FORMAT_VERSION, detailFile, encodeBuildings, type Building, type Crossing, type OrthoMeta, type RouteMeta, type RoutePoint } from '../../src/route/routeFormat.ts';
 import { checkBudget, formatMB, type AssetFile } from './lib/budget.ts';
-import { buildingHeight, fetchBuildings, placeOnTerrain, withinCorridor } from './lib/buildings.ts';
+import { buildingHeight, buildingKind, chooseRoof, fetchBuildings, parseColour, placeOnTerrain, storeyCount, wallColour, withinCorridor } from './lib/buildings.ts';
 import { clipToWater, crossesWater, crossingHeights, crossingWidth, fetchCrossings } from './lib/crossings.ts';
 import { loadTerrarium } from './lib/dem.ts';
 import { dist, makeProjection, pointInRing, type LonLat, type Vec2 } from './lib/geo.ts';
@@ -227,19 +227,31 @@ async function main(): Promise<void> {
   const corridorBox = lonLatBounds(samples, CORRIDOR, proj.toLonLat);
   const insideGrid = (p: Vec2) => p.x >= minX && p.x <= maxX && p.z >= minZ && p.z <= maxZ;
   const buildings: Building[] = [];
+  const roofCounts = { flat: 0, gabled: 0, hipped: 0 };
+  let taggedColours = 0;
   for (const b of await fetchBuildings(join(cache, 'osm'), corridorBox)) {
     const rings = b.rings.map((r) => openRing(r.map(proj.toLocal)));
     const outer = rings[0];
     if (outer.length < 3 || !outer.every(insideGrid) || !withinCorridor(outer, distanceToPath, CORRIDOR)) continue;
-    const { base, top } = placeOnTerrain(outer, buildingHeight(b.tags), terrainAt);
+    const kind = buildingKind(b.tags);
+    const choice = chooseRoof(b.tags, outer.flatMap((p) => [p.x, p.z]), buildingHeight(b.tags));
+    const { base, top } = placeOnTerrain(outer, choice.height, terrainAt);
+    roofCounts[choice.roof]++;
+    if (parseColour(b.tags['building:colour']) !== undefined) taggedColours++;
     buildings.push({
       base: round(base, 1),
       top: round(top, 1),
+      kind,
+      levels: storeyCount(b.tags, choice.height - choice.roofHeight),
+      roof: choice.roof,
+      roofHeight: round(choice.roofHeight, 1),
+      color: wallColour(b.tags, kind, b.id),
       rings: rings.filter((r) => r.length >= 3).map((r) => new Float32Array(r.flatMap((p) => [round(p.x, 2), round(p.z, 2)]))),
     });
   }
   writeFileSync(join(outDir, 'buildings.bin'), Buffer.from(encodeBuildings(buildings).buffer));
-  console.log(`  buildings: ${buildings.length} within ${CORRIDOR} m of the path`);
+  const pitchedShare = buildings.length ? (roofCounts.gabled + roofCounts.hipped) / buildings.length : 0;
+  console.log(`  buildings: ${buildings.length} within ${CORRIDOR} m of the path; roofs ${roofCounts.gabled} gabled, ${roofCounts.hipped} hipped, ${roofCounts.flat} flat; ${taggedColours} with a tagged colour`);
 
   // 10. Vegetation: OSM forest, wood and scrub on a 10 m grid, without water, within the corridor (design R5).
   const vegGrid = {
@@ -415,6 +427,11 @@ async function main(): Promise<void> {
     ['start bridge', crossings.some((c) => c.kind === 'bridge' && /Nibelungen/.test(c.name ?? '')), crossingNames.filter((n) => /Nibelungen/.test(n)).join(', ') || 'missing'],
     ['vegetation', vegCells > 10000, `${vegCells} cells`],
     ['buildings', buildings.length > 1000, `${buildings.length}`],
+    [
+      'pitched roofs',
+      pitchedShare >= 0.1 && pitchedShare <= 0.8,
+      `${Math.round(pitchedShare * 100)} % of buildings (expected 10-80 %)`,
+    ],
     ['water mesh', mesh.indices.length > 0, `${mesh.vertices.length} vertices, ${mesh.indices.length / 3} triangles`],
     ['startup size', budget.startupOk, formatMB(budget.startup)],
     ['total size', budget.totalOk, formatMB(budget.total)],

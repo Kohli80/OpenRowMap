@@ -4,11 +4,6 @@ import type { LoadedRoute } from '../route/route';
 import type { Building } from '../route/routeFormat';
 import { chunkKey, type Terrain } from './terrain';
 
-/** Plaster colours for walls, picked per building. */
-const WALL_COLORS = [0xe8e0d0, 0xd9cdb5, 0xf0ebe0, 0xcfc6b8, 0xe3d3a8, 0xc9b9a0, 0xdcdcd6, 0xb8b0a4, 0xe6d6c0].map(
-  (c) => new THREE.Color(c),
-);
-
 /** Geometry arrays for one batch of buildings. */
 export interface BuildingArrays {
   wallPositions: number[];
@@ -105,7 +100,7 @@ export function buildBuildings(route: LoadedRoute, terrain: Terrain): THREE.Grou
   const { ortho } = route.meta;
   const chunkSize = terrain.chunks[0].size;
   const byChunk = new Map<string, BuildingArrays>();
-  route.buildings.forEach((b, i) => {
+  route.buildings.forEach((b) => {
     const outer = b.rings[0];
     let cx = 0;
     let cz = 0;
@@ -117,7 +112,7 @@ export function buildBuildings(route: LoadedRoute, terrain: Terrain): THREE.Grou
     cz /= outer.length / 2;
     const key = chunkKey(Math.floor((cz - ortho.minZ) / chunkSize), Math.floor((cx - ortho.minX) / chunkSize));
     if (!byChunk.has(key)) byChunk.set(key, emptyArrays());
-    appendBuilding(b, WALL_COLORS[(i * 2654435761) % WALL_COLORS.length], byChunk.get(key)!);
+    appendBuilding(b, new THREE.Color(b.color), byChunk.get(key)!);
   });
 
   const wallMaterial = new THREE.MeshLambertMaterial({ vertexColors: true });

@@ -52,7 +52,8 @@ describe('building corridor and placement (5.1)', () => {
 });
 
 describe('building geometry (5.2)', () => {
-  const square: Building = { base: 100, top: 110, rings: [new Float32Array([0, 0, 10, 0, 10, 10, 0, 10])] };
+  const look = { kind: 'house', levels: 3, roof: 'flat', roofHeight: 0, color: 0xe8e0d0 } as const;
+  const square: Building = { base: 100, top: 110, ...look, rings: [new Float32Array([0, 0, 10, 0, 10, 10, 0, 10])] };
 
   it('makes one wall quad per edge and two roof triangles for a square', () => {
     const a = emptyArrays();
@@ -90,6 +91,7 @@ describe('building geometry (5.2)', () => {
     const courtyard: Building = {
       base: 0,
       top: 10,
+      ...look,
       rings: [new Float32Array([0, 0, 30, 0, 30, 30, 0, 30]), new Float32Array([10, 10, 20, 10, 20, 20, 10, 20])],
     };
     const a = emptyArrays();

@@ -110,9 +110,10 @@ describe('parseRoute with the Linz-Ottensheim asset', () => {
     expect(() => parseRoute(meta, { ...files(), path: new ArrayBuffer(16) })).toThrow(/path.bin/);
   });
 
-  it('rejects route format version 1 and accepts version 2 (1.2)', () => {
-    expect(meta.version).toBe(2);
+  it('rejects route format versions 1 and 2 and accepts version 3 (1.2; add-realistic-buildings 1.1)', () => {
+    expect(meta.version).toBe(3);
     expect(() => parseRoute({ ...meta, version: 1 }, files())).toThrow(/version 1 is not supported/);
+    expect(() => parseRoute({ ...meta, version: 2 }, files())).toThrow(/version 2 is not supported/);
   });
 
   it('lists imagery for the whole terrain and detail chunks along the river (2.2)', () => {

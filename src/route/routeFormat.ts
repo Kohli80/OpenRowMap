@@ -61,7 +61,7 @@ export interface RouteMeta {
   attribution: string[];
 }
 
-export const ROUTE_FORMAT_VERSION = 2;
+export const ROUTE_FORMAT_VERSION = 3;
 
 /**
  * Imagery on the local plane. The base image covers [minX, minX + sizeX] × [minZ, minZ + sizeZ];
@@ -104,25 +104,51 @@ export function isVegetation(meta: VegetationMeta, bits: Uint8Array, x: number, 
   return (bits[i >> 3] & (1 << (i & 7))) !== 0;
 }
 
+/** What a building is used for, as far as its look is concerned (add-realistic-buildings D1). */
+export const BUILDING_KINDS = ['residential', 'house', 'commercial', 'industrial', 'small', 'religious', 'other'] as const;
+export type BuildingKind = (typeof BUILDING_KINDS)[number];
+
+export const ROOF_SHAPES = ['flat', 'gabled', 'hipped'] as const;
+export type RoofShape = (typeof ROOF_SHAPES)[number];
+
 /** One building in buildings.bin. Rings are open; the first is the outer ring. */
 export interface Building {
+  /** Bottom of the walls, below the lowest ground point. */
   base: number;
+  /** Top of the building: the flat roof, or the ridge of a pitched roof. */
   top: number;
+  kind: BuildingKind;
+  /** Storeys up to the eaves, at least 1. */
+  levels: number;
+  roof: RoofShape;
+  /** Height from eaves to ridge; 0 for a flat roof. */
+  roofHeight: number;
+  /** Wall colour as 0xRRGGBB. */
+  color: number;
   rings: Array<Float32Array>;
 }
 
+/** Floats per building before its rings: base, top, kind, levels, roof, roofHeight, color, ringCount. */
+const BUILDING_HEADER = 8;
+
 /**
- * buildings.bin: Float32 stream. For each building: base, top, ringCount,
- * then for each ring: pointCount followed by x, z pairs.
+ * buildings.bin: Float32 stream. For each building: base, top, kind code, levels, roof code,
+ * roof height, colour (a 24-bit integer, exact in a Float32), ringCount, then for each ring:
+ * pointCount followed by x, z pairs.
  */
 export function encodeBuildings(buildings: Building[]): Float32Array {
   let n = 0;
-  for (const b of buildings) n += 3 + b.rings.reduce((s, r) => s + 1 + r.length, 0);
+  for (const b of buildings) n += BUILDING_HEADER + b.rings.reduce((s, r) => s + 1 + r.length, 0);
   const out = new Float32Array(n);
   let o = 0;
   for (const b of buildings) {
     out[o++] = b.base;
     out[o++] = b.top;
+    out[o++] = BUILDING_KINDS.indexOf(b.kind);
+    out[o++] = b.levels;
+    out[o++] = ROOF_SHAPES.indexOf(b.roof);
+    out[o++] = b.roofHeight;
+    out[o++] = b.color;
     out[o++] = b.rings.length;
     for (const r of b.rings) {
       out[o++] = r.length / 2;
@@ -137,10 +163,16 @@ export function decodeBuildings(data: Float32Array, count: number): Building[] {
   const out: Building[] = [];
   let o = 0;
   for (let i = 0; i < count; i++) {
-    if (o + 3 > data.length) throw new Error('buildings.bin is truncated');
+    if (o + BUILDING_HEADER > data.length) throw new Error('buildings.bin is truncated');
     const base = data[o++];
     const top = data[o++];
+    const kind = BUILDING_KINDS[data[o++]];
+    const levels = data[o++];
+    const roof = ROOF_SHAPES[data[o++]];
+    const roofHeight = data[o++];
+    const color = data[o++];
     const ringCount = data[o++];
+    if (!kind || !roof) throw new Error('buildings.bin has an unknown building kind or roof shape');
     const rings: Float32Array[] = [];
     for (let r = 0; r < ringCount; r++) {
       const points = data[o++];
@@ -148,7 +180,7 @@ export function decodeBuildings(data: Float32Array, count: number): Building[] {
       rings.push(data.subarray(o, o + points * 2));
       o += points * 2;
     }
-    out.push({ base, top, rings });
+    out.push({ base, top, kind, levels, roof, roofHeight, color, rings });
   }
   if (o !== data.length) throw new Error('buildings.bin does not match route.json');
   return out;
