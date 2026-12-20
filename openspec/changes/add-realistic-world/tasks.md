@@ -2,18 +2,18 @@
 
 ## 1. Route asset version 2 and build setup
 
-- [ ] 1.1 Add `sharp` as a dev dependency, move `earcut` to dependencies, add `*.jpg binary` to `.gitattributes`. Verify: `npm install` succeeds and `node -e "require('sharp')"` runs.
-- [ ] 1.2 Extend `routeFormat.ts` to version 2 with `ortho`, `buildings`, `vegetation` and `crossings` sections (R10); `loadRoute` rejects version 1 with a clear error. Verify: unit test that a version 1 `route.json` is rejected and a version 2 one parses.
-- [ ] 1.3 Add a size check to the build: start-up size (everything except detail images) at most 10 MB, total at most 60 MB, both printed. Verify: unit test of the check with sizes over and under each budget.
+- [x] 1.1 Add `sharp` as a dev dependency, move `earcut` to dependencies, add `*.jpg binary` to `.gitattributes`. Verify: `npm install` succeeds and `node -e "require('sharp')"` runs.
+- [x] 1.2 Extend `routeFormat.ts` to version 2 with `ortho`, `buildings`, `vegetation` and `crossings` sections (R10); `loadRoute` rejects version 1 with a clear error. Verify: unit test that a version 1 `route.json` is rejected and a version 2 one parses.
+- [x] 1.3 Add a size check to the build: start-up size (everything except detail images) at most 10 MB, total at most 60 MB, both printed. Verify: unit test of the check with sizes over and under each budget.
 
 ## 2. Aerial imagery (route-data, world-rendering)
 
-- [ ] 2.1 Build step for basemap.at tiles: tile ranges for z14 (base) and z17 (detail chunks within 1.5 km of the path), at most 4 parallel requests, cached (R2). Verify: unit test of the tile range maths for a known chunk; a second build sends no requests.
-- [ ] 2.2 Reproject stitched tiles onto the local plane and write `ortho/base.jpg` (8 m/px) and `ortho/detail/<row>_<col>.jpg` (0.8 m/px, 1,600 px) (R1, R2). Verify: unit test that a known lat/lon lands on the expected pixel; in the preview, the OSM river outline drawn over the base image lies on the photo's riverbank within 5 m.
-- [ ] 2.3 Terrain material with the base image and UVs per chunk (R3). Verify: screenshots at 0, 3,500, 7,000 and 11,000 m show the photo on the terrain and no seams between chunks.
-- [ ] 2.4 Texture streamer: loads detail textures nearest first, at most one upload per frame, disposes those over 3 km away, limit by quality level (R3). Verify: unit test of the ranking and eviction; with `?sim=1&speed=20&debug=1` the debug overlay shows the number of detail textures held never exceeds the limit, and the ground near the boat is sharp.
+- [x] 2.1 Build step for basemap.at tiles: tile ranges for z14 (base) and z17 (detail chunks within 1.5 km of the path), at most 4 parallel requests, cached (R2). Verify: unit test of the tile range maths for a known chunk; a second build sends no requests.
+- [x] 2.2 Reproject stitched tiles onto the local plane and write `ortho/base.jpg` (8 m/px) and `ortho/detail/<row>_<col>.jpg` (0.8 m/px, 1,600 px) (R1, R2). Verify: unit test that a known lat/lon lands on the expected pixel; in the preview, the OSM river outline drawn over the base image lies on the photo's riverbank within 5 m.
+- [x] 2.3 Terrain material with the base image and UVs per chunk (R3). Verify: screenshots at 0, 3,500, 7,000 and 11,000 m show the photo on the terrain and no seams between chunks.
+- [x] 2.4 Texture streamer: loads detail textures nearest first, at most one upload per frame, disposes those over 3 km away, limit by quality level (R3). Verify: unit test of the ranking and eviction; with `?sim=1&speed=20&debug=1` the debug overlay shows the number of detail textures held never exceeds the limit, and the ground near the boat is sharp.
 - [ ] 2.5 Measure on the tablet: terrain with detail textures at 12, 8 and 5 held, frame rate and memory with `?debug=1`. Verify: results noted in design.md (R1/R9), including whether the middle texture level is needed. (Needs the tablet.)
-- [ ] 2.6 Add basemap.at to the route attribution and to the Readme data sources and licence table. Verify: the attribution line in the app shows basemap.at; route test checks the attribution entry.
+- [x] 2.6 Add basemap.at to the route attribution and to the Readme data sources and licence table. Verify: the attribution line in the app shows basemap.at; route test checks the attribution entry.
 
 ## 3. Sky, light and haze (world-rendering)
 

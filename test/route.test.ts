@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { RoutePath, parseRoute } from '../src/route/route';
-import { PATH_STRIDE, type RouteMeta } from '../src/route/routeFormat';
+import { PATH_STRIDE, detailFile, type RouteMeta } from '../src/route/routeFormat';
 
 /** Path along +x for 100 m, then along +z for 100 m, sampled every 5 m. */
 function lPath(): RoutePath {
@@ -56,7 +56,8 @@ describe('parseRoute with the Linz-Ottensheim asset', () => {
     return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
   };
   const meta: RouteMeta = JSON.parse(readFileSync(`${dir}/route.json`, 'utf8'));
-  const route = parseRoute(meta, file('path.bin'), file('terrain.bin'), file('water.bin'));
+  const files = () => ({ path: file('path.bin'), terrain: file('terrain.bin'), water: file('water.bin') });
+  const route = parseRoute(meta, files());
 
   it('loads path, terrain and water consistently', () => {
     expect(route.path.length).toBeCloseTo(meta.length, 0);
@@ -100,7 +101,25 @@ describe('parseRoute with the Linz-Ottensheim asset', () => {
   });
 
   it('rejects files that do not match route.json', () => {
-    expect(() => parseRoute(meta, new ArrayBuffer(16), file('terrain.bin'), file('water.bin'))).toThrow(/path.bin/);
+    expect(() => parseRoute(meta, { ...files(), path: new ArrayBuffer(16) })).toThrow(/path.bin/);
+  });
+
+  it('rejects route format version 1 and accepts version 2 (1.2)', () => {
+    expect(meta.version).toBe(2);
+    expect(() => parseRoute({ ...meta, version: 1 }, files())).toThrow(/version 1 is not supported/);
+  });
+
+  it('lists imagery for the whole terrain and detail chunks along the river (2.2)', () => {
+    expect(meta.ortho.sizeX).toBe((meta.terrain.width - 1) * meta.terrain.cellSize);
+    expect(meta.ortho.base.width * 10).toBeGreaterThanOrEqual(meta.ortho.sizeX); // at most 10 m per pixel
+    expect(meta.ortho.detail.size / meta.ortho.detail.pixels).toBeLessThanOrEqual(1); // at most 1 m per pixel
+    for (const [row, col] of meta.ortho.detail.chunks) {
+      expect(readFileSync(`${dir}/${detailFile(meta.ortho, row, col)}`).length).toBeGreaterThan(10000);
+    }
+  });
+
+  it('credits basemap.at for the imagery (2.6)', () => {
+    expect(meta.attribution.some((a) => a.includes('basemap.at'))).toBe(true);
   });
 
   it('keeps each path sample in PATH_STRIDE values', () => {

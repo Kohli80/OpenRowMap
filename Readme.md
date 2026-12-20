@@ -49,16 +49,16 @@ The simulator rows at about 24 strokes/min and a pace of about 2:10 /500m with s
 
 The app loads a prepared route from `public/routes/<id>/` and needs no map or elevation service at runtime. The files are committed, so a normal checkout works without building them.
 
-To rebuild a route (needs internet on the first run, takes about 2 minutes):
+To rebuild a route (needs internet on the first run; about 1 minute from the cache):
 
 ```powershell
 npm run build:route -- linz-ottensheim
 ```
 
 - **Definition:** [tools/build-route/routes/linz-ottensheim.json](tools/build-route/routes/linz-ottensheim.json) holds the start and end points, search area, corridor width, grid size and expected length.
-- **Output:** `public/routes/linz-ottensheim/`, containing `route.json` (metadata and attribution), `path.bin`, `terrain.bin` and `water.bin`.
-- **Checks:** the script prints checks (length, start/end, path on water, water level, heights) and exits with an error if one fails.
-- **Debug output:** `tools/build-route/cache/<id>/preview.png` is a top-down view with terrain, water and route. `debug.geojson` can be opened in geojson.io.
+- **Output:** `public/routes/linz-ottensheim/`, containing `route.json` (metadata and attribution, format version 2), `path.bin`, `terrain.bin`, `water.bin` and `ortho/` (`base.jpg` for the whole terrain at 8 m per pixel, `detail/<row>_<col>.jpg` at 0.8 m per pixel for 1,280 m chunks within 1.5 km of the river). The app loads the detail images while rowing.
+- **Checks:** the script prints checks (length, start/end, path on water, water level, heights, size budget: at most 10 MB loaded at start-up and 60 MB in total) and exits with an error if one fails.
+- **Debug output:** `tools/build-route/cache/<id>/preview.png` is a top-down view with terrain, water and route. `debug.geojson` can be opened in geojson.io. `ortho-base.jpg` shows the OSM river outline (red) and the route (yellow) over the photo, `ortho-check.jpg` the outline over the detail image at the start, to check the alignment.
 - **Cache:** downloads are cached in `tools/build-route/cache/` (not committed), so rebuilds run offline. Delete the folder to fetch fresh data.
 
 Data sources:
@@ -66,6 +66,7 @@ Data sources:
 | Data | Source | Licence |
 |---|---|---|
 | River centreline (`waterway=river`) and water areas (`natural=water` + `water=river`) | OpenStreetMap via the Overpass API (with mirror fallback) | © OpenStreetMap contributors, ODbL |
+| Orthophoto | [basemap.at](https://basemap.at) `bmaporthofoto30cm`, WMTS tiles at zoom 14 (base) and 17 (detail), at most 4 requests at once | © basemap.at, CC BY 4.0 |
 | Elevation | [Terrain Tiles on AWS](https://registry.opendata.aws/terrain-tiles/) (Mapzen), Terrarium tiles at zoom 13. In Austria they are based on the DGM Österreich (10 m). | © offene Daten Österreichs – Digitales Geländemodell (DGM) Österreich, CC BY 3.0 AT |
 
 The attribution is stored in `route.json` and shown in the app.

@@ -2,14 +2,16 @@
 //   node tools/build-route/build.ts linz-ottensheim
 // Downloads are cached in tools/build-route/cache/, so re-runs work offline.
 
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PATH_STRIDE, type RouteMeta, type RoutePoint } from '../../src/route/routeFormat.ts';
+import { PATH_STRIDE, ROUTE_FORMAT_VERSION, detailFile, type OrthoMeta, type RouteMeta, type RoutePoint } from '../../src/route/routeFormat.ts';
+import { checkBudget, formatMB, type AssetFile } from './lib/budget.ts';
 import { loadTerrarium } from './lib/dem.ts';
 import { dist, makeProjection, pointInRing, type LonLat, type Vec2 } from './lib/geo.ts';
 import { fetchRiverAreas, fetchRiverLines, toPolygons, type BBox } from './lib/osm.ts';
 import { chaikin, nearestNode, resample, shortestPath, smoothWaterLevel, trimEnd, type PathSample } from './lib/path.ts';
+import { chunksNear, drawPolyline, encodeJpeg, orthoImage } from './lib/ortho.ts';
 import { writePreview } from './lib/preview.ts';
 import { clipRing, openRing, rasterise, subdivide, triangulate, type LocalPolygon } from './lib/water.ts';
 
@@ -31,6 +33,7 @@ interface RouteDefinition {
 
 const ATTRIBUTION = [
   '© OpenStreetMap contributors (ODbL)',
+  'Orthofoto: © basemap.at (CC BY 4.0)',
   'Elevation: © offene Daten Österreichs – Digitales Geländemodell (DGM) Österreich (CC BY 3.0 AT), via Terrain Tiles on AWS (Mapzen)',
 ];
 
@@ -40,6 +43,14 @@ const RIVERBED_DEPTH = 2;
 const BEYOND_END = 150;
 /** Longest allowed water triangle edge, so the surface follows the per-sample water level. */
 const WATER_MAX_EDGE = 50;
+/** Terrain cells per chunk edge; must match CHUNK in src/world/terrain.ts. */
+const CHUNK_CELLS = 64;
+/** Imagery (design R1): base for the whole terrain, detail for chunks within DETAIL_RADIUS of the path. */
+const ORTHO_BASE_MPP = 8;
+const ORTHO_BASE_ZOOM = 14;
+const ORTHO_DETAIL_ZOOM = 17;
+const ORTHO_DETAIL_PIXELS = 1600;
+const DETAIL_RADIUS = 1500;
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, '..', '..');
@@ -151,7 +162,48 @@ async function main(): Promise<void> {
     .filter((p) => p.outer.length >= 3);
   const mesh = subdivide(triangulate(clipped), WATER_MAX_EDGE);
 
-  // 8. Write the asset.
+  // 8. Orthophoto: one base image for the whole terrain, detail images for chunks near the path.
+  const sizeX = (grid.width - 1) * def.cellSize;
+  const sizeZ = (grid.height - 1) * def.cellSize;
+  const orthoDir = join(outDir, 'ortho');
+  rmSync(orthoDir, { recursive: true, force: true });
+  mkdirSync(join(orthoDir, 'detail'), { recursive: true });
+  const orthoCache = join(cache, 'ortho');
+  const base = { minX, minZ, width: Math.ceil(sizeX / ORTHO_BASE_MPP), height: Math.ceil(sizeZ / ORTHO_BASE_MPP), metresPerPixel: ORTHO_BASE_MPP };
+  const baseImage = await orthoImage(orthoCache, proj, base, ORTHO_BASE_ZOOM);
+  writeFileSync(join(orthoDir, 'base.jpg'), await encodeJpeg(baseImage, 82));
+
+  const chunkSize = CHUNK_CELLS * def.cellSize;
+  const detailChunks = chunksNear(
+    samples.filter((_, i) => i % 10 === 0),
+    { minX, minZ, rows: Math.ceil((grid.height - 1) / CHUNK_CELLS), cols: Math.ceil((grid.width - 1) / CHUNK_CELLS), size: chunkSize },
+    DETAIL_RADIUS,
+  );
+  const ortho: OrthoMeta = {
+    minX,
+    minZ,
+    sizeX,
+    sizeZ,
+    base: { file: 'ortho/base.jpg', width: base.width, height: base.height },
+    detail: { pattern: 'ortho/detail/{row}_{col}.jpg', size: chunkSize, pixels: ORTHO_DETAIL_PIXELS, chunks: detailChunks },
+  };
+  const startChunk = [Math.floor((startLocal.z - minZ) / chunkSize), Math.floor((startLocal.x - minX) / chunkSize)];
+  for (const [row, col] of detailChunks) {
+    const rect = { minX: minX + col * chunkSize, minZ: minZ + row * chunkSize, width: ORTHO_DETAIL_PIXELS, height: ORTHO_DETAIL_PIXELS, metresPerPixel: chunkSize / ORTHO_DETAIL_PIXELS };
+    const img = await orthoImage(orthoCache, proj, rect, ORTHO_DETAIL_ZOOM);
+    writeFileSync(join(outDir, detailFile(ortho, row, col)), await encodeJpeg(img, 75));
+    if (row === startChunk[0] && col === startChunk[1]) {
+      // Check image: OSM water outline over the photo, to judge the alignment (task 2.2).
+      for (const p of clipped) for (const ring of [p.outer, ...p.holes]) drawPolyline(img, rect, [...ring, ring[0]], [255, 0, 0]);
+      writeFileSync(join(debugDir, 'ortho-check.jpg'), await encodeJpeg(img, 90));
+    }
+  }
+  for (const p of clipped) for (const ring of [p.outer, ...p.holes]) drawPolyline(baseImage, base, [...ring, ring[0]], [255, 0, 0]);
+  drawPolyline(baseImage, base, samples.filter((_, i) => i % 4 === 0), [255, 255, 0]);
+  writeFileSync(join(debugDir, 'ortho-base.jpg'), await encodeJpeg(baseImage, 85));
+  console.log(`  imagery: base ${base.width} x ${base.height} px, ${detailChunks.length} detail chunks of ${ORTHO_DETAIL_PIXELS} px`);
+
+  // 9. Write the asset.
   let minH = Infinity;
   let maxH = -Infinity;
   for (const h of heights) {
@@ -171,7 +223,7 @@ async function main(): Promise<void> {
   const indices = new Uint32Array(mesh.indices);
 
   const meta: RouteMeta = {
-    version: 1,
+    version: ROUTE_FORMAT_VERSION,
     id: def.id,
     name: def.name,
     length: round(length, 1),
@@ -192,6 +244,7 @@ async function main(): Promise<void> {
       maxHeight: round(maxH, 1),
     },
     water: { file: 'water.bin', vertexCount: mesh.vertices.length, indexCount: indices.length },
+    ortho,
     attribution: ATTRIBUTION,
   };
   writeFileSync(join(outDir, 'route.json'), JSON.stringify(meta, null, 2) + '\n');
@@ -199,7 +252,7 @@ async function main(): Promise<void> {
   writeFileSync(join(outDir, 'terrain.bin'), Buffer.from(terrain.buffer));
   writeFileSync(join(outDir, 'water.bin'), Buffer.concat([Buffer.from(water.buffer), Buffer.from(indices.buffer)]));
 
-  // 9. Debug output and checks.
+  // 10. Debug output and checks.
   writeDebugGeoJson(join(debugDir, 'debug.geojson'), samples, clipped, def, proj.toLonLat);
   writePreview(join(debugDir, 'preview.png'), grid, heights, mask, samples, [
     { p: startLocal, rgb: [40, 200, 60] },
@@ -224,6 +277,7 @@ async function main(): Promise<void> {
     }
   });
 
+  const budget = checkBudget(listAssetFiles(outDir));
   const checks: Array<[string, boolean, string]> = [
     ['route length', length >= def.expectedLength[0] && length <= def.expectedLength[1], `${(length / 1000).toFixed(2)} km`],
     ['start near target', dist(samples[0], startLocal) < 150, `${dist(samples[0], startLocal).toFixed(0)} m`],
@@ -232,12 +286,25 @@ async function main(): Promise<void> {
     ['water rises upstream', waterLevel[waterLevel.length - 1] >= waterLevel[0], `${waterLevel[0].toFixed(1)} -> ${waterLevel[waterLevel.length - 1].toFixed(1)} m`],
     ['heights plausible', minH > 150 && maxH > 450 && maxH < 1200, `${minH.toFixed(0)} .. ${maxH.toFixed(0)} m`],
     ['water mesh', mesh.indices.length > 0, `${mesh.vertices.length} vertices, ${mesh.indices.length / 3} triangles`],
+    ['startup size', budget.startupOk, formatMB(budget.startup)],
+    ['total size', budget.totalOk, formatMB(budget.total)],
   ];
   console.log('Checks:');
   for (const [name, ok, detail] of checks) console.log(`  ${ok ? 'OK  ' : 'FAIL'} ${name.padEnd(22)} ${detail}`);
   console.log(`Wrote ${outDir}`);
   console.log(`Debug: ${debugDir}`);
   if (checks.some(([, ok]) => !ok)) process.exitCode = 1;
+}
+
+/** All files of a route asset; detail imagery is loaded during the ride, everything else at start-up. */
+function listAssetFiles(dir: string, prefix = ''): AssetFile[] {
+  return readdirSync(dir).flatMap((name) => {
+    const rel = prefix + name;
+    const full = join(dir, name);
+    const st = statSync(full);
+    if (st.isDirectory()) return listAssetFiles(full, rel + '/');
+    return [{ name: rel, bytes: st.size, startup: !rel.startsWith('ortho/detail/') }];
+  });
 }
 
 /** Nearest path sample index for any point, via a bucket grid. */

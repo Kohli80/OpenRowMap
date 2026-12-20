@@ -13,6 +13,7 @@
     "build:route": "node tools/build-route/build.ts"
   },
   "dependencies": {
+    "earcut": "^3.2.5",
     "three": "^0.187.0"
   },
   "devDependencies": {
@@ -20,9 +21,9 @@
     "@types/pngjs": "^6.0.5",
     "@types/three": "^0.187.0",
     "@types/web-bluetooth": "^0.0.22",
-    "earcut": "^3.2.5",
     "happy-dom": "^21.0.4",
     "pngjs": "^7.0.0",
+    "sharp": "^0.35.6",
     "typescript": "^7.1.2",
     "vite": "^8.4.4",
     "vitest": "^5.1.2"

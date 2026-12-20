@@ -1,4 +1,11 @@
-import { PATH_STRIDE, type RouteMeta } from './routeFormat';
+import {
+  PATH_STRIDE,
+  ROUTE_FORMAT_VERSION,
+  decodeBuildings,
+  type Building,
+  type Crossing,
+  type RouteMeta,
+} from './routeFormat';
 
 export interface Pose {
   /** Position on the local plane in metres (x east, z south). */
@@ -67,23 +74,54 @@ export interface LoadedRoute {
   /** Terrain heights in metres, row-major (z rows, x columns). */
   heights: Float32Array;
   water: { positions: Float32Array; indices: Uint32Array };
+  buildings: Building[];
+  /** Vegetation mask, 1 bit per cell packed LSB first; empty when the route has none. */
+  vegetation: Uint8Array;
+  crossings: Crossing[];
 }
 
-/** Builds a LoadedRoute from route.json and the three binary files. */
-export function parseRoute(meta: RouteMeta, path: ArrayBuffer, terrain: ArrayBuffer, water: ArrayBuffer): LoadedRoute {
-  if (meta.version !== 1) throw new Error(`Unsupported route format version ${meta.version}`);
+export interface RouteFiles {
+  path: ArrayBuffer;
+  terrain: ArrayBuffer;
+  water: ArrayBuffer;
+  buildings?: ArrayBuffer;
+  vegetation?: ArrayBuffer;
+  crossings?: Crossing[];
+}
 
-  const pathData = new Float32Array(path);
+/** Builds a LoadedRoute from route.json and its data files. */
+export function parseRoute(meta: RouteMeta, files: RouteFiles): LoadedRoute {
+  if (meta.version !== ROUTE_FORMAT_VERSION) {
+    throw new Error(`Route format version ${meta.version} is not supported (expected ${ROUTE_FORMAT_VERSION}); rebuild the route`);
+  }
+
+  const pathData = new Float32Array(files.path);
   if (pathData.length !== meta.path.samples * PATH_STRIDE) throw new Error('path.bin does not match route.json');
 
-  const raw = new Uint16Array(terrain);
+  const raw = new Uint16Array(files.terrain);
   const { width, height, heightScale, heightOffset } = meta.terrain;
   if (raw.length !== width * height) throw new Error('terrain.bin does not match route.json');
   const heights = new Float32Array(raw.length);
   for (let i = 0; i < raw.length; i++) heights[i] = raw[i] * heightScale + heightOffset;
 
+  const water = files.water;
   const positionBytes = meta.water.vertexCount * 3 * 4;
   if (water.byteLength !== positionBytes + meta.water.indexCount * 4) throw new Error('water.bin does not match route.json');
+
+  let buildings: Building[] = [];
+  if (meta.buildings) {
+    if (!files.buildings) throw new Error('buildings.bin missing');
+    buildings = decodeBuildings(new Float32Array(files.buildings), meta.buildings.count);
+  }
+
+  let vegetation = new Uint8Array(0);
+  if (meta.vegetation) {
+    if (!files.vegetation) throw new Error('vegetation.bin missing');
+    vegetation = new Uint8Array(files.vegetation);
+    if (vegetation.length !== Math.ceil((meta.vegetation.width * meta.vegetation.height) / 8)) {
+      throw new Error('vegetation.bin does not match route.json');
+    }
+  }
 
   return {
     meta,
@@ -93,20 +131,37 @@ export function parseRoute(meta: RouteMeta, path: ArrayBuffer, terrain: ArrayBuf
       positions: new Float32Array(water, 0, meta.water.vertexCount * 3),
       indices: new Uint32Array(water, positionBytes, meta.water.indexCount),
     },
+    buildings,
+    vegetation,
+    crossings: files.crossings ?? [],
   };
 }
 
-/** Loads a route from `<baseUrl>routes/<id>/`. */
+/** Base URL of a route's directory, `<baseUrl>routes/<id>/`. */
+export function routeDir(id: string, baseUrl = import.meta.env.BASE_URL): string {
+  return `${baseUrl}routes/${id}/`;
+}
+
+/** Loads a route from `<baseUrl>routes/<id>/`. Imagery is loaded separately by the world. */
 export async function loadRoute(id: string, baseUrl = import.meta.env.BASE_URL): Promise<LoadedRoute> {
-  const dir = `${baseUrl}routes/${id}/`;
+  const dir = routeDir(id, baseUrl);
   const get = async (file: string) => {
     const res = await fetch(dir + file);
     if (!res.ok) throw new Error(`Loading ${dir + file} failed: ${res.status}`);
     return res;
   };
   const meta: RouteMeta = await (await get('route.json')).json();
-  const [path, terrain, water] = await Promise.all(
-    [meta.path.file, meta.terrain.file, meta.water.file].map(async (f) => (await get(f)).arrayBuffer()),
-  );
-  return parseRoute(meta, path, terrain, water);
+  if (meta.version !== ROUTE_FORMAT_VERSION) {
+    throw new Error(`Route format version ${meta.version} is not supported (expected ${ROUTE_FORMAT_VERSION}); rebuild the route`);
+  }
+  const bin = async (file: string | undefined) => (file ? (await get(file)).arrayBuffer() : undefined);
+  const [path, terrain, water, buildings, vegetation, crossings] = await Promise.all([
+    bin(meta.path.file),
+    bin(meta.terrain.file),
+    bin(meta.water.file),
+    bin(meta.buildings?.file),
+    bin(meta.vegetation?.file),
+    meta.crossings ? get(meta.crossings.file).then((r) => r.json() as Promise<Crossing[]>) : undefined,
+  ]);
+  return parseRoute(meta, { path: path!, terrain: terrain!, water: water!, buildings, vegetation, crossings });
 }

@@ -15,7 +15,7 @@ export interface RoutePoint {
  * x = east, z = south, y = up (metres above sea level).
  */
 export interface RouteMeta {
-  version: 1;
+  version: number;
   id: string;
   name: string;
   /** Route length in metres along the path. */
@@ -50,5 +50,117 @@ export interface RouteMeta {
     vertexCount: number;
     indexCount: number;
   };
+  /** Orthophoto imagery (design R1). */
+  ortho: OrthoMeta;
+  /** Building footprints; absent if the route has none. */
+  buildings?: { file: string; count: number };
+  /** Forest/wood mask; absent if the route has none. */
+  vegetation?: VegetationMeta;
+  /** Bridges, weirs and dams across the route water; absent if the route has none. */
+  crossings?: { file: string };
   attribution: string[];
+}
+
+export const ROUTE_FORMAT_VERSION = 2;
+
+/**
+ * Imagery on the local plane. The base image covers [minX, minX + sizeX] × [minZ, minZ + sizeZ];
+ * detail images cover square chunks of `chunk.size` metres starting at the terrain origin.
+ */
+export interface OrthoMeta {
+  minX: number;
+  minZ: number;
+  sizeX: number;
+  sizeZ: number;
+  base: { file: string; width: number; height: number };
+  detail: {
+    /** File name pattern; `{row}` and `{col}` are replaced by the chunk indices. */
+    pattern: string;
+    /** Chunk edge in metres (equal to the terrain chunk). */
+    size: number;
+    /** Pixels per image edge. */
+    pixels: number;
+    /** Chunks that have a detail image, as [row, col]. */
+    chunks: Array<[number, number]>;
+  };
+}
+
+/** 1 bit per cell, row-major (z rows, x columns), packed LSB first. */
+export interface VegetationMeta {
+  file: string;
+  width: number;
+  height: number;
+  cellSize: number;
+  minX: number;
+  minZ: number;
+}
+
+/** One building in buildings.bin. Rings are open; the first is the outer ring. */
+export interface Building {
+  base: number;
+  top: number;
+  rings: Array<Float32Array>;
+}
+
+/**
+ * buildings.bin: Float32 stream. For each building: base, top, ringCount,
+ * then for each ring: pointCount followed by x, z pairs.
+ */
+export function encodeBuildings(buildings: Building[]): Float32Array {
+  let n = 0;
+  for (const b of buildings) n += 3 + b.rings.reduce((s, r) => s + 1 + r.length, 0);
+  const out = new Float32Array(n);
+  let o = 0;
+  for (const b of buildings) {
+    out[o++] = b.base;
+    out[o++] = b.top;
+    out[o++] = b.rings.length;
+    for (const r of b.rings) {
+      out[o++] = r.length / 2;
+      out.set(r, o);
+      o += r.length;
+    }
+  }
+  return out;
+}
+
+export function decodeBuildings(data: Float32Array, count: number): Building[] {
+  const out: Building[] = [];
+  let o = 0;
+  for (let i = 0; i < count; i++) {
+    if (o + 3 > data.length) throw new Error('buildings.bin is truncated');
+    const base = data[o++];
+    const top = data[o++];
+    const ringCount = data[o++];
+    const rings: Float32Array[] = [];
+    for (let r = 0; r < ringCount; r++) {
+      const points = data[o++];
+      if (o + points * 2 > data.length) throw new Error('buildings.bin is truncated');
+      rings.push(data.subarray(o, o + points * 2));
+      o += points * 2;
+    }
+    out.push({ base, top, rings });
+  }
+  if (o !== data.length) throw new Error('buildings.bin does not match route.json');
+  return out;
+}
+
+export type CrossingKind = 'bridge' | 'weir' | 'dam';
+
+/** crossings.json entry; points are [x, z] on the local plane, across the water and onto the banks. */
+export interface Crossing {
+  kind: CrossingKind;
+  name?: string;
+  points: Array<[number, number]>;
+  /** Deck or wall width in metres. */
+  width: number;
+  /** Height of the deck top or crest, metres above sea level, at each point. */
+  heights: number[];
+  /** Water level under the crossing. */
+  waterLevel: number;
+}
+
+/** Fills the detail image pattern for a chunk. */
+export function detailFile(ortho: OrthoMeta, row: number, col: number): string {
+  return ortho.detail.pattern.replace('{row}', String(row)).replace('{col}', String(col));
 }

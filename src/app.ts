@@ -1,13 +1,14 @@
 import type { AppParams } from './appParams';
 import { createDebugMetrics } from './hud/debugMetrics';
 import { Hud } from './hud/hud';
-import { loadRoute } from './route/route';
+import { loadRoute, routeDir } from './route/route';
 import { BleRowerSource, PickerCancelledError, checkBluetoothSupport } from './rower/bleRower';
 import { MetricsStore, type RowerSource } from './rower/rowerSource';
 import { SimRowerSource } from './rower/simRower';
 import { Session } from './session/session';
 import { TabletMode } from './tabletMode';
 import { DistanceSmoother } from './world/distanceSmoother';
+import { defaultQuality } from './world/qualityController';
 import { createWorld } from './world/world';
 
 const ROUTE_ID = 'linz-ottensheim';
@@ -17,7 +18,7 @@ const HUD_INTERVAL_MS = 250;
 export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, params: AppParams): Promise<void> {
   const hud = new Hud(hudRoot);
   const route = await loadRoute(ROUTE_ID);
-  const world = createWorld(canvas, route);
+  const world = await createWorld(canvas, route, { dir: routeDir(ROUTE_ID), quality: params.quality ?? defaultQuality() });
   const endLabel = route.meta.end.label;
   hud.setRoute(route.meta.name, endLabel, route.meta.attribution);
 
@@ -153,7 +154,7 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
         pace: store.metrics.pace,
         strokeRate: store.metrics.strokeRate,
       });
-      showDebug?.(store.metrics, `fps            ${fps.toFixed(0)}\nsession        ${session.state}\n--- rower`);
+      showDebug?.(store.metrics, `fps            ${fps.toFixed(0)}\n${world.stats()}\nsession        ${session.state}\n--- rower`);
     }
   });
 }

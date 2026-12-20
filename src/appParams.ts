@@ -1,3 +1,5 @@
+import { isQualityLevel, type QualityLevel } from './world/quality';
+
 export interface AppParams {
   /** Start the simulated rower right away, without the start screen (`?sim=1`). */
   sim: boolean;
@@ -7,6 +9,8 @@ export interface AppParams {
   at: number | undefined;
   /** Debug: show the raw metrics and fps overlay (`?debug=1`). */
   debug: boolean;
+  /** Force a quality level (`?quality=low|medium|high`); undefined means automatic. */
+  quality: QualityLevel | undefined;
 }
 
 const MAX_SPEED = 100;
@@ -20,5 +24,7 @@ export function parseAppParams(search: string): AppParams {
   const speed = Number.isFinite(rawSpeed) && rawSpeed > 0 ? Math.min(rawSpeed, MAX_SPEED) : 1;
   const rawAt = params.get('at');
   const at = rawAt !== null && rawAt !== '' && Number.isFinite(Number(rawAt)) ? Math.max(0, Number(rawAt)) : undefined;
-  return { sim: flag(params, 'sim'), speed, at, debug: flag(params, 'debug') };
+  const rawQuality = params.get('quality')?.toLowerCase();
+  const quality = isQualityLevel(rawQuality) ? rawQuality : undefined;
+  return { sim: flag(params, 'sim'), speed, at, debug: flag(params, 'debug'), quality };
 }
