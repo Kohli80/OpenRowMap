@@ -36,8 +36,8 @@
 
 ## 7. Bridges and weirs (route-data, world-rendering)
 
-- [ ] 7.1 Build step: OSM bridges, weirs and dams crossing the route water, with deck width and height, to `crossings.json` (R6). Verify: unit test of the crossing detection; the Linz–Ottensheim build lists the Nibelungenbrücke and the Ottensheim-Wilhering weir.
-- [ ] 7.2 Runtime: bridge decks with railings and piers, weirs as walls (R6). Verify: screenshot at 0 m shows the Nibelungenbrücke spanning the river above the boat.
+- [x] 7.1 Build step: OSM bridges, weirs and dams crossing the route water, with deck width and height, to `crossings.json` (R6). Verify: unit test of the crossing detection; the Linz–Ottensheim build lists the Nibelungenbrücke and the Ottensheim-Wilhering weir.
+- [x] 7.2 Runtime: bridge decks with railings and piers, weirs as walls (R6). Verify: screenshot at 0 m shows the Nibelungenbrücke spanning the river above the boat.
 
 ## 8. Quality levels (world-rendering)
 

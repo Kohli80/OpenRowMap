@@ -167,6 +167,8 @@ export interface Crossing {
   heights: number[];
   /** Water level under the crossing. */
   waterLevel: number;
+  /** The points form a closed outline (a dam mapped as an area), drawn as a solid up to the crest. */
+  area?: boolean;
 }
 
 /** Fills the detail image pattern for a chunk. */

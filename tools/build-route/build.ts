@@ -5,9 +5,10 @@
 import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PATH_STRIDE, ROUTE_FORMAT_VERSION, detailFile, encodeBuildings, type Building, type OrthoMeta, type RouteMeta, type RoutePoint } from '../../src/route/routeFormat.ts';
+import { PATH_STRIDE, ROUTE_FORMAT_VERSION, detailFile, encodeBuildings, type Building, type Crossing, type OrthoMeta, type RouteMeta, type RoutePoint } from '../../src/route/routeFormat.ts';
 import { checkBudget, formatMB, type AssetFile } from './lib/budget.ts';
 import { buildingHeight, fetchBuildings, placeOnTerrain, withinCorridor } from './lib/buildings.ts';
+import { clipToWater, crossesWater, crossingHeights, crossingWidth, fetchCrossings } from './lib/crossings.ts';
 import { loadTerrarium } from './lib/dem.ts';
 import { dist, makeProjection, pointInRing, type LonLat, type Vec2 } from './lib/geo.ts';
 import { fetchRiverAreas, fetchRiverLines, toPolygons, type BBox } from './lib/osm.ts';
@@ -285,7 +286,47 @@ async function main(): Promise<void> {
   writeFileSync(join(debugDir, 'vegetation.jpg'), await encodeJpeg(vegImage, 85));
   console.log(`  vegetation: ${vegPolygons.length} OSM areas, ${((vegCells * VEGETATION_CELL ** 2) / 1e6).toFixed(1)} km² in the corridor`);
 
-  // 11. Write the asset.
+  // 11. Bridges, weirs and dams across the route water (design R6).
+  const crossings: Crossing[] = [];
+  for (const c of await fetchCrossings(join(cache, 'osm'), corridorBox)) {
+    const full = c.line.map(proj.toLocal);
+    if (full.length < 2 || !full.every(insideGrid) || !crossesWater(full, channel)) continue;
+    // Dams mapped as closed areas become solids up to 2 m above the highest water level along the outline.
+    const closed = full.length > 3 && dist(full[0], full[full.length - 1]) < 0.01;
+    if (c.kind !== 'bridge' && closed) {
+      const ring = openRing(full);
+      const crest = Math.max(...ring.map(levelAt)) + 2;
+      crossings.push({
+        kind: c.kind,
+        ...(c.name ? { name: c.name } : {}),
+        points: ring.map((p) => [round(p.x, 2), round(p.z, 2)]),
+        width: 0,
+        heights: ring.map(() => round(crest, 2)),
+        waterLevel: round(Math.min(...ring.map(levelAt)), 2),
+        area: true,
+      });
+      continue;
+    }
+    // Bridges keep their whole way (it ends at the abutments); weir and dam lines only the part over water.
+    const lines = c.kind === 'bridge' ? [full] : clipToWater(full, channel);
+    for (const line of lines) {
+      const level = levelAt(line[Math.floor(line.length / 2)]);
+      const heights = crossingHeights(c.kind, line, terrainAt, level);
+      crossings.push({
+        kind: c.kind,
+        ...(c.name ? { name: c.name } : {}),
+        points: line.map((p) => [round(p.x, 2), round(p.z, 2)]),
+        width: crossingWidth(c),
+        heights: heights.map((h) => round(h, 2)),
+        waterLevel: round(level, 2),
+      });
+    }
+  }
+  writeFileSync(join(outDir, 'crossings.json'), JSON.stringify(crossings) + '\n');
+  const crossingNames = [...new Set(crossings.map((c) => `${c.kind} ${c.name ?? '(unnamed)'}`))];
+  console.log(`  crossings: ${crossings.length} ways: ${crossingNames.join(', ')}`);
+
+  // 12. Write the asset.
   let minH = Infinity;
   let maxH = -Infinity;
   for (const h of heights) {
@@ -329,6 +370,7 @@ async function main(): Promise<void> {
     ortho,
     buildings: { file: 'buildings.bin', count: buildings.length },
     vegetation: { file: 'vegetation.bin', ...vegGrid },
+    crossings: { file: 'crossings.json' },
     attribution: ATTRIBUTION,
   };
   writeFileSync(join(outDir, 'route.json'), JSON.stringify(meta, null, 2) + '\n');
@@ -336,7 +378,7 @@ async function main(): Promise<void> {
   writeFileSync(join(outDir, 'terrain.bin'), Buffer.from(terrain.buffer));
   writeFileSync(join(outDir, 'water.bin'), Buffer.concat([Buffer.from(water.buffer), Buffer.from(indices.buffer)]));
 
-  // 12. Debug output and checks.
+  // 13. Debug output and checks.
   writeDebugGeoJson(join(debugDir, 'debug.geojson'), samples, clipped, def, proj.toLonLat);
   writePreview(join(debugDir, 'preview.png'), grid, heights, mask, samples, [
     { p: startLocal, rgb: [40, 200, 60] },
@@ -369,6 +411,8 @@ async function main(): Promise<void> {
     ['path on water', onWater > 0.98, `${(onWater * 100).toFixed(1)} %`],
     ['water rises upstream', waterLevel[waterLevel.length - 1] >= waterLevel[0], `${waterLevel[0].toFixed(1)} -> ${waterLevel[waterLevel.length - 1].toFixed(1)} m`],
     ['heights plausible', minH > 150 && maxH > 450 && maxH < 1200, `${minH.toFixed(0)} .. ${maxH.toFixed(0)} m`],
+    ['path clear of dams', clearOfDams(samples, crossings), 'no dam or weir within 8 m of the path'],
+    ['start bridge', crossings.some((c) => c.kind === 'bridge' && /Nibelungen/.test(c.name ?? '')), crossingNames.filter((n) => /Nibelungen/.test(n)).join(', ') || 'missing'],
     ['vegetation', vegCells > 10000, `${vegCells} cells`],
     ['buildings', buildings.length > 1000, `${buildings.length}`],
     ['water mesh', mesh.indices.length > 0, `${mesh.vertices.length} vertices, ${mesh.indices.length / 3} triangles`],
@@ -380,6 +424,25 @@ async function main(): Promise<void> {
   console.log(`Wrote ${outDir}`);
   console.log(`Debug: ${debugDir}`);
   if (checks.some(([, ok]) => !ok)) process.exitCode = 1;
+}
+
+/** True if no weir or dam lies within 8 m of the rowing path: the boat with oars is about 3.2 m wide each side. */
+function clearOfDams(samples: PathSample[], crossings: Crossing[]): boolean {
+  const walls = crossings.filter((c) => c.kind !== 'bridge');
+  return samples.every((s) =>
+    walls.every((c) => {
+      const pts = c.points.map(([x, z]) => ({ x, z }));
+      if (c.area && pointInRing(s, pts)) return false;
+      return pts.every((p, i) => {
+        const q = pts[(i + 1) % pts.length];
+        if (!c.area && i === pts.length - 1) return true;
+        const dx = q.x - p.x;
+        const dz = q.z - p.z;
+        const t = Math.max(0, Math.min(1, ((s.x - p.x) * dx + (s.z - p.z) * dz) / (dx * dx + dz * dz || 1)));
+        return Math.hypot(s.x - (p.x + dx * t), s.z - (p.z + dz * t)) > 8;
+      });
+    }),
+  );
 }
 
 /** All files of a route asset; detail imagery is loaded during the ride, everything else at start-up. */

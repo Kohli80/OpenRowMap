@@ -245,6 +245,9 @@
     "minZ": -5120,
     "cellSize": 10
   },
+  "crossings": {
+    "file": "crossings.json"
+  },
   "attribution": [
     "© OpenStreetMap contributors (ODbL)",
     "Orthofoto: © basemap.at (CC BY 4.0)",

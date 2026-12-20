@@ -59,6 +59,7 @@ See proposal.md for the motivation. Current state after `add-danube-rowing-mvp`:
 - Bridges: OSM ways with `bridge=*` and `highway` or `railway` that cross the route's water polygons. The asset stores the centreline across the water, deck width (from `width`, else by road type), deck height (terrain height at both banks, interpolated) and pier spacing. The app draws the deck as a box strip with railings and piers down to the river bed.
 - Weirs and dams: OSM `waterway=weir` and `waterway=dam` lines crossing the water, drawn as a wall from below the water level to the terrain height at the banks. The power plant building comes from the buildings layer.
 - Stored as `crossings.json` because there are only a few.
+- Implementation notes: the Ottensheim-Wilhering plant is mapped in OSM as a closed `waterway=dam` area (weir across the river plus the lock's separating wall), so closed dams are extruded like buildings, up to 2 m above the highest water level along the outline. Open weir and dam lines are clipped to the part over water plus 20 m. Bridge piers are left out within 25 m of the rowing path, and the build checks that no weir or dam lies within 8 m of the path. Linz–Ottensheim has 34 crossing ways, among them the Nibelungenbrücke, VOEST-Brücke, Donautalbrücke and the railway bridge.
 
 ### R7. Water shader with three levels
 - A custom shader on the existing water mesh: two scrolling procedural normal layers (no texture file), Fresnel blend between a Danube colour (dark green-brown) and the reflection, a sun highlight, and the scene fog.
