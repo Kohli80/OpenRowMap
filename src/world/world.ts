@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { LoadedRoute } from '../route/route';
 import { buildBoat } from './boat';
+import { buildBuildings } from './buildings';
 import { ChaseCamera } from './chaseCamera';
 import { StrokeAnimator } from './strokeAnimator';
 import { OrthoStreamer, loadImageTexture } from './orthoStreamer';
@@ -50,6 +51,7 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
   });
   const terrain = buildTerrain(route, baseTexture);
   scene.add(terrain.group);
+  scene.add(buildBuildings(route, terrain));
   const streamer = new OrthoStreamer(options.dir, route.meta.ortho, terrain.chunks, renderer, baseTexture, quality.detailTextures);
   const water = buildWater(route, quality.reflection);
   scene.add(water.mesh);

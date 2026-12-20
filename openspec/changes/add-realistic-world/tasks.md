@@ -26,8 +26,8 @@
 
 ## 5. Buildings (route-data, world-rendering)
 
-- [ ] 5.1 Build step: OSM buildings within 1.5 km of the path, heights from tags or type, base and roof heights from the terrain, written to `buildings.bin` (R4). Verify: unit tests for the height rules (height tag, levels, type fallback) and the corridor filter; the build prints the building count.
-- [ ] 5.2 Runtime: merged wall and roof mesh per terrain chunk, roofs triangulated with `earcut` and textured from the chunk's imagery (R4). Verify: unit test that a square footprint gives the expected wall and roof triangles; screenshot in the first kilometre shows Linz with no floating buildings.
+- [x] 5.1 Build step: OSM buildings within 1.5 km of the path, heights from tags or type, base and roof heights from the terrain, written to `buildings.bin` (R4). Verify: unit tests for the height rules (height tag, levels, type fallback) and the corridor filter; the build prints the building count.
+- [x] 5.2 Runtime: merged wall and roof mesh per terrain chunk, roofs triangulated with `earcut` and textured from the chunk's imagery (R4). Verify: unit test that a square footprint gives the expected wall and roof triangles; screenshot in the first kilometre shows Linz with no floating buildings.
 
 ## 6. Trees (route-data, world-rendering)
 

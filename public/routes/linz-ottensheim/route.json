@@ -233,6 +233,10 @@
       ]
     }
   },
+  "buildings": {
+    "file": "buildings.bin",
+    "count": 12748
+  },
   "attribution": [
     "© OpenStreetMap contributors (ODbL)",
     "Orthofoto: © basemap.at (CC BY 4.0)",

@@ -5,8 +5,9 @@
 import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PATH_STRIDE, ROUTE_FORMAT_VERSION, detailFile, type OrthoMeta, type RouteMeta, type RoutePoint } from '../../src/route/routeFormat.ts';
+import { PATH_STRIDE, ROUTE_FORMAT_VERSION, detailFile, encodeBuildings, type Building, type OrthoMeta, type RouteMeta, type RoutePoint } from '../../src/route/routeFormat.ts';
 import { checkBudget, formatMB, type AssetFile } from './lib/budget.ts';
+import { buildingHeight, fetchBuildings, placeOnTerrain, withinCorridor } from './lib/buildings.ts';
 import { loadTerrarium } from './lib/dem.ts';
 import { dist, makeProjection, pointInRing, type LonLat, type Vec2 } from './lib/geo.ts';
 import { fetchRiverAreas, fetchRiverLines, toPolygons, type BBox } from './lib/osm.ts';
@@ -51,6 +52,8 @@ const ORTHO_BASE_ZOOM = 14;
 const ORTHO_DETAIL_ZOOM = 17;
 const ORTHO_DETAIL_PIXELS = 1600;
 const DETAIL_RADIUS = 1500;
+/** Buildings, trees and crossings are kept within this distance of the path (spec route-data). */
+const CORRIDOR = 1500;
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, '..', '..');
@@ -203,7 +206,38 @@ async function main(): Promise<void> {
   writeFileSync(join(debugDir, 'ortho-base.jpg'), await encodeJpeg(baseImage, 85));
   console.log(`  imagery: base ${base.width} x ${base.height} px, ${detailChunks.length} detail chunks of ${ORTHO_DETAIL_PIXELS} px`);
 
-  // 9. Write the asset.
+  // 9. Buildings within the corridor (design R4).
+  const terrainAt = (p: Vec2): number => {
+    const fc = Math.min(grid.width - 1.0001, Math.max(0, (p.x - minX) / def.cellSize));
+    const fr = Math.min(grid.height - 1.0001, Math.max(0, (p.z - minZ) / def.cellSize));
+    const c = Math.floor(fc);
+    const r = Math.floor(fr);
+    const i = r * grid.width + c;
+    const tx = fc - c;
+    const tz = fr - r;
+    const top = heights[i] * (1 - tx) + heights[i + 1] * tx;
+    const bottom = heights[i + grid.width] * (1 - tx) + heights[i + grid.width + 1] * tx;
+    return top * (1 - tz) + bottom * tz;
+  };
+  const distanceToPath = (p: Vec2) => dist(samples[nearest(p)], p);
+  const corridorBox = lonLatBounds(samples, CORRIDOR, proj.toLonLat);
+  const insideGrid = (p: Vec2) => p.x >= minX && p.x <= maxX && p.z >= minZ && p.z <= maxZ;
+  const buildings: Building[] = [];
+  for (const b of await fetchBuildings(join(cache, 'osm'), corridorBox)) {
+    const rings = b.rings.map((r) => openRing(r.map(proj.toLocal)));
+    const outer = rings[0];
+    if (outer.length < 3 || !outer.every(insideGrid) || !withinCorridor(outer, distanceToPath, CORRIDOR)) continue;
+    const { base, top } = placeOnTerrain(outer, buildingHeight(b.tags), terrainAt);
+    buildings.push({
+      base: round(base, 1),
+      top: round(top, 1),
+      rings: rings.filter((r) => r.length >= 3).map((r) => new Float32Array(r.flatMap((p) => [round(p.x, 2), round(p.z, 2)]))),
+    });
+  }
+  writeFileSync(join(outDir, 'buildings.bin'), Buffer.from(encodeBuildings(buildings).buffer));
+  console.log(`  buildings: ${buildings.length} within ${CORRIDOR} m of the path`);
+
+  // 10. Write the asset.
   let minH = Infinity;
   let maxH = -Infinity;
   for (const h of heights) {
@@ -245,6 +279,7 @@ async function main(): Promise<void> {
     },
     water: { file: 'water.bin', vertexCount: mesh.vertices.length, indexCount: indices.length },
     ortho,
+    buildings: { file: 'buildings.bin', count: buildings.length },
     attribution: ATTRIBUTION,
   };
   writeFileSync(join(outDir, 'route.json'), JSON.stringify(meta, null, 2) + '\n');
@@ -252,7 +287,7 @@ async function main(): Promise<void> {
   writeFileSync(join(outDir, 'terrain.bin'), Buffer.from(terrain.buffer));
   writeFileSync(join(outDir, 'water.bin'), Buffer.concat([Buffer.from(water.buffer), Buffer.from(indices.buffer)]));
 
-  // 10. Debug output and checks.
+  // 11. Debug output and checks.
   writeDebugGeoJson(join(debugDir, 'debug.geojson'), samples, clipped, def, proj.toLonLat);
   writePreview(join(debugDir, 'preview.png'), grid, heights, mask, samples, [
     { p: startLocal, rgb: [40, 200, 60] },
@@ -285,6 +320,7 @@ async function main(): Promise<void> {
     ['path on water', onWater > 0.98, `${(onWater * 100).toFixed(1)} %`],
     ['water rises upstream', waterLevel[waterLevel.length - 1] >= waterLevel[0], `${waterLevel[0].toFixed(1)} -> ${waterLevel[waterLevel.length - 1].toFixed(1)} m`],
     ['heights plausible', minH > 150 && maxH > 450 && maxH < 1200, `${minH.toFixed(0)} .. ${maxH.toFixed(0)} m`],
+    ['buildings', buildings.length > 1000, `${buildings.length}`],
     ['water mesh', mesh.indices.length > 0, `${mesh.vertices.length} vertices, ${mesh.indices.length / 3} triangles`],
     ['startup size', budget.startupOk, formatMB(budget.startup)],
     ['total size', budget.totalOk, formatMB(budget.total)],
@@ -305,6 +341,15 @@ function listAssetFiles(dir: string, prefix = ''): AssetFile[] {
     if (st.isDirectory()) return listAssetFiles(full, rel + '/');
     return [{ name: rel, bytes: st.size, startup: !rel.startsWith('ortho/detail/') }];
   });
+}
+
+/** Overpass bounding box [south, west, north, east] around the path plus a margin in metres. */
+function lonLatBounds(samples: Vec2[], margin: number, toLonLat: (p: Vec2) => LonLat): BBox {
+  const xs = samples.map((s) => s.x);
+  const zs = samples.map((s) => s.z);
+  const nw = toLonLat({ x: Math.min(...xs) - margin, z: Math.min(...zs) - margin });
+  const se = toLonLat({ x: Math.max(...xs) + margin, z: Math.max(...zs) + margin });
+  return [se.lat, nw.lon, nw.lat, se.lon];
 }
 
 /** Nearest path sample index for any point, via a bucket grid. */

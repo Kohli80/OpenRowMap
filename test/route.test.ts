@@ -56,7 +56,13 @@ describe('parseRoute with the Linz-Ottensheim asset', () => {
     return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
   };
   const meta: RouteMeta = JSON.parse(readFileSync(`${dir}/route.json`, 'utf8'));
-  const files = () => ({ path: file('path.bin'), terrain: file('terrain.bin'), water: file('water.bin') });
+  const files = () => ({
+    path: file('path.bin'),
+    terrain: file('terrain.bin'),
+    water: file('water.bin'),
+    buildings: meta.buildings && file(meta.buildings.file),
+    vegetation: meta.vegetation && file(meta.vegetation.file),
+  });
   const route = parseRoute(meta, files());
 
   it('loads path, terrain and water consistently', () => {

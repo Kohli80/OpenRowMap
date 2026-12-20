@@ -42,7 +42,7 @@ See proposal.md for the motivation. Current state after `add-danube-rowing-mvp`:
 - Mipmaps and anisotropic filtering (up to 4×) keep the shallow viewing angle from the water sharp.
 
 ### R4. Buildings: footprints in the asset, geometry at load
-- `buildings.bin` stores per building its outline (quantised to 0.1 m, Int16 relative to the chunk origin), a base height and a roof height. Buildings with holes keep their inner rings.
+- `buildings.bin` stores per building its outline (Float32 local metres), a base height and a roof height. Buildings with holes keep their inner rings. Implementation note: Float32 instead of the planned Int16 quantisation, because the file is only 0.9 MB for 12,748 buildings.
 - Height: `height` tag, else `building:levels` × 3 m + 1 m, else by type (house and detached 7 m, residential and apartments 12 m, church 20 m, industrial and warehouse 10 m, garage and shed 3 m, otherwise 8 m). Base = lowest terrain point under the outline, minus 1 m so walls reach into the ground on slopes. Roof = highest terrain point + height.
 - The app builds one merged mesh per terrain chunk: walls with a plaster colour picked per building from a small palette, and flat roofs triangulated with `earcut`, with UVs pointing into that chunk's imagery. Roofs therefore show the real roof colour, and switch with the chunk's texture level.
 - Corridor: 1.5 km from the route path (an estimate of 15,000–25,000 buildings, about 1–2 MB).
