@@ -1,0 +1,303 @@
+// Builds a static route asset from OpenStreetMap and elevation data.
+//   node tools/build-route/build.ts linz-ottensheim
+// Downloads are cached in tools/build-route/cache/, so re-runs work offline.
+
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { PATH_STRIDE, type RouteMeta, type RoutePoint } from '../../src/route/routeFormat.ts';
+import { loadTerrarium } from './lib/dem.ts';
+import { dist, makeProjection, pointInRing, type LonLat, type Vec2 } from './lib/geo.ts';
+import { fetchRiverAreas, fetchRiverLines, toPolygons, type BBox } from './lib/osm.ts';
+import { chaikin, nearestNode, resample, shortestPath, smoothWaterLevel, trimEnd, type PathSample } from './lib/path.ts';
+import { writePreview } from './lib/preview.ts';
+import { clipRing, openRing, rasterise, triangulate, type LocalPolygon } from './lib/water.ts';
+
+interface RouteDefinition {
+  id: string;
+  name: string;
+  river: string;
+  start: RoutePoint;
+  end: RoutePoint;
+  searchBox: BBox;
+  corridorMargin: number;
+  cellSize: number;
+  pathStep: number;
+  demZoom: number;
+  expectedLength: [number, number];
+  /** Metres to cut off before the end target (e.g. a dam that is not water). */
+  trimEnd?: number;
+}
+
+const ATTRIBUTION = [
+  '© OpenStreetMap contributors (ODbL)',
+  'Elevation: © offene Daten Österreichs – Digitales Geländemodell (DGM) Österreich (CC BY 3.0 AT), via Terrain Tiles on AWS (Mapzen)',
+];
+
+/** Water surface sits this far below the bank-free terrain under it, so banks never poke through. */
+const RIVERBED_DEPTH = 2;
+/** Water further than this beyond the first/last path sample takes its level from the DEM. */
+const BEYOND_END = 150;
+
+const here = dirname(fileURLToPath(import.meta.url));
+const root = join(here, '..', '..');
+
+async function main(): Promise<void> {
+  const id = process.argv[2] ?? 'linz-ottensheim';
+  const def: RouteDefinition = JSON.parse(readFileSync(join(here, 'routes', `${id}.json`), 'utf8'));
+  const cache = join(here, 'cache');
+  const debugDir = join(cache, id);
+  const outDir = join(root, 'public', 'routes', id);
+  mkdirSync(debugDir, { recursive: true });
+  mkdirSync(outDir, { recursive: true });
+  console.log(`Building route ${def.id}: ${def.name}`);
+
+  const proj = makeProjection(def.start);
+  const startLocal = proj.toLocal(def.start);
+  const endLocal = proj.toLocal(def.end);
+
+  // 1. River centreline: shortest path through the OSM node graph, start -> end (upstream).
+  const ways = await fetchRiverLines(join(cache, 'osm'), def.river, def.searchBox);
+  const nodes = new Map<number, Vec2>();
+  const edges: Array<[number, number]> = [];
+  for (const w of ways) {
+    w.nodes.forEach((n, i) => nodes.set(n, proj.toLocal(w.geometry[i])));
+    for (let i = 1; i < w.nodes.length; i++) edges.push([w.nodes[i - 1], w.nodes[i]]);
+  }
+  const from = nearestNode(nodes, startLocal);
+  const to = nearestNode(nodes, endLocal);
+  const raw = shortestPath(nodes, edges, from, to).map((n) => nodes.get(n)!);
+  console.log(`  centreline: ${ways.length} ways, ${raw.length} nodes on route`);
+
+  // 2. Smooth and resample.
+  // The OSM end point lies on the dam; stop `trimEnd` metres before it, in open water.
+  const { samples, spacing } = resample(trimEnd(chaikin(raw, 3), def.trimEnd ?? 0), def.pathStep);
+  const length = samples[samples.length - 1].d;
+
+  // 3. Terrain grid around the path.
+  const xs = samples.map((s) => s.x);
+  const zs = samples.map((s) => s.z);
+  const snap = (v: number, f: (n: number) => number) => f(v / def.cellSize) * def.cellSize;
+  const minX = snap(Math.min(...xs) - def.corridorMargin, Math.floor);
+  const maxX = snap(Math.max(...xs) + def.corridorMargin, Math.ceil);
+  const minZ = snap(Math.min(...zs) - def.corridorMargin, Math.floor);
+  const maxZ = snap(Math.max(...zs) + def.corridorMargin, Math.ceil);
+  const grid = {
+    width: Math.round((maxX - minX) / def.cellSize) + 1,
+    height: Math.round((maxZ - minZ) / def.cellSize) + 1,
+    minX,
+    minZ,
+    cellSize: def.cellSize,
+  };
+  const nw = proj.toLonLat({ x: minX, z: minZ });
+  const se = proj.toLonLat({ x: maxX, z: maxZ });
+  const lonLatBox = { west: nw.lon, north: nw.lat, east: se.lon, south: se.lat };
+  console.log(`  terrain grid: ${grid.width} x ${grid.height} at ${def.cellSize} m`);
+
+  const dem = await loadTerrarium(join(cache, 'dem'), def.demZoom, lonLatBox);
+  const heights = new Float32Array(grid.width * grid.height);
+  for (let r = 0; r < grid.height; r++) {
+    for (let c = 0; c < grid.width; c++) {
+      heights[r * grid.width + c] = dem.height(proj.toLonLat({ x: minX + c * def.cellSize, z: minZ + r * def.cellSize }));
+    }
+  }
+
+  // 4. Water level along the path: DEM at the centreline, median-smoothed, rising upstream.
+  const waterLevel = smoothWaterLevel(
+    samples.map((s) => dem.height(proj.toLonLat(s))),
+    Math.round(500 / spacing),
+  );
+
+  // 5. Water areas: keep the polygons the route runs through (drops harbours and side arms).
+  const areas = await fetchRiverAreas(join(cache, 'osm'), [lonLatBox.south, lonLatBox.west, lonLatBox.north, lonLatBox.east]);
+  const lonLatInside = (p: LonLat, ring: LonLat[]) => pointInRing(proj.toLocal(p), ring.map(proj.toLocal));
+  const local: LocalPolygon[] = toPolygons(areas, lonLatInside).map((p) => ({
+    outer: openRing(p.outer.map(proj.toLocal)),
+    holes: p.holes.map((h) => openRing(h.map(proj.toLocal))),
+  }));
+  const inPolygon = (s: Vec2, p: LocalPolygon) => pointInRing(s, p.outer) && !p.holes.some((h) => pointInRing(s, h));
+  const probe = samples.filter((_, i) => i % 20 === 0);
+  const channel = local.filter((p) => probe.some((s) => inPolygon(s, p)));
+  console.log(`  water: ${local.length} OSM polygons, ${channel.length} on the route`);
+
+  const mask = rasterise(channel.flatMap((p) => [p.outer, ...p.holes]), grid);
+
+  // 6. Lower terrain under water below the local water level.
+  // Beyond the route ends (e.g. the reservoir above the dam) the river has its own level:
+  // there the DEM, which models the water surface, gives it.
+  const nearest = makeNearestSample(samples);
+  const last = samples.length - 1;
+  const levelAt = (p: Vec2): number => {
+    const i = nearest(p);
+    if ((i === 0 || i === last) && dist(samples[i], p) > BEYOND_END) return dem.height(proj.toLonLat(p));
+    return waterLevel[i];
+  };
+  const demHeights = heights.slice();
+  for (let r = 0; r < grid.height; r++) {
+    for (let c = 0; c < grid.width; c++) {
+      const i = r * grid.width + c;
+      if (!mask[i]) continue;
+      const level = levelAt({ x: minX + c * def.cellSize, z: minZ + r * def.cellSize });
+      heights[i] = Math.min(demHeights[i], level - RIVERBED_DEPTH);
+    }
+  }
+
+  // 7. Water mesh: polygons clipped to the grid, triangulated, at the local water level.
+  const rect = { minX, minZ, maxX, maxZ };
+  const clipped = channel
+    .map((p) => ({ outer: clipRing(p.outer, rect), holes: p.holes.map((h) => clipRing(h, rect)).filter((h) => h.length >= 3) }))
+    .filter((p) => p.outer.length >= 3);
+  const mesh = triangulate(clipped);
+
+  // 8. Write the asset.
+  let minH = Infinity;
+  let maxH = -Infinity;
+  for (const h of heights) {
+    minH = Math.min(minH, h);
+    maxH = Math.max(maxH, h);
+  }
+  const heightScale = 0.05;
+  const heightOffset = Math.floor(minH);
+  const terrain = new Uint16Array(heights.length);
+  for (let i = 0; i < heights.length; i++) terrain[i] = Math.round((heights[i] - heightOffset) / heightScale);
+
+  const path = new Float32Array(samples.length * PATH_STRIDE);
+  samples.forEach((s, i) => path.set([s.x, s.z, s.d, waterLevel[i]], i * PATH_STRIDE));
+
+  const water = new Float32Array(mesh.vertices.length * 3);
+  mesh.vertices.forEach((v, i) => water.set([v.x, levelAt(v), v.z], i * 3));
+  const indices = new Uint32Array(mesh.indices);
+
+  const meta: RouteMeta = {
+    version: 1,
+    id: def.id,
+    name: def.name,
+    length: round(length, 1),
+    start: def.start,
+    end: def.end,
+    origin: { lat: def.start.lat, lon: def.start.lon },
+    path: { file: 'path.bin', samples: samples.length, spacing: round(spacing, 4) },
+    terrain: {
+      file: 'terrain.bin',
+      width: grid.width,
+      height: grid.height,
+      cellSize: def.cellSize,
+      minX,
+      minZ,
+      heightScale,
+      heightOffset,
+      minHeight: round(minH, 1),
+      maxHeight: round(maxH, 1),
+    },
+    water: { file: 'water.bin', vertexCount: mesh.vertices.length, indexCount: indices.length },
+    attribution: ATTRIBUTION,
+  };
+  writeFileSync(join(outDir, 'route.json'), JSON.stringify(meta, null, 2) + '\n');
+  writeFileSync(join(outDir, 'path.bin'), Buffer.from(path.buffer));
+  writeFileSync(join(outDir, 'terrain.bin'), Buffer.from(terrain.buffer));
+  writeFileSync(join(outDir, 'water.bin'), Buffer.concat([Buffer.from(water.buffer), Buffer.from(indices.buffer)]));
+
+  // 9. Debug output and checks.
+  writeDebugGeoJson(join(debugDir, 'debug.geojson'), samples, clipped, def, proj.toLonLat);
+  writePreview(join(debugDir, 'preview.png'), grid, heights, mask, samples, [
+    { p: startLocal, rgb: [40, 200, 60] },
+    { p: endLocal, rgb: [255, 160, 0] },
+  ]);
+
+  const isOnWater = (s: Vec2) => {
+    const c = Math.round((s.x - minX) / def.cellSize);
+    const r = Math.round((s.z - minZ) / def.cellSize);
+    return mask[r * grid.width + c] === 1;
+  };
+  const onWater = samples.filter(isOnWater).length / samples.length;
+  // Report stretches of the path that leave the water mask (for diagnosis).
+  let runStart = -1;
+  samples.forEach((s, i) => {
+    const off = !isOnWater(s);
+    if (off && runStart < 0) runStart = i;
+    if ((!off || i === samples.length - 1) && runStart >= 0) {
+      const endD = off ? s.d : samples[i - 1].d;
+      if (endD - samples[runStart].d >= 20) console.log(`  off water: ${samples[runStart].d.toFixed(0)} .. ${endD.toFixed(0)} m`);
+      runStart = -1;
+    }
+  });
+
+  const checks: Array<[string, boolean, string]> = [
+    ['route length', length >= def.expectedLength[0] && length <= def.expectedLength[1], `${(length / 1000).toFixed(2)} km`],
+    ['start near target', dist(samples[0], startLocal) < 150, `${dist(samples[0], startLocal).toFixed(0)} m`],
+    ['end near target', dist(samples[samples.length - 1], endLocal) < (def.trimEnd ?? 0) + 300, `${dist(samples[samples.length - 1], endLocal).toFixed(0)} m from ${def.end.label}`],
+    ['path on water', onWater > 0.98, `${(onWater * 100).toFixed(1)} %`],
+    ['water rises upstream', waterLevel[waterLevel.length - 1] >= waterLevel[0], `${waterLevel[0].toFixed(1)} -> ${waterLevel[waterLevel.length - 1].toFixed(1)} m`],
+    ['heights plausible', minH > 150 && maxH > 450 && maxH < 1200, `${minH.toFixed(0)} .. ${maxH.toFixed(0)} m`],
+    ['water mesh', mesh.indices.length > 0, `${mesh.vertices.length} vertices, ${mesh.indices.length / 3} triangles`],
+  ];
+  console.log('Checks:');
+  for (const [name, ok, detail] of checks) console.log(`  ${ok ? 'OK  ' : 'FAIL'} ${name.padEnd(22)} ${detail}`);
+  console.log(`Wrote ${outDir}`);
+  console.log(`Debug: ${debugDir}`);
+  if (checks.some(([, ok]) => !ok)) process.exitCode = 1;
+}
+
+/** Nearest path sample index for any point, via a bucket grid. */
+function makeNearestSample(samples: PathSample[]): (p: Vec2) => number {
+  const B = 250;
+  const buckets = new Map<string, number[]>();
+  samples.forEach((s, i) => {
+    const k = `${Math.floor(s.x / B)},${Math.floor(s.z / B)}`;
+    if (!buckets.has(k)) buckets.set(k, []);
+    buckets.get(k)!.push(i);
+  });
+  return (p) => {
+    const bx = Math.floor(p.x / B);
+    const bz = Math.floor(p.z / B);
+    for (let radius = 1; ; radius++) {
+      let best = -1;
+      let bestD = Infinity;
+      for (let dz = -radius; dz <= radius; dz++) {
+        for (let dx = -radius; dx <= radius; dx++) {
+          for (const i of buckets.get(`${bx + dx},${bz + dz}`) ?? []) {
+            const d = dist(samples[i], p);
+            if (d < bestD) {
+              bestD = d;
+              best = i;
+            }
+          }
+        }
+      }
+      // A hit within `radius` buckets is guaranteed nearest only if closer than radius * B.
+      if (best >= 0 && bestD <= radius * B) return best;
+      if (radius > 200) return best >= 0 ? best : 0;
+    }
+  };
+}
+
+function writeDebugGeoJson(
+  file: string,
+  samples: PathSample[],
+  water: LocalPolygon[],
+  def: RouteDefinition,
+  toLonLat: (p: Vec2) => LonLat,
+): void {
+  const coord = (p: Vec2) => {
+    const ll = toLonLat(p);
+    return [round(ll.lon, 7), round(ll.lat, 7)];
+  };
+  const ring = (r: Vec2[]) => [...r, r[0]].map(coord);
+  const features = [
+    { type: 'Feature', properties: { kind: 'path', stroke: '#e02020' }, geometry: { type: 'LineString', coordinates: samples.filter((_, i) => i % 4 === 0).map(coord) } },
+    ...water.map((p) => ({ type: 'Feature', properties: { kind: 'water', fill: '#2860d0' }, geometry: { type: 'Polygon', coordinates: [ring(p.outer), ...p.holes.map(ring)] } })),
+    { type: 'Feature', properties: { kind: 'start', name: def.start.label }, geometry: { type: 'Point', coordinates: [def.start.lon, def.start.lat] } },
+    { type: 'Feature', properties: { kind: 'end', name: def.end.label }, geometry: { type: 'Point', coordinates: [def.end.lon, def.end.lat] } },
+  ];
+  writeFileSync(file, JSON.stringify({ type: 'FeatureCollection', features }));
+}
+
+function round(v: number, digits: number): number {
+  const f = 10 ** digits;
+  return Math.round(v * f) / f;
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

@@ -9,14 +9,18 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "build:route": "node tools/build-route/build.ts"
   },
   "dependencies": {
     "three": "^0.187.0"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
+    "@types/pngjs": "^6.0.5",
     "@types/three": "^0.187.0",
+    "earcut": "^3.2.5",
+    "pngjs": "^7.0.0",
     "typescript": "^7.1.2",
     "vite": "^8.4.4",
     "vitest": "^5.1.2"

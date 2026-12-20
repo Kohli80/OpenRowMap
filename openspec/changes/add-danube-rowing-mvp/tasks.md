@@ -31,12 +31,12 @@ Development continues with the simulated rower (3.3) in the meantime. Tasks that
 
 ## 5. Route data (route-data)
 
-- [ ] 5.1 Build script part 1: fetch the Donau `waterway=river` ways via Overpass for the route bounding box, project them to the local plane (D6), stitch them, orient upstream, and trim between the Nibelungenbrücke and the Ottensheim-Wilhering power plant. Verify: the script prints the route length in the expected 12–15 km range and writes a GeoJSON debug output that looks right in geojson.io.
-- [ ] 5.2 Smooth and resample the path at 5 m with cumulative distance, and write `path.bin` (D7, D9). Verify: unit test that consecutive samples are 5 m ± 0.5 m apart.
-- [ ] 5.3 Fetch and clip the elevation model for the corridor, resample it to about 20 m, and write `terrain.bin` plus its metadata. Record the source and licence in `route.json`. Verify: the heightmap min/max is plausible (about 250 m at the river, hills about 500+ m), and the attribution text is present.
-- [ ] 5.4 Extract, clip and triangulate the main-channel river area polygon, and write `water.bin` and the water level. Verify: the debug render or GeoJSON shows the main channel without harbours or side arms.
-- [ ] 5.5 Implement the runtime route loader and `distanceToPose` with heading smoothing. Verify: unit tests for 0 m, mid-route, the exact end, and beyond the end (clamped).
-- [ ] 5.6 Document the route build command and data sources in the Readme. Verify: running the documented command from a clean checkout regenerates `public/routes/linz-ottensheim/`.
+- [x] 5.1 Build script part 1: fetch the Donau `waterway=river` ways via Overpass for the route bounding box, project them to the local plane (D6), stitch them, orient upstream, and trim between the Nibelungenbrücke and the Ottensheim-Wilhering power plant. Verify: the script prints the route length in the expected 12–15 km range and writes a GeoJSON debug output that looks right in geojson.io.
+- [x] 5.2 Smooth and resample the path at 5 m with cumulative distance, and write `path.bin` (D7, D9). Verify: unit test that consecutive samples are 5 m ± 0.5 m apart.
+- [x] 5.3 Fetch and clip the elevation model for the corridor, resample it to about 20 m, and write `terrain.bin` plus its metadata. Record the source and licence in `route.json`. Verify: the heightmap min/max is plausible (about 250 m at the river, hills about 500+ m), and the attribution text is present.
+- [x] 5.4 Extract, clip and triangulate the main-channel river area polygon, and write `water.bin` and the water level. Verify: the debug render or GeoJSON shows the main channel without harbours or side arms.
+- [x] 5.5 Implement the runtime route loader and `distanceToPose` with heading smoothing. Verify: unit tests for 0 m, mid-route, the exact end, and beyond the end (clamped).
+- [x] 5.6 Document the route build command and data sources in the Readme. Verify: running the documented command from a clean checkout regenerates `public/routes/linz-ottensheim/`.
 
 ## 6. World (world-rendering)
 

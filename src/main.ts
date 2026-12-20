@@ -3,6 +3,7 @@ import './style.css';
 import { parseAppParams } from './appParams';
 import { createDebugMetrics } from './hud/debugMetrics';
 import { MetricsStore } from './rower/rowerSource';
+import { loadRoute } from './route/route';
 import { SimRowerSource } from './rower/simRower';
 import { Session } from './session/session';
 
@@ -35,22 +36,31 @@ renderer.setAnimationLoop(() => renderer.render(scene, camera));
 const params = parseAppParams(window.location.search);
 const showMetrics = createDebugMetrics(document.querySelector<HTMLElement>('#hud')!);
 
-// Placeholder until the route asset provides the real length (task 5.5).
-const PLACEHOLDER_ROUTE_LENGTH = 13_000;
+const ROUTE_ID = 'linz-ottensheim';
 
-if (params.sim) {
+async function start(): Promise<void> {
+  showMetrics({}, `Loading route ${ROUTE_ID}...`);
+  const route = await loadRoute(ROUTE_ID);
+
+  if (!params.sim) {
+    showMetrics({}, `${route.meta.name} (${(route.path.length / 1000).toFixed(2)} km)\nNo rower source yet: open with ?sim=1 to use the simulated rower.`);
+    return;
+  }
+
   const store = new MetricsStore();
   const source = new SimRowerSource({ speed: params.speed });
   // The simulator runs `speed` times faster than real time, so its session clock must too.
-  const session = new Session({ routeLength: PLACEHOLDER_ROUTE_LENGTH, now: () => performance.now() * params.speed });
-  const note = `simulated rower, speed x${params.speed}`;
+  const session = new Session({ routeLength: route.path.length, now: () => performance.now() * params.speed });
+  const note = `${route.meta.name}\nsimulated rower, speed x${params.speed}`;
   const render = () => {
     const s = session.summary();
+    const pose = route.path.poseAt(s.distance);
     const sessionLines =
       `session        ${session.state}\n` +
       `distance       ${s.distance.toFixed(0)} m\n` +
       `elapsed        ${s.elapsed.toFixed(0)} s\n` +
-      `remaining      ${session.remaining.toFixed(0)} m (placeholder route)`;
+      `remaining      ${session.remaining.toFixed(0)} m\n` +
+      `position       x ${pose.x.toFixed(0)} z ${pose.z.toFixed(0)} y ${pose.y.toFixed(1)} heading ${((pose.heading * 180) / Math.PI).toFixed(0)}°`;
     showMetrics(store.metrics, `${note}\n${sessionLines}\n--- rower`);
   };
   source.onStateChange((state) => session.setConnected(state === 'connected'));
@@ -60,7 +70,10 @@ if (params.sim) {
   });
   session.onFinish(render);
   render();
-  void source.connect();
-} else {
-  showMetrics({}, 'No rower source yet: open with ?sim=1 to use the simulated rower.');
+  await source.connect();
 }
+
+start().catch((err: unknown) => {
+  console.error(err);
+  showMetrics({}, `Error: ${err instanceof Error ? err.message : String(err)}`);
+});

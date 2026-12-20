@@ -78,15 +78,16 @@ The build step:
 At runtime, `distanceToPose` does a binary search on the cumulative distances and interpolates position and heading. Heading is averaged over a window of about 30 m so the camera doesn't jitter.
 
 ### D8 Terrain and water
-- **Elevation data:** the Austrian 10 m DGM, open licence, via data.gv.at, clipped to the route corridor (centreline ±2–3 km). It is resampled to about 20 m for the tablet, giving roughly 800×300 samples, and stored as a 16-bit binary heightmap with its scale and offset in the metadata. If that source's licence or format turns out to be impractical, the fallback is Copernicus GLO-30 or the AWS Terrarium tiles, with the same output format.
+- **Elevation data:** the Austrian 10 m DGM. data.gv.at only offers it as one file for the whole country, so the build reads it through the AWS Terrain Tiles (Terrarium, zoom 13), whose Austrian source is that same DGM. It is clipped to the route corridor (centreline ±2.5 km), resampled to 20 m (752×397 samples for Linz–Ottensheim), and stored as a 16-bit binary heightmap with its scale and offset in the metadata.
 - **Terrain mesh:** split into chunks so frustum culling works. Vertex colours come from height and slope, rendered flat-shaded for the low-poly look.
-- **Water:** the OSM river-area polygon (`natural=water` + `water=river`), clipped to the corridor and triangulated at build time. It is drawn at a constant water level per route, because this stretch is a reservoir (the Abwinden-Asten dam backs it up). The build step lowers terrain vertices inside the polygon below the water level so banks don't poke through.
+- **Water:** the OSM river-area polygon (`natural=water` + `water=river`), clipped to the corridor and triangulated at build time. The water level is stored per path sample rather than as one constant: even in the Abwinden-Asten reservoir it rises about 1 m from Linz to Ottensheim. It is taken from the DEM along the centreline, median-smoothed over 500 m and forced to rise upstream. Water beyond the route ends (for example the Ottensheim reservoir above the dam, about 12 m higher) takes its level from the DEM. The build step lowers terrain vertices inside the polygon 2 m below the water level so banks don't poke through.
+- **Route end:** the OSM end point lies on the dam, which is not water. The route definition has a `trimEnd` setting (300 m for Linz–Ottensheim), so the route ends in the tailwater below the power plant.
 - **Fog:** distance fog hides the corridor edge. The pixel ratio is capped at 1.5 on the tablet.
 
 ### D9 Asset format
 `public/routes/linz-ottensheim/`:
 - `route.json`: name, length, start/end labels, water level, attribution, heightmap dimensions/scale
-- `path.bin`: Float32 x, z, cumulative distance
+- `path.bin`: Float32 x, z, cumulative distance, water level
 - `terrain.bin`: Uint16 heights
 - `water.bin`: triangulated water mesh
 

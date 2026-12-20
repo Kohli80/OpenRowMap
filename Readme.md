@@ -45,6 +45,31 @@ Append `?sim=1` to the URL to drive the app with a simulated rower instead of Bl
 
 The simulator rows at about 24 strokes/min and a pace of about 2:10 /500m with small variations, pauses for 20 s every 4 minutes, and glides to a stop in the pauses like a water rower. It sends real FTMS Rower Data packets through the same parser as the Bluetooth connection will.
 
+### Route data
+
+The app loads a prepared route from `public/routes/<id>/` and needs no map or elevation service at runtime. The files are committed, so a normal checkout works without building them.
+
+To rebuild a route (needs internet on the first run, takes about 2 minutes):
+
+```powershell
+npm run build:route -- linz-ottensheim
+```
+
+- **Definition:** [tools/build-route/routes/linz-ottensheim.json](tools/build-route/routes/linz-ottensheim.json) holds the start and end points, search area, corridor width, grid size and expected length.
+- **Output:** `public/routes/linz-ottensheim/`, containing `route.json` (metadata and attribution), `path.bin`, `terrain.bin` and `water.bin`.
+- **Checks:** the script prints checks (length, start/end, path on water, water level, heights) and exits with an error if one fails.
+- **Debug output:** `tools/build-route/cache/<id>/preview.png` is a top-down view with terrain, water and route. `debug.geojson` can be opened in geojson.io.
+- **Cache:** downloads are cached in `tools/build-route/cache/` (not committed), so rebuilds run offline. Delete the folder to fetch fresh data.
+
+Data sources:
+
+| Data | Source | Licence |
+|---|---|---|
+| River centreline (`waterway=river`) and water areas (`natural=water` + `water=river`) | OpenStreetMap via the Overpass API (with mirror fallback) | © OpenStreetMap contributors, ODbL |
+| Elevation | [Terrain Tiles on AWS](https://registry.opendata.aws/terrain-tiles/) (Mapzen), Terrarium tiles at zoom 13. In Austria they are based on the DGM Österreich (10 m). | © offene Daten Österreichs – Digitales Geländemodell (DGM) Österreich, CC BY 3.0 AT |
+
+The attribution is stored in `route.json` and shown in the app.
+
 ### Nextcloud sync
 
 This folder is inside a Nextcloud sync folder. [.sync-exclude.lst](.sync-exclude.lst) keeps `node_modules/`, `dist/` and other generated folders from being uploaded. Keep it in step with [.gitignore](.gitignore).
