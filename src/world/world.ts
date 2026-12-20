@@ -32,6 +32,8 @@ export interface WorldOptions {
   /** URL of the route directory, ending in a slash. */
   dir: string;
   quality: QualityLevel;
+  /** Debug: fixed camera at the boat position plus (x, y, z), looking at the boat plus (tx, ty, tz). */
+  view?: [number, number, number, number, number, number];
 }
 
 export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute, options: WorldOptions): Promise<World> {
@@ -117,15 +119,19 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
       }
       boat.group.position.set(pose.x, pose.y + 0.02 * Math.sin(time * 2.1), pose.z);
       boat.group.rotation.y = pose.heading;
-      chase.update(pose, dt);
+      const view = options.view;
+      if (view) {
+        camera.position.set(pose.x + view[0], pose.y + view[1], pose.z + view[2]);
+        camera.lookAt(pose.x + view[3], pose.y + view[4], pose.z + view[5]);
+      } else chase.update(pose, dt);
       sky.position.copy(camera.position);
       camera.updateMatrixWorld();
       water.update(time, renderer, scene, camera, pose.y, {
         before: () => trees.setMaxDistance(REFLECTED_TREES),
         after: () => trees.setMaxDistance(Infinity),
       });
-      streamer.update(pose.x, pose.z, performance.now());
-      trees.update(pose.x, pose.z, pose.y);
+      streamer.update(camera.position.x, camera.position.z, performance.now());
+      trees.update(camera.position.x, camera.position.z, pose.y);
       renderer.render(scene, camera);
     },
   };

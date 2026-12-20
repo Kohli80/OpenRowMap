@@ -9,8 +9,8 @@
 
 ## 2. Roofs at runtime
 
-- [ ] 2.1 Gabled and hipped roof geometry over the widened bounding rectangle, gable walls in the wall material, correct slope normals, uv/uv1 for the orthophoto; walls end at the eave height (D3). Verify: unit tests check that roof faces face upwards and outwards, the ridge lies at the building top along the long side, a hipped ridge is shorter than the rectangle, and no roof vertex lies below the eave.
-- [ ] 2.2 Check the roofs in the browser. Verify: screenshots near Puchenau and Ottensheim (`?at=…&debug=1`) show pitched roofs carrying the photo on houses and flat roofs on large buildings, with no roof floating above or cut by its walls.
+- [x] 2.1 Gabled and hipped roof geometry over the widened bounding rectangle, gable walls in the wall material, correct slope normals, uv/uv1 for the orthophoto; walls end at the eave height (D3). Verify: unit tests check that roof faces face upwards and outwards, the ridge lies at the building top along the long side, a hipped ridge is shorter than the rectangle, and no roof point over the footprint lies below the eave (only the overhang dips below it).
+- [x] 2.2 Check the roofs in the browser. Verify: screenshots near Puchenau and Ottensheim (`?at=…&debug=1`) show pitched roofs carrying the photo on houses and flat roofs on large buildings, with no roof floating above or cut by its walls.
 
 ## 3. Façades, shading and colours
 

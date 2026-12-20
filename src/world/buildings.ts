@@ -1,6 +1,7 @@
 import earcut from 'earcut';
 import * as THREE from 'three';
 import type { LoadedRoute } from '../route/route';
+import { minAreaRect } from '../route/footprint';
 import type { Building } from '../route/routeFormat';
 import { chunkKey, type Terrain } from './terrain';
 
@@ -11,11 +12,12 @@ export interface BuildingArrays {
   wallColors: number[];
   wallIndices: number[];
   roofPositions: number[];
+  roofNormals: number[];
   roofIndices: number[];
 }
 
 export function emptyArrays(): BuildingArrays {
-  return { wallPositions: [], wallNormals: [], wallColors: [], wallIndices: [], roofPositions: [], roofIndices: [] };
+  return { wallPositions: [], wallNormals: [], wallColors: [], wallIndices: [], roofPositions: [], roofNormals: [], roofIndices: [] };
 }
 
 function inRing(x: number, z: number, ring: Float32Array): boolean {
@@ -32,10 +34,12 @@ function inRing(x: number, z: number, ring: Float32Array): boolean {
 }
 
 /**
- * Appends one building: a wall quad per outline edge from base to top, facing away from
- * the building, and a flat roof triangulated with earcut, facing up (design R4).
+ * Appends one building: a wall quad per outline edge from base to the eaves, facing away from
+ * the building, and a flat roof triangulated with earcut or a pitched roof (design R4,
+ * add-realistic-buildings D3).
  */
 export function appendBuilding(b: Building, color: THREE.Color, out: BuildingArrays): void {
+  const eave = b.top - b.roofHeight;
   b.rings.forEach((ring, ringIndex) => {
     const n = ring.length / 2;
     for (let i = 0; i < n; i++) {
@@ -57,7 +61,7 @@ export function appendBuilding(b: Building, color: THREE.Color, out: BuildingArr
         nz = -nz;
       }
       const v = out.wallPositions.length / 3;
-      out.wallPositions.push(ax, b.base, az, bx, b.base, bz, bx, b.top, bz, ax, b.top, az);
+      out.wallPositions.push(ax, b.base, az, bx, b.base, bz, bx, eave, bz, ax, eave, az);
       for (let k = 0; k < 4; k++) {
         out.wallNormals.push(nx, 0, nz);
         out.wallColors.push(color.r, color.g, color.b);
@@ -70,6 +74,10 @@ export function appendBuilding(b: Building, color: THREE.Color, out: BuildingArr
     }
   });
 
+  if (b.roof !== 'flat') {
+    appendPitchedRoof(b, color, out);
+    return;
+  }
   const flat: number[] = [];
   const holes: number[] = [];
   b.rings.forEach((ring, i) => {
@@ -78,7 +86,10 @@ export function appendBuilding(b: Building, color: THREE.Color, out: BuildingArr
   });
   const tris = earcut(flat, holes, 2);
   const v0 = out.roofPositions.length / 3;
-  for (let i = 0; i < flat.length; i += 2) out.roofPositions.push(flat[i], b.top, flat[i + 1]);
+  for (let i = 0; i < flat.length; i += 2) {
+    out.roofPositions.push(flat[i], b.top, flat[i + 1]);
+    out.roofNormals.push(0, 1, 0);
+  }
   for (let t = 0; t < tris.length; t += 3) {
     const [a, c, d] = [tris[t], tris[t + 1], tris[t + 2]];
     // Up-facing if (c - a) x (d - a) has positive y.
@@ -88,6 +99,76 @@ export function appendBuilding(b: Building, color: THREE.Color, out: BuildingArr
   }
 }
 
+/** Eave overhang of pitched roofs beyond the bounding rectangle, in metres (D3). */
+export const OVERHANG = 0.3;
+
+/** Adds a flat-shaded polygon (3 or 4 points) with its normal, wound so it faces along `facing`. */
+function pushFace(positions: number[], normals: number[], indices: number[], pts: number[][], facing: [number, number, number]): void {
+  const [a, b, c] = pts;
+  const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
+  const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+  let nx = uy * vz - uz * vy;
+  let ny = uz * vx - ux * vz;
+  let nz = ux * vy - uy * vx;
+  const flip = nx * facing[0] + ny * facing[1] + nz * facing[2] < 0;
+  if (flip) {
+    nx = -nx;
+    ny = -ny;
+    nz = -nz;
+  }
+  const len = Math.hypot(nx, ny, nz) || 1;
+  const v0 = positions.length / 3;
+  for (const p of pts) {
+    positions.push(p[0], p[1], p[2]);
+    normals.push(nx / len, ny / len, nz / len);
+  }
+  const tris = pts.length === 4 ? [0, 1, 2, 0, 2, 3] : [0, 1, 2];
+  for (let t = 0; t < tris.length; t += 3) {
+    if (flip) indices.push(v0 + tris[t], v0 + tris[t + 2], v0 + tris[t + 1]);
+    else indices.push(v0 + tris[t], v0 + tris[t + 1], v0 + tris[t + 2]);
+  }
+}
+
+/**
+ * Gabled or hipped roof over the footprint's minimum-area rectangle (D3). The slopes reach the
+ * eave height at the rectangle's long sides and run on past them by the overhang; the ridge
+ * lies along the long side at the building top. Gable ends get triangular walls.
+ */
+export function appendPitchedRoof(b: Building, color: THREE.Color, out: BuildingArrays): void {
+  const r = minAreaRect(b.rings[0]);
+  const eave = b.top - b.roofHeight;
+  const hw = r.halfWidth;
+  const slope = b.roofHeight / Math.max(hw, 0.1); // drop per metre away from the ridge
+  const ow = hw + OVERHANG;
+  const ol = r.halfLength + OVERHANG;
+  const low = b.top - slope * ow; // overhanging edge, a little below the eaves
+  // Local (u along the ridge, v across) to world.
+  const P = (u: number, y: number, v: number) => [r.cx + u * r.ux - v * r.uz, y, r.cz + u * r.uz + v * r.ux];
+  const across = (s: number): [number, number, number] => [-r.uz * s, 1, r.ux * s];
+  const along = (s: number): [number, number, number] => [r.ux * s, 1, r.uz * s];
+  const { roofPositions: pos, roofNormals: nor, roofIndices: idx } = out;
+
+  if (b.roof === 'gabled') {
+    for (const s of [1, -1]) pushFace(pos, nor, idx, [P(-ol, low, s * ow), P(ol, low, s * ow), P(ol, b.top, 0), P(-ol, b.top, 0)], across(s));
+    // Gable walls at the rectangle's short sides, from the eaves to the ridge.
+    for (const s of [1, -1]) {
+      const tri = [P(s * r.halfLength, eave, -hw), P(s * r.halfLength, eave, hw), P(s * r.halfLength, b.top, 0)];
+      const n: [number, number, number] = [r.ux * s, 0, r.uz * s];
+      pushFace(out.wallPositions, [], out.wallIndices, tri, n);
+      for (let k = 0; k < 3; k++) {
+        out.wallNormals.push(n[0], 0, n[2]);
+        out.wallColors.push(color.r, color.g, color.b);
+      }
+    }
+    return;
+  }
+  // Hipped: the ridge is shorter by the half width at each end; hips at 45° in plan.
+  const ridge = Math.max(0, r.halfLength - hw);
+  for (const s of [1, -1]) {
+    pushFace(pos, nor, idx, [P(-ol, low, s * ow), P(ol, low, s * ow), P(ridge, b.top, 0), P(-ridge, b.top, 0)], across(s));
+    pushFace(pos, nor, idx, [P(s * ol, low, -ow), P(s * ol, low, ow), P(s * ridge, b.top, 0)], along(s));
+  }
+}
 /**
  * Builds merged wall and roof meshes per terrain chunk. Roofs use the chunk's terrain
  * material, so they show the orthophoto (and switch to detail imagery with the ground).
@@ -132,7 +213,6 @@ export function buildBuildings(route: LoadedRoute, terrain: Terrain): THREE.Grou
     const n = a.roofPositions.length / 3;
     const uv = new Float32Array(n * 2);
     const uv1 = new Float32Array(n * 2);
-    const normals = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) {
       const x = a.roofPositions[i * 3];
       const z = a.roofPositions[i * 3 + 2];
@@ -140,11 +220,10 @@ export function buildBuildings(route: LoadedRoute, terrain: Terrain): THREE.Grou
       uv[i * 2 + 1] = (z - ortho.minZ) / ortho.sizeZ;
       uv1[i * 2] = (x - chunk.minX) / chunk.size;
       uv1[i * 2 + 1] = (z - chunk.minZ) / chunk.size;
-      normals[i * 3 + 1] = 1;
     }
     const roofs = new THREE.BufferGeometry();
     roofs.setAttribute('position', new THREE.Float32BufferAttribute(a.roofPositions, 3));
-    roofs.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+    roofs.setAttribute('normal', new THREE.Float32BufferAttribute(a.roofNormals, 3));
     roofs.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
     roofs.setAttribute('uv1', new THREE.BufferAttribute(uv1, 2));
     roofs.setIndex(a.roofIndices);

@@ -11,6 +11,8 @@ export interface AppParams {
   debug: boolean;
   /** Force a quality level (`?quality=low|medium|high`); undefined means automatic. */
   quality: QualityLevel | undefined;
+  /** Debug: fixed camera relative to the boat (`?view=x,y,z,tx,ty,tz`, metres east/up/south). */
+  view: [number, number, number, number, number, number] | undefined;
 }
 
 const MAX_SPEED = 100;
@@ -26,5 +28,7 @@ export function parseAppParams(search: string): AppParams {
   const at = rawAt !== null && rawAt !== '' && Number.isFinite(Number(rawAt)) ? Math.max(0, Number(rawAt)) : undefined;
   const rawQuality = params.get('quality')?.toLowerCase();
   const quality = isQualityLevel(rawQuality) ? rawQuality : undefined;
-  return { sim: flag(params, 'sim'), speed, at, debug: flag(params, 'debug'), quality };
+  const rawView = (params.get('view') ?? '').split(',').map(Number);
+  const view = rawView.length === 6 && rawView.every(Number.isFinite) ? (rawView as [number, number, number, number, number, number]) : undefined;
+  return { sim: flag(params, 'sim'), speed, at, debug: flag(params, 'debug'), quality, view };
 }

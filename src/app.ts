@@ -19,7 +19,7 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
   const hud = new Hud(hudRoot);
   const route = await loadRoute(ROUTE_ID);
   const startQuality = params.quality ?? defaultQuality();
-  const world = await createWorld(canvas, route, { dir: routeDir(ROUTE_ID), quality: startQuality });
+  const world = await createWorld(canvas, route, { dir: routeDir(ROUTE_ID), quality: startQuality, view: params.view });
   // Automatic quality (design R9): drops a level after 5 s below 30 fps; ?quality= forces a level.
   const quality = new QualityController(startQuality, params.quality !== undefined, performance.now(), (level) => world.setQuality(level));
   document.addEventListener('visibilitychange', () => quality.reset(performance.now()));

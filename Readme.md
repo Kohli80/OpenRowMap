@@ -86,6 +86,7 @@ If the browser cannot use Bluetooth (no Web Bluetooth, not HTTPS/localhost, Blue
 | `?at=3500` | Show the world standing at 3500 m along the route, without a rower, to check views |
 | `?debug=1` | Overlay with frames per second, quality level, detail textures held, draw calls, trees, session state and raw rower data |
 | `?quality=low\|medium\|high` | Force a quality level and turn off the automatic adjustment |
+| `?view=x,y,z,tx,ty,tz` | Fixed camera at the boat position plus (x, y, z) metres (east, up, south), looking at the boat plus (tx, ty, tz); combine with `?at=` to look at the banks |
 
 Quality levels: the app starts at **medium** on touch devices and **high** otherwise. If the frame rate stays below 30 fps for 5 seconds, it drops one level (never back up during a session). **high** has water reflections, 12 detail images and trees up to 900 m; **medium** 8 images and 650 m; **low** 5 images, 400 m and a pixel ratio of 1.
 

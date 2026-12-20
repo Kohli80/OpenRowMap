@@ -111,6 +111,96 @@ describe('building geometry (5.2)', () => {
   });
 });
 
+describe('pitched roofs (add-realistic-buildings 2.1)', () => {
+  /** l × w rectangle turned by `angle` around (cx, cz). */
+  const rectRing = (l: number, w: number, angle: number, cx = 40, cz = -20) => {
+    const c = Math.cos(angle);
+    const s = Math.sin(angle);
+    return new Float32Array(
+      [
+        [-l / 2, -w / 2],
+        [l / 2, -w / 2],
+        [l / 2, w / 2],
+        [-l / 2, w / 2],
+      ].flatMap(([u, v]) => [cx + u * c - v * s, cz + u * s + v * c]),
+    );
+  };
+  const house = (roof: 'gabled' | 'hipped', l: number, w: number, angle: number): Building => ({
+    base: 100,
+    top: 110,
+    kind: 'house',
+    levels: 2,
+    roof,
+    roofHeight: 3,
+    color: 0xffffff,
+    rings: [rectRing(l, w, angle)],
+  });
+  const vec = (arr: number[], i: number) => new THREE.Vector3(arr[i * 3], arr[i * 3 + 1], arr[i * 3 + 2]);
+
+  for (const roof of ['gabled', 'hipped'] as const) {
+    it(`${roof}: roof faces point up and outwards, and nothing over the footprint is below the eaves`, () => {
+      const b = house(roof, roof === 'gabled' ? 15 : 10, roof === 'gabled' ? 8 : 9, 0.4);
+      const a = emptyArrays();
+      appendBuilding(b, new THREE.Color(), a);
+      expect(a.roofIndices.length).toBeGreaterThan(0);
+      for (let t = 0; t < a.roofIndices.length; t += 3) {
+        const [p, q, r] = [0, 1, 2].map((k) => vec(a.roofPositions, a.roofIndices[t + k]));
+        const face = new THREE.Vector3().subVectors(q, p).cross(new THREE.Vector3().subVectors(r, p));
+        expect(face.y).toBeGreaterThan(0);
+        const centre = p.clone().add(q).add(r).divideScalar(3);
+        expect(face.x * (centre.x - 40) + face.z * (centre.z + 20)).toBeGreaterThan(0);
+        // The stored normal matches the winding.
+        expect(vec(a.roofNormals, a.roofIndices[t]).dot(face)).toBeGreaterThan(0);
+      }
+      // Roof points below the eaves are only on the overhang, outside the walls.
+      const eave = b.top - b.roofHeight;
+      const ring = b.rings[0];
+      const inside = (x: number, z: number) => {
+        let inRing = false;
+        for (let i = 0, j = 3; i < 4; j = i++) {
+          const [ax, az, bx, bz] = [ring[i * 2], ring[i * 2 + 1], ring[j * 2], ring[j * 2 + 1]];
+          if (az > z !== bz > z && x < ((bx - ax) * (z - az)) / (bz - az) + ax) inRing = !inRing;
+        }
+        return inRing;
+      };
+      for (let i = 0; i < a.roofPositions.length / 3; i++) {
+        const p = vec(a.roofPositions, i);
+        expect(p.y).toBeLessThanOrEqual(b.top + 1e-9);
+        if (p.y < eave - 1e-6) expect(inside(p.x, p.z)).toBe(false);
+      }
+      // Outline walls end at the eaves; only gable walls rise above them.
+      for (let i = 0; i < 16; i++) expect(a.wallPositions[i * 3 + 1]).toBeLessThanOrEqual(eave + 1e-9);
+    });
+  }
+
+  it('gabled: the ridge lies at the top along the long side, with gable walls up to it', () => {
+    const b = house('gabled', 15, 8, 0.4);
+    const a = emptyArrays();
+    appendBuilding(b, new THREE.Color(), a);
+    const ridge: THREE.Vector3[] = [];
+    for (let i = 0; i < a.roofPositions.length / 3; i++) if (Math.abs(a.roofPositions[i * 3 + 1] - 110) < 1e-9) ridge.push(vec(a.roofPositions, i));
+    const span = ridge.reduce((m, p) => Math.max(m, ...ridge.map((q) => p.distanceTo(q))), 0);
+    expect(span).toBeCloseTo(15 + 2 * 0.3, 4);
+    const [p, q] = ridge.filter((x) => ridge.some((y) => x.distanceTo(y) > 15));
+    const dir = new THREE.Vector3().subVectors(q, p).normalize();
+    expect(Math.abs(dir.x * Math.cos(0.4) + dir.z * Math.sin(0.4))).toBeCloseTo(1, 6);
+    // Two gable triangles: 6 extra wall vertices, reaching the top.
+    expect(a.wallPositions.length / 3).toBe(16 + 6);
+    expect(Math.max(...a.wallPositions.filter((_, i) => i % 3 === 1))).toBeCloseTo(110, 9);
+  });
+
+  it('hipped: the ridge is shorter than the rectangle', () => {
+    const b = house('hipped', 10, 9, 0.4);
+    const a = emptyArrays();
+    appendBuilding(b, new THREE.Color(), a);
+    const ridge: THREE.Vector3[] = [];
+    for (let i = 0; i < a.roofPositions.length / 3; i++) if (Math.abs(a.roofPositions[i * 3 + 1] - 110) < 1e-9) ridge.push(vec(a.roofPositions, i));
+    const span = ridge.reduce((m, p) => Math.max(m, ...ridge.map((q) => p.distanceTo(q))), 0);
+    expect(span).toBeCloseTo(1, 6);
+    expect(a.wallPositions.length / 3).toBe(16);
+  });
+});
+
 describe('Linz-Ottensheim buildings', () => {
   const dir = 'public/routes/linz-ottensheim';
   const file = (name: string) => {

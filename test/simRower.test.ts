@@ -141,9 +141,15 @@ describe('parseAppParams', () => {
   });
 
   it('reads the debug view parameters', () => {
-    expect(parseAppParams('?at=3500&debug=1')).toEqual({ sim: false, speed: 1, at: 3500, debug: true, quality: undefined });
+    expect(parseAppParams('?at=3500&debug=1')).toEqual({ sim: false, speed: 1, at: 3500, debug: true, quality: undefined, view: undefined });
     expect(parseAppParams('?at=').at).toBeUndefined();
     expect(parseAppParams('?at=-5').at).toBe(0);
+  });
+
+  it('reads a fixed debug camera and ignores incomplete ones', () => {
+    expect(parseAppParams('?view=-50,30,0,-200,0,40').view).toEqual([-50, 30, 0, -200, 0, 40]);
+    expect(parseAppParams('?view=1,2,3').view).toBeUndefined();
+    expect(parseAppParams('?view=1,2,3,4,5,x').view).toBeUndefined();
   });
 
   it('reads a forced quality level and ignores unknown ones (8.1)', () => {
