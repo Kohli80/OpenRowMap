@@ -17,12 +17,12 @@
 
 ## 3. Sky, light and haze (world-rendering)
 
-- [ ] 3.1 Sky shader with a fixed afternoon sun, sun-driven directional and hemisphere light, exponential fog in the horizon colour (R8). Verify: screenshot along the valley shows distant hills fading into the horizon colour; the sun direction roughly matches the shadows in the photo.
+- [x] 3.1 Sky shader with a fixed afternoon sun, sun-driven directional and hemisphere light, exponential fog in the horizon colour (R8). Verify: screenshot along the valley shows distant hills fading into the horizon colour; the sun direction roughly matches the shadows in the photo.
 
 ## 4. Water (world-rendering)
 
-- [ ] 4.1 Water shader with moving procedural waves, Fresnel, sun highlight, Danube colour and fog (R7, medium/low). Verify: two screenshots one second apart differ on the water; the water colour reads as river, not pool blue.
-- [ ] 4.2 Planar reflection at half resolution for the high level, distorted by the waves (R7). Verify: screenshot at the high level shows the banks and buildings mirrored; at medium no extra render pass runs (render call count in the debug overlay).
+- [x] 4.1 Water shader with moving procedural waves, Fresnel, sun highlight, Danube colour and fog (R7, medium/low). Verify: two screenshots one second apart differ on the water; the water colour reads as river, not pool blue.
+- [x] 4.2 Planar reflection at half resolution for the high level, distorted by the waves (R7). Verify: screenshot at the high level shows the banks and buildings mirrored; at medium no extra render pass runs (render call count in the debug overlay).
 
 ## 5. Buildings (route-data, world-rendering)
 

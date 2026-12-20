@@ -5,10 +5,10 @@ import { ChaseCamera } from './chaseCamera';
 import { StrokeAnimator } from './strokeAnimator';
 import { OrthoStreamer, loadImageTexture } from './orthoStreamer';
 import { QUALITY_SETTINGS, type QualityLevel } from './quality';
+import { HORIZON_COLOR, SUN_COLOR, SUN_DIRECTION, buildSky } from './sky';
 import { buildTerrain } from './terrain';
 import { buildWater } from './water';
 
-const SKY = 0xb7d3e6;
 /** Exponential haze: about 9 % at 1 km, 43 % at 2.5 km, 76 % at 4 km, hiding the terrain edge. */
 const FOG_DENSITY = 0.0003;
 const FAR = 9000;
@@ -33,12 +33,15 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, quality.maxPixelRatio));
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(SKY);
-  scene.fog = new THREE.FogExp2(SKY, FOG_DENSITY);
+  scene.background = HORIZON_COLOR;
+  scene.fog = new THREE.FogExp2(HORIZON_COLOR, FOG_DENSITY);
+  const sky = buildSky();
+  scene.add(sky);
 
-  scene.add(new THREE.HemisphereLight(0xdde9f5, 0x4a5a3a, 1.4));
-  const sun = new THREE.DirectionalLight(0xfff1d6, 2.2);
-  sun.position.set(-0.5, 1, 0.35); // afternoon sun from the south-west
+  // Light from the sky's sun (design R8). Mostly ambient, so the photo's own shading dominates.
+  scene.add(new THREE.HemisphereLight(0xd6e4f0, 0x6a6a50, 1.9));
+  const sun = new THREE.DirectionalLight(SUN_COLOR, 1.5);
+  sun.position.copy(SUN_DIRECTION);
   scene.add(sun);
 
   const baseTexture = await loadImageTexture(options.dir + route.meta.ortho.base.file, renderer).catch((err: unknown) => {
@@ -48,7 +51,8 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
   const terrain = buildTerrain(route, baseTexture);
   scene.add(terrain.group);
   const streamer = new OrthoStreamer(options.dir, route.meta.ortho, terrain.chunks, renderer, baseTexture, quality.detailTextures);
-  scene.add(buildWater(route));
+  const water = buildWater(route, quality.reflection);
+  scene.add(water.mesh);
   const boat = buildBoat();
   scene.add(boat.group);
 
@@ -69,7 +73,7 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
   return {
     renderer,
     stats: () =>
-      [`quality        ${options.quality}`, `detail tex     ${streamer.count}/${quality.detailTextures}`, `draw calls     ${renderer.info.render.calls}`].join('\n'),
+      [`quality        ${options.quality}`, `detail tex     ${streamer.count}/${quality.detailTextures}`, `draw calls     ${renderer.info.render.calls}`, `render passes  ${1 + water.extraPasses}`].join('\n'),
     frame(dt, distance, strokeRate) {
       time += dt;
       const pose = route.path.poseAt(distance);
@@ -78,6 +82,9 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
       boat.group.position.set(pose.x, pose.y + 0.02 * Math.sin(time * 2.1), pose.z);
       boat.group.rotation.y = pose.heading;
       chase.update(pose, dt);
+      sky.position.copy(camera.position);
+      camera.updateMatrixWorld();
+      water.update(time, renderer, scene, camera, pose.y, []);
       streamer.update(pose.x, pose.z, performance.now());
       renderer.render(scene, camera);
     },

@@ -66,7 +66,8 @@ See proposal.md for the motivation. Current state after `add-danube-rowing-mvp`:
 - Alternatives: Three.js `Water` from the examples (needs a normal map file and always renders a reflection); screen-space reflections (too heavy for the tablet).
 
 ### R8. Sky, sun and haze
-- The `Sky` shader from the Three.js examples (physically based scattering) on a large sphere, with a fixed afternoon sun from the south-west, matching the photos' shadows as far as possible.
+- A small custom sky shader on a dome that follows the camera: a gradient from the horizon colour to the zenith colour, a sun disc and a glow. The sun stands in the south-east (azimuth 150°, 50° high), because the shadows in the orthophotos fall to the north-west.
+- Implementation note: the `Sky` shader from the Three.js examples was dropped. Its output needs tone mapping, which would also change the colours of the orthophoto.
 - The directional light and hemisphere light take their direction and colours from the sun. The fog becomes exponential, with the colour of the sky at the horizon, so distant hills fade into the same colour.
 - Fog far end and camera far plane stay around 4 km, which limits what has to be drawn.
 
