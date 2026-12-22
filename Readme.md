@@ -90,6 +90,7 @@ npm run build:route -- linz-ottensheim
   - **Shrubs:** canopy of 0.8–3 m outside crowns, one per 3 m cell.
   - **Checks:** median tree height 10–30 m, no tree over 50 m, at least 100 trees per hectare in OSM forest. If the files would exceed the total budget, shrubs and then short trees beyond 600 m from the path are dropped.
   - **Debug:** `canopy.png` shows the canopy height in green, masked water in blue, footprints in red and decks in brown.
+  - **In the app:** tree files load in the background near the boat (2 at a time). Broadleaf crowns are soft lumpy ellipsoids, conifers two cones, shrubs low clumps (within 150 m). Colours come from the photo, lifted a little towards green. Crowns sway in the wind. Close meadows get fine brightness variation that fades out by 160 m.
   - **Fallback:** routes without laser scan data place trees in the OSM forest mask (`vegetation.bin`).
 - **Cache:** downloads are cached in `tools/build-route/cache/` (not committed), so rebuilds run offline. Delete the folder to fetch fresh data.
 
@@ -124,7 +125,7 @@ Keyboard:
 | `?sim=1` | Start the simulated rower right away, without the start screen |
 | `&speed=N` | Simulation N times faster (1-100) |
 | `?at=3500` | Show the world standing at 3500 m along the route, without a rower, to check views |
-| `?debug=1` | Overlay with frames per second, quality level, detail textures held, draw calls, trees, session state and raw rower data |
+| `?debug=1` | Overlay with frames per second, quality level, detail textures held, draw calls, triangles, trees, session state and raw rower data |
 | `?quality=low\|medium\|high` | Force a quality level and turn off the automatic adjustment |
 | `?view=x,y,z,tx,ty,tz` | Fixed camera at the boat position plus (x, y, z) metres (east, up, south), looking at the boat plus (tx, ty, tz); combine with `?at=` to look at the banks |
 

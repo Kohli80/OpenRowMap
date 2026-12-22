@@ -66,7 +66,11 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
   scene.add(buildCrossings(route, terrain.heightAt));
   const landmarks = buildLandmarks(route);
   scene.add(landmarks.group);
-  const trees = buildTrees(route, terrain.heightAt, quality.treeRange);
+  const trees = buildTrees(route, terrain.heightAt, quality.treeRange, async (file) => {
+    const res = await fetch(options.dir + file);
+    if (!res.ok) throw new Error(`Loading ${file} failed: ${res.status}`);
+    return res.arrayBuffer();
+  });
   scene.add(trees.group);
   const streamer = new OrthoStreamer(options.dir, route.meta.ortho, terrain.chunks, renderer, baseTexture, quality.detailTextures);
   const water = buildWater(route, quality.reflection);
@@ -108,7 +112,7 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
       water.setReflection(quality.reflection);
     },
     stats: () =>
-      [`quality        ${level}`, `detail tex     ${streamer.count}/${quality.detailTextures}`, `draw calls     ${renderer.info.render.calls}`, `render passes  ${1 + water.extraPasses}`, `trees          ${trees.count}`, `landmark tris  ${landmarks.triangles}`].join('\n'),
+      [`quality        ${level}`, `detail tex     ${streamer.count}/${quality.detailTextures}`, `draw calls     ${renderer.info.render.calls}`, `triangles      ${renderer.info.render.triangles}`, `render passes  ${1 + water.extraPasses}`, `trees          ${trees.count}`, `landmark tris  ${landmarks.triangles}`].join('\n'),
     frame(dt, distance, strokeRate) {
       time += dt;
       const pose = route.path.poseAt(distance);
@@ -150,6 +154,7 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
       }
       water.setRipples(ripples.live(time), time);
       landmarks.update(time);
+      trees.setTime(time);
       boat.group.position.set(pose.x, pose.y + 0.02 * Math.sin(time * 2.1), pose.z);
       boat.group.rotation.y = pose.heading;
       const view = options.view;

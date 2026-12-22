@@ -1,9 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { parseRoute } from '../src/route/route';
-import { isVegetation, type RouteMeta, type VegetationMeta } from '../src/route/routeFormat';
+import { encodeTreeChunk, isVegetation, type RouteMeta, type ShrubRecord, type TreeRecord, type VegetationMeta } from '../src/route/routeFormat';
 import { buildTerrain } from '../src/world/terrain';
-import { placeTrees } from '../src/world/trees';
+import { TreeChunkLoader, crownColour, placeTrees, selectVegetation } from '../src/world/trees';
 import { packBits, rasteriseUnion } from '../tools/build-route/lib/vegetation';
 
 describe('vegetation mask (6.1)', () => {
@@ -112,5 +112,59 @@ describe('Linz-Ottensheim trees (6.2)', () => {
     const median = heights[Math.floor(heights.length / 2)];
     expect(median).toBeGreaterThan(18);
     expect(median).toBeLessThan(22);
+  });
+});
+
+describe('laser scan trees at runtime (add-realistic-vegetation 3.1)', () => {
+  const tree = (x: number, z: number, height: number): TreeRecord => ({ x, z, height, crownRadius: 3, r: 60, g: 90, b: 40, conifer: false });
+  const shrub = (x: number, z: number): ShrubRecord => ({ x, z, height: 1.5, radius: 1.5, shade: 80 });
+
+  it('selects trees within the range and shrubs within the shrub range, fading at the edge', () => {
+    const chunk = { trees: [tree(0, 0, 20), tree(500, 0, 20), tree(950, 0, 20)], shrubs: [shrub(100, 0), shrub(400, 0)] };
+    const { trees, shrubs } = selectVegetation([chunk], 0, 0, 900, 300);
+    expect(trees.map((t) => t.item.x)).toEqual([0, 500]);
+    expect(trees[0].fade).toBe(1);
+    expect(shrubs.map((s) => s.item.x)).toEqual([100]);
+    const edge = selectVegetation([{ trees: [tree(880, 0, 20)], shrubs: [] }], 0, 0, 900).trees[0];
+    expect(edge.fade).toBeGreaterThan(0);
+    expect(edge.fade).toBeLessThan(0.2);
+  });
+
+  it('keeps the tallest trees when over capacity', () => {
+    const chunk = { trees: [tree(0, 0, 10), tree(1, 0, 30), tree(2, 0, 20)], shrubs: [] };
+    expect(selectVegetation([chunk], 0, 0, 100, 0, 2).trees.map((t) => t.item.height)).toEqual([30, 20]);
+  });
+
+  it('lifts the photo colour towards a mid-green and brightens it', () => {
+    const [r, g, b] = crownColour(40, 60, 30);
+    expect(g).toBeGreaterThan(60 / 255);
+    expect(g).toBeGreaterThan(r);
+    expect(g).toBeGreaterThan(b);
+    for (const v of crownColour(255, 255, 255)) expect(v).toBeLessThanOrEqual(1);
+  });
+
+  it('loads the nearest chunks first, two at a time, and decodes them', async () => {
+    const meta = { pattern: 'trees/{row}_{col}.bin', size: 1000, chunks: [[0, 0], [0, 1], [0, 5], [1, 0]] as Array<[number, number]>, count: 0, shrubs: 0 };
+    const requested: string[] = [];
+    const resolvers: Array<() => void> = [];
+    let loads = 0;
+    const loader = new TreeChunkLoader(
+      meta,
+      { minX: 0, minZ: 0 },
+      (file) => {
+        requested.push(file);
+        return new Promise((resolve) => resolvers.push(() => resolve(encodeTreeChunk([tree(100, 100, 12)], [], 0, 0).buffer as ArrayBuffer)));
+      },
+      () => loads++,
+    );
+    loader.update(500, 500, 900);
+    expect(requested).toEqual(['trees/0_0.bin', 'trees/0_1.bin']);
+    resolvers.forEach((r) => r());
+    await new Promise((r) => setTimeout(r, 0));
+    expect(loads).toBe(2);
+    loader.update(500, 500, 900);
+    // The chunk 5 columns away is beyond range + one chunk and never requested.
+    expect(requested).toEqual(['trees/0_0.bin', 'trees/0_1.bin', 'trees/1_0.bin']);
+    expect([...loader.chunks][0].trees[0].height).toBe(12);
   });
 });

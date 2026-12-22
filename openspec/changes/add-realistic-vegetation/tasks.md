@@ -13,14 +13,14 @@
 
 ## 3. Trees at runtime
 
-- [ ] 3.1 Load tree chunks near the boat and place instances from them, with the forest mask as fallback (V6). Verify: unit test of the chunk decoder and the selection; in the browser the trees load during a sim run at `speed=20` without stalls.
-- [ ] 3.2 Soft broadleaf crowns, two-cone conifers, shrubs, photo colours and wind (V6). Verify: screenshots of the banks near Urfahr, Puchenau and Ottensheim; no facets on near crowns.
+- [x] 3.1 Load tree chunks near the boat and place instances from them, with the forest mask as fallback (V6). Verify: unit test of the chunk decoder and the selection; in the browser the trees load during a sim run at `speed=20` without stalls.
+- [x] 3.2 Soft broadleaf crowns, two-cone conifers, shrubs, photo colours and wind (V6). Verify: screenshots of the banks near Urfahr, Puchenau and Ottensheim; no facets on near crowns.
 
 ## 4. Meadows
 
-- [ ] 4.1 Add the meadow detail to the terrain shader (V7). Verify: a close screenshot of a bank meadow shows fine variation; a distant one is unchanged.
+- [x] 4.1 Add the meadow detail to the terrain shader (V7). Verify: a close screenshot of a bank meadow shows fine variation; a distant one is unchanged.
 
 ## 5. Checks
 
-- [ ] 5.1 Readme (laser scan source, tree files, format version 5), tsc, tests, build, `openspec validate --strict`, and GPU fps against the previous build at three places. Verify: all pass; fps within 5 %.
+- [x] 5.1 Readme (laser scan source, tree files, format version 5), tsc, tests, build, `openspec validate --strict`, and GPU fps against the previous build at three places. Verify: all pass; fps within 5 %.
 - [ ] 5.2 Check on the Android tablet: a sim run along the wooded banks at 30 fps or more. (User, on the tablet.)

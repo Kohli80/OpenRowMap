@@ -118,6 +118,25 @@ In the terrain material's fragment shader:
 - **Forest density check:** it counts trees per hectare of OSM forest that stands under canopy of 3 m or more. Over all OSM forest the density was 88 per hectare, because the polygons include clearings and young stands. Under canopy it is 102 per hectare. Overlays of detected crowns on `canopy.png` show bank tree rows and closed forest segmented into single crowns.
 - **Result for Linz–Ottensheim:** 130,967 trees with a median height of 14.8 m and 522,059 shrubs. The tree files hold 4.8 MB, and the total asset is 24 MB, so no thinning was needed.
 
+- **Runtime levels of detail:** the triangle count, not the instance count, decided the frame rate. The laser scan has more trees in town than the forest mask had, so the models are leaner than first planned:
+  - icosahedron detail 2 within 50 m, detail 1 within 150 m, detail 0 without trunk beyond;
+  - beyond 350 m every third tree is left out (the crowns overlap there);
+  - shrubs within 150 m (not 300 m), detail 0, and not drawn in the reflection pass.
+
+  An octahedron for far crowns was tried and dropped: it reads as diamonds.
+- **Crown size:** broadleaf models are drawn 1.2 times the measured radius, which marks where the canopy falls to 55 %. Crowns are at most 1 + 0.5 × height wide, so low, wide canopy (hedges, bush groups) does not become flat discs.
+- **Meadow noise:** the computed value noise (8 `sin` per fragment) cost about 15 % of the frame at 2560 × 1600 because the branch did not skip it. It is now 2 lookups in a 64 × 64 noise texture (about 2 %). On the desaturated basemap photo, 0.7 m noise was invisible from 30–60 m. The final values are scales of 1.2 and 4 m, strength 0.25 and greenness × 12.
+- **Frame rate** (headless Chrome, D3D11, 2560 × 1600, medians of 5–6 alternating runs against the previous commit):
+
+  | Place | Before | After |
+  |---|---|---|
+  | Urfahr | 35.9 fps | 36.3 fps |
+  | Puchenau | 36.5 fps | 39.2 fps |
+  | Ottensheim | 42.3 fps | 40.9 fps |
+
+  Triangles per frame: Urfahr 671k (before 720k), Puchenau and Ottensheim lower than before.
+- **Sim run at speed 20:** the trees load during the ride. Mean 56 fps, longest frame 47–49 ms (before 33–44 ms), from the 200 m tile rebuilds.
+
 ## Open Questions
 
 - **Building heights:** use the same canopy model for buildings later (median nDSM over the footprint as the real height)? Out of scope here; worth a follow-up change.

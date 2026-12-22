@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { addMeadowDetail } from './meadow';
 import type { LoadedRoute } from '../route/route';
 
 /** Cells per chunk edge; must match CHUNK_CELLS in tools/build-route/build.ts (imagery chunks). */
@@ -77,6 +78,7 @@ export function buildTerrain(route: LoadedRoute, baseTexture: THREE.Texture | nu
       geometry.computeVertexNormals();
       geometry.computeBoundingSphere();
       const material = new THREE.MeshLambertMaterial({ map: baseTexture, color: baseTexture ? 0xffffff : 0x7f9a5a });
+      addMeadowDetail(material);
       const mesh = new THREE.Mesh(geometry, material);
       mesh.matrixAutoUpdate = false;
       group.add(mesh);
