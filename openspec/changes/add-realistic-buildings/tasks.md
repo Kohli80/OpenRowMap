@@ -14,13 +14,13 @@
 
 ## 3. Façades, shading and colours
 
-- [ ] 3.1 Wall attributes (position along the wall, height above ground, storey height, kind, seed, wall length, concave start/end corners) and the wall material with windows, ground floor, distance fade, base and inner-corner shading and wall colours (D4, D5, D6). Verify: unit tests check the concave-corner flags on an L-shaped outline and the attribute values on a simple box; tsc passes.
-- [ ] 3.2 Check the façades in the browser. Verify:
+- [x] 3.1 Wall attributes (position along the wall, height above ground, storey height, kind, seed, wall length, concave start/end corners) and the wall material with windows, ground floor, distance fade, base and inner-corner shading and wall colours (D4, D5, D6). Verify: unit tests check the concave-corner flags on an L-shaped outline and the attribute values on a simple box; tsc passes.
+- [x] 3.2 Check the façades in the browser. Verify:
   - screenshots in Linz and Urfahr show window rows matching storeys, a distinct ground floor, darker wall bases and inside corners, and varied wall colours;
   - industrial buildings show no regular window rows;
   - a moving `?sim=1` view shows no flickering windows in the distance.
-- [ ] 3.3 Frame rate. Verify: with a 4× CPU throttle at high quality, the fps with the new buildings stays within 10 % of the value before (same view, two runs each); the result is noted in design.md.
-- [ ] 3.4 Document building appearance (roof rule, colours, windows) in the Readme. Verify: the Readme section describes the tags used and the fallback rules as implemented.
+- [x] 3.3 Frame rate. Verify: with a 4× CPU throttle at high quality, the fps with the new buildings stays within 10 % of the value before (same view, two runs each); the result is noted in design.md.
+- [x] 3.4 Document building appearance (roof rule, colours, windows) in the Readme. Verify: the Readme section describes the tags used and the fallback rules as implemented.
 
 ## 4. Integration
 

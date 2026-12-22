@@ -56,9 +56,17 @@ npm run build:route -- linz-ottensheim
 ```
 
 - **Definition:** [tools/build-route/routes/linz-ottensheim.json](tools/build-route/routes/linz-ottensheim.json) holds the start and end points, search area, corridor width, grid size and expected length.
-- **Output:** `public/routes/linz-ottensheim/`, containing `route.json` (metadata and attribution, format version 2), `path.bin`, `terrain.bin`, `water.bin` and `ortho/` (`base.jpg` for the whole terrain at 8 m per pixel, `detail/<row>_<col>.jpg` at 0.8 m per pixel for 1,280 m chunks within 1.5 km of the river). The app loads the detail images while rowing.
+- **Output:** `public/routes/linz-ottensheim/`, containing `route.json` (metadata and attribution, format version 3), `path.bin`, `terrain.bin`, `water.bin`, `buildings.bin`, `vegetation.bin`, `crossings.json` and `ortho/` (`base.jpg` for the whole terrain at 8 m per pixel, `detail/<row>_<col>.jpg` at 0.8 m per pixel for 1,280 m chunks within 1.5 km of the river). The app loads the detail images while rowing.
 - **Checks:** the script prints checks (length, start/end, path on water, water level, heights, size budget: at most 10 MB loaded at start-up and 60 MB in total) and exits with an error if one fails.
 - **Debug output:** `tools/build-route/cache/<id>/preview.png` is a top-down view with terrain, water and route. `debug.geojson` can be opened in geojson.io. `ortho-base.jpg` shows the OSM river outline (red) and the route (yellow) over the photo, `ortho-check.jpg` the outline over the detail image at the start, to check the alignment.
+- **Building appearance:** for each OSM building the build stores kind, storeys, roof shape, roof height and wall colour (`tools/build-route/lib/buildings.ts`):
+  - **Height:** `height`, else `building:levels` × 3 m + 1 m, else a value by building type.
+  - **Storeys:** `building:levels`, else from the wall height (3 m per storey).
+  - **Roof:** `roof:shape` where tagged; gabled, gambrel and saltbox become gabled, and hipped, half-hipped, pyramidal and mansard become hipped. Any other value is flat.
+  - **Untagged roofs:** houses, farms, barns and `building=yes` with at most 3 storeys get a pitched roof if the footprint is at most 400 m², has at most 4 storeys and fills at least 80 % of its smallest bounding rectangle. That roof is gabled when the rectangle is at least 1.6 times as long as wide, otherwise hipped.
+  - **Roof height:** `roof:height`, else `roof:levels` × 2.5 m, else from a 38° pitch, at 1.5–6 m. The walls stay at least 2.5 m tall.
+  - **Wall colour:** `building:colour` (`#rgb`, `#rrggbb` or a colour name; strong colours are softened), otherwise plaster tones, or grey and metal tones for industrial buildings and sheds, chosen by the OSM id.
+  - **In the app:** pitched roofs carry the orthophoto. Walls show one row of windows per storey, with shop windows on some ground floors, and the windows fade with distance. Industrial buildings, garages and sheds have no window rows, and churches have tall windows. Walls get darker towards the ground and into inside corners.
 - **Cache:** downloads are cached in `tools/build-route/cache/` (not committed), so rebuilds run offline. Delete the folder to fetch fresh data.
 
 Data sources:

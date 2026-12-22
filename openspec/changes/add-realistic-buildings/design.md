@@ -91,6 +91,14 @@
 - **Brightness:** tagged colours are kept, but very saturated ones are softened (mixed 20 % towards grey) so they sit with the photo-lit roofs.
 - **Why at build time:** the OSM id is stable, so a rebuild keeps each building's colour.
 
+### Implementation notes
+- **Roofs:** gabled 2,812, hipped 4,306 and flat 5,630 of the 12,748 buildings on Linz–Ottensheim; 95 have a tagged wall colour.
+- **Walls:** each wall vertex carries `wallUV`, `wallFacade` (storey height, kind code + 0.9 × seed, wall length, wall height) and `wallCorner`. The material is `MeshLambertMaterial` with vertex colours, extended through `onBeforeCompile` (`src/world/facade.ts`).
+- **Frame-rate check (task 3.3):**
+  - The SwiftShader comparison used for the wake no longer worked: after a Chrome update (159) the headless software renderer ran at 1–2 fps for every build, with or without this change.
+  - The check therefore used headless Chrome on the hardware GPU (ANGLE D3D11), rendering about 3840 × 2400 pixels so that fragment work limits the frame rate. The view was a raised camera looking at the Urfahr bank at 500 m, at high quality.
+  - Result: 46 and 49 fps with the façades, against 49 fps without them, which is within 10 %.
+
 ## Risks / Trade-offs
 
 - [The custom wall shader costs more than Lambert on the tablet] → No texture reads and simple maths. Measure at high with the 4× CPU-throttle comparison used for the wake (within 10 %); the automatic quality fallback remains.

@@ -2,7 +2,8 @@ import earcut from 'earcut';
 import * as THREE from 'three';
 import type { LoadedRoute } from '../route/route';
 import { minAreaRect } from '../route/footprint';
-import type { Building } from '../route/routeFormat';
+import { BUILDING_KINDS, type Building } from '../route/routeFormat';
+import { createFacadeMaterial } from './facade';
 import { chunkKey, type Terrain } from './terrain';
 
 /** Geometry arrays for one batch of buildings. */
@@ -10,6 +11,12 @@ export interface BuildingArrays {
   wallPositions: number[];
   wallNormals: number[];
   wallColors: number[];
+  /** Per wall vertex: metres along the wall, metres above the building's ground (D4). */
+  wallUV: number[];
+  /** Per wall vertex: storey height, kind + seed (kind code plus 0.9 x seed), wall length, wall height (D4). */
+  wallFacade: number[];
+  /** Per wall vertex: 1 if the wall's start / end corner is an inside corner (D5). */
+  wallCorner: number[];
   wallIndices: number[];
   roofPositions: number[];
   roofNormals: number[];
@@ -17,7 +24,7 @@ export interface BuildingArrays {
 }
 
 export function emptyArrays(): BuildingArrays {
-  return { wallPositions: [], wallNormals: [], wallColors: [], wallIndices: [], roofPositions: [], roofNormals: [], roofIndices: [] };
+  return { wallPositions: [], wallNormals: [], wallColors: [], wallUV: [], wallFacade: [], wallCorner: [], wallIndices: [], roofPositions: [], roofNormals: [], roofIndices: [] };
 }
 
 function inRing(x: number, z: number, ring: Float32Array): boolean {
@@ -34,14 +41,51 @@ function inRing(x: number, z: number, ring: Float32Array): boolean {
 }
 
 /**
+ * Inside corners of a ring (D5): true where the walls meet at an angle that opens towards the
+ * air, so light reaches it from less of the sky. For a hole (courtyard) the outside is inside
+ * the ring, so its convex corners are the inside corners.
+ */
+export function concaveCorners(ring: ArrayLike<number>, isHole: boolean): boolean[] {
+  const n = ring.length / 2;
+  let area = 0;
+  for (let i = 0, j = n - 1; i < n; j = i++) area += ring[j * 2] * ring[i * 2 + 1] - ring[i * 2] * ring[j * 2 + 1];
+  const sign = Math.sign(area) || 1;
+  const out: boolean[] = [];
+  for (let i = 0; i < n; i++) {
+    const p = (i + n - 1) % n;
+    const q = (i + 1) % n;
+    const e1x = ring[i * 2] - ring[p * 2];
+    const e1z = ring[i * 2 + 1] - ring[p * 2 + 1];
+    const e2x = ring[q * 2] - ring[i * 2];
+    const e2z = ring[q * 2 + 1] - ring[i * 2 + 1];
+    const len = Math.hypot(e1x, e1z) * Math.hypot(e2x, e2z);
+    const turn = len > 0 ? ((e1x * e2z - e1z * e2x) / len) * sign : 0;
+    out.push(isHole ? turn > 0.1 : turn < -0.1);
+  }
+  return out;
+}
+
+/** Per-building facade values shared by all its walls (D4). */
+export function facadeOf(b: Building): { ground: number; storey: number; kindSeed: number; wallHeight: number } {
+  const ground = b.base + 1;
+  const wallHeight = Math.max(0.5, b.top - b.roofHeight - ground);
+  const storey = Math.max(2, wallHeight / Math.max(1, b.levels));
+  // Deterministic seed from the first corner, in [0, 1).
+  const h = Math.sin(b.rings[0][0] * 12.9898 + b.rings[0][1] * 78.233) * 43758.5453;
+  const seed = h - Math.floor(h);
+  return { ground, storey, kindSeed: BUILDING_KINDS.indexOf(b.kind) + 0.9 * seed, wallHeight };
+}
+/**
  * Appends one building: a wall quad per outline edge from base to the eaves, facing away from
  * the building, and a flat roof triangulated with earcut or a pitched roof (design R4,
  * add-realistic-buildings D3).
  */
 export function appendBuilding(b: Building, color: THREE.Color, out: BuildingArrays): void {
   const eave = b.top - b.roofHeight;
+  const f = facadeOf(b);
   b.rings.forEach((ring, ringIndex) => {
     const n = ring.length / 2;
+    const concave = concaveCorners(ring, ringIndex > 0);
     for (let i = 0; i < n; i++) {
       const ax = ring[i * 2];
       const az = ring[i * 2 + 1];
@@ -65,7 +109,10 @@ export function appendBuilding(b: Building, color: THREE.Color, out: BuildingArr
       for (let k = 0; k < 4; k++) {
         out.wallNormals.push(nx, 0, nz);
         out.wallColors.push(color.r, color.g, color.b);
+        out.wallFacade.push(f.storey, f.kindSeed, len, f.wallHeight);
+        out.wallCorner.push(concave[i] ? 1 : 0, concave[(i + 1) % n] ? 1 : 0);
       }
+      out.wallUV.push(0, b.base - f.ground, len, b.base - f.ground, len, eave - f.ground, 0, eave - f.ground);
       // Wind the quad so its front face is on the normal's side.
       const faceNx = -(bz - az); // normal of (a_base, b_base, b_top) is ((b - a) x up) = (-dz, 0, dx)
       const faceNz = bx - ax;
@@ -150,7 +197,8 @@ export function appendPitchedRoof(b: Building, color: THREE.Color, out: Building
 
   if (b.roof === 'gabled') {
     for (const s of [1, -1]) pushFace(pos, nor, idx, [P(-ol, low, s * ow), P(ol, low, s * ow), P(ol, b.top, 0), P(-ol, b.top, 0)], across(s));
-    // Gable walls at the rectangle's short sides, from the eaves to the ridge.
+    // Gable walls at the rectangle's short sides, from the eaves to the ridge; no windows above the eaves.
+    const f = facadeOf(b);
     for (const s of [1, -1]) {
       const tri = [P(s * r.halfLength, eave, -hw), P(s * r.halfLength, eave, hw), P(s * r.halfLength, b.top, 0)];
       const n: [number, number, number] = [r.ux * s, 0, r.uz * s];
@@ -158,7 +206,10 @@ export function appendPitchedRoof(b: Building, color: THREE.Color, out: Building
       for (let k = 0; k < 3; k++) {
         out.wallNormals.push(n[0], 0, n[2]);
         out.wallColors.push(color.r, color.g, color.b);
+        out.wallFacade.push(f.storey, f.kindSeed, 2 * hw, f.wallHeight);
+        out.wallCorner.push(0, 0);
       }
+      out.wallUV.push(0, eave - f.ground, 2 * hw, eave - f.ground, hw, b.top - f.ground);
     }
     return;
   }
@@ -169,6 +220,7 @@ export function appendPitchedRoof(b: Building, color: THREE.Color, out: Building
     pushFace(pos, nor, idx, [P(s * ol, low, -ow), P(s * ol, low, ow), P(s * ridge, b.top, 0)], along(s));
   }
 }
+
 /**
  * Builds merged wall and roof meshes per terrain chunk. Roofs use the chunk's terrain
  * material, so they show the orthophoto (and switch to detail imagery with the ground).
@@ -196,7 +248,7 @@ export function buildBuildings(route: LoadedRoute, terrain: Terrain): THREE.Grou
     appendBuilding(b, new THREE.Color(b.color), byChunk.get(key)!);
   });
 
-  const wallMaterial = new THREE.MeshLambertMaterial({ vertexColors: true });
+  const wallMaterial = createFacadeMaterial();
   for (const chunk of terrain.chunks) {
     const a = byChunk.get(chunk.key);
     if (!a) continue;
@@ -205,6 +257,9 @@ export function buildBuildings(route: LoadedRoute, terrain: Terrain): THREE.Grou
     walls.setAttribute('position', new THREE.Float32BufferAttribute(a.wallPositions, 3));
     walls.setAttribute('normal', new THREE.Float32BufferAttribute(a.wallNormals, 3));
     walls.setAttribute('color', new THREE.Float32BufferAttribute(a.wallColors, 3));
+    walls.setAttribute('wallUV', new THREE.Float32BufferAttribute(a.wallUV, 2));
+    walls.setAttribute('wallFacade', new THREE.Float32BufferAttribute(a.wallFacade, 4));
+    walls.setAttribute('wallCorner', new THREE.Float32BufferAttribute(a.wallCorner, 2));
     walls.setIndex(a.wallIndices);
     walls.computeBoundingSphere();
     const wallMesh = new THREE.Mesh(walls, wallMaterial);

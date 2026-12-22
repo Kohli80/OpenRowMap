@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { parseRoute } from '../src/route/route';
 import { decodeBuildings, encodeBuildings, type Building, type RouteMeta } from '../src/route/routeFormat';
-import { appendBuilding, emptyArrays } from '../src/world/buildings';
+import { appendBuilding, concaveCorners, emptyArrays, facadeOf } from '../src/world/buildings';
 import { buildingHeight, parseMetres, placeOnTerrain, withinCorridor } from '../tools/build-route/lib/buildings';
 
 describe('building heights (5.1)', () => {
@@ -201,8 +201,71 @@ describe('pitched roofs (add-realistic-buildings 2.1)', () => {
   });
 });
 
-describe('Linz-Ottensheim buildings', () => {
-  const dir = 'public/routes/linz-ottensheim';
+describe('facade attributes (add-realistic-buildings 3.1)', () => {
+  it('marks the inside corner of an L-shaped outline, whatever its orientation', () => {
+    const l = [0, 0, 12, 0, 12, 6, 6, 6, 6, 12, 0, 12];
+    expect(concaveCorners(l, false)).toEqual([false, false, false, true, false, false]);
+    const reversed = [0, 12, 6, 12, 6, 6, 12, 6, 12, 0, 0, 0];
+    expect(concaveCorners(reversed, false)).toEqual([false, false, true, false, false, false]);
+    // A rectangular courtyard: all its corners are inside corners.
+    expect(concaveCorners([10, 10, 20, 10, 20, 20, 10, 20], true)).toEqual([true, true, true, true]);
+    expect(concaveCorners([0, 0, 10, 0, 10, 10, 0, 10], false)).toEqual([false, false, false, false]);
+  });
+
+  it('gives each wall vertex its place on the wall, the storey height and the corner flags', () => {
+    const b: Building = {
+      base: 99,
+      top: 115,
+      kind: 'residential',
+      levels: 5,
+      roof: 'flat',
+      roofHeight: 0,
+      color: 0xffffff,
+      rings: [new Float32Array([0, 0, 12, 0, 12, 6, 6, 6, 6, 12, 0, 12])],
+    };
+    const a = emptyArrays();
+    appendBuilding(b, new THREE.Color(), a);
+    const nv = a.wallPositions.length / 3;
+    expect(a.wallUV.length).toBe(nv * 2);
+    expect(a.wallFacade.length).toBe(nv * 4);
+    expect(a.wallCorner.length).toBe(nv * 2);
+    const f = facadeOf(b);
+    expect(f.ground).toBe(100);
+    expect(f.wallHeight).toBe(15);
+    expect(f.storey).toBe(3);
+    expect(Math.floor(f.kindSeed)).toBe(0);
+    // First wall (0,0)->(12,0): 12 m long, from 1 m below the ground to 15 m above it.
+    expect(a.wallUV.slice(0, 8)).toEqual([0, -1, 12, -1, 12, 15, 0, 15]);
+    expect(a.wallFacade.slice(0, 4)).toEqual([3, f.kindSeed, 12, 15]);
+    // Wall 2 (12,6)->(6,6) ends at the inside corner; wall 3 (6,6)->(6,12) starts there.
+    expect(a.wallCorner.slice(2 * 4 * 2, 2 * 4 * 2 + 2)).toEqual([0, 1]);
+    expect(a.wallCorner.slice(3 * 4 * 2, 3 * 4 * 2 + 2)).toEqual([1, 0]);
+    expect(a.wallCorner.slice(0, 2)).toEqual([0, 0]);
+  });
+
+  it('gives gable walls no window height above the eaves', () => {
+    const b: Building = {
+      base: 99,
+      top: 110,
+      kind: 'house',
+      levels: 2,
+      roof: 'gabled',
+      roofHeight: 3,
+      color: 0xffffff,
+      rings: [new Float32Array([0, 0, 15, 0, 15, 8, 0, 8])],
+    };
+    const a = emptyArrays();
+    appendBuilding(b, new THREE.Color(), a);
+    const wallHeight = facadeOf(b).wallHeight;
+    expect(wallHeight).toBe(7);
+    // The 6 gable vertices after the 16 outline vertices reach 10 m above the ground, above wallHeight.
+    const gableTops = a.wallUV.filter((_, i) => i % 2 === 1).slice(16);
+    expect(Math.max(...gableTops)).toBeCloseTo(10, 5);
+    expect(a.wallFacade.filter((_, i) => i % 4 === 3).every((h) => h === 7)).toBe(true);
+  });
+});
+
+describe('Linz-Ottensheim buildings', () => {  const dir = 'public/routes/linz-ottensheim';
   const file = (name: string) => {
     const b = readFileSync(`${dir}/${name}`);
     return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
