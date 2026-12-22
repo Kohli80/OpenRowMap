@@ -18,7 +18,7 @@
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
-  padding: max(12px, env(safe-area-inset-top)) 16px 0;
+  padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 0 max(12px, env(safe-area-inset-left));
   gap: 12px;
 }
 
@@ -29,7 +29,7 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  font-size: clamp(14px, 2.2vh, 20px);
+  font-size: clamp(13px, 1.9vh, 18px);
 }
 
 .hud-conn {
@@ -61,11 +61,11 @@
 .hud-remaining {
   background: var(--panel);
   border-radius: 10px;
-  padding: 6px 16px 8px;
+  padding: 4px 12px 6px;
   text-align: right;
 }
 .hud-remaining .value {
-  font-size: clamp(24px, 5vh, 44px);
+  font-size: clamp(20px, 3.8vh, 36px);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
@@ -74,30 +74,46 @@
   color: var(--muted);
 }
 
+/* Two tiles in each bottom corner, so the boat's wake in the middle stays visible. */
 .hud-tiles {
   position: absolute;
-  left: 50%;
+  left: max(12px, env(safe-area-inset-left));
+  right: max(12px, env(safe-area-inset-right));
   bottom: max(22px, env(safe-area-inset-bottom));
-  transform: translateX(-50%);
-  display: flex;
-  gap: clamp(6px, 1.2vw, 14px);
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 6px;
 }
 
 .hud-tile {
   background: var(--panel);
-  border-radius: 12px;
-  padding: clamp(6px, 1.2vh, 12px) clamp(12px, 2vw, 24px);
-  min-width: clamp(110px, 14vw, 190px);
-  text-align: center;
+  border-radius: 10px;
+  padding: clamp(3px, 0.7vh, 7px) clamp(10px, 1.2vw, 16px);
+  min-width: clamp(84px, 9vw, 130px);
+  grid-column: 1;
+}
+.hud-tile[data-metric='distance'],
+.hud-tile[data-metric='time'] {
+  grid-column: 3;
+  text-align: right;
+}
+.hud-tile[data-metric='pace'],
+.hud-tile[data-metric='distance'] {
+  grid-row: 1;
+}
+.hud-tile[data-metric='strokeRate'],
+.hud-tile[data-metric='time'] {
+  grid-row: 2;
 }
 .hud-tile .label {
-  font-size: clamp(11px, 1.7vh, 16px);
-  letter-spacing: 0.06em;
+  font-size: clamp(10px, 1.4vh, 14px);
+  letter-spacing: 0.05em;
   text-transform: uppercase;
   color: var(--muted);
+  white-space: nowrap;
 }
 .hud-tile .value {
-  font-size: clamp(32px, 8vh, 76px);
+  font-size: clamp(26px, 5.4vh, 52px);
   font-weight: 700;
   line-height: 1.05;
   font-variant-numeric: tabular-nums;

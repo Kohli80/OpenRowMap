@@ -109,7 +109,7 @@ The attribution is stored in `route.json` and shown in the app.
 
 ### Using the app
 
-Opening the app shows a start screen with **Rudergerät verbinden** (Web Bluetooth, FTMS) and **Simulation starten**. Starting a session switches to fullscreen and landscape and keeps the screen awake, where the browser allows it. The HUD shows pace /500m, stroke rate, distance, time and the distance remaining. At the end of the route a summary appears with **Neue Fahrt**. If the Bluetooth connection drops, the session pauses and offers **Neu verbinden**.
+Opening the app shows a start screen with **Rudergerät verbinden** (Web Bluetooth, FTMS) and **Simulation starten**. Starting a session switches to fullscreen and landscape and keeps the screen awake, where the browser allows it. The HUD shows pace /500m, stroke rate, distance, time and the distance remaining. The values sit in the corners, so the water behind the boat stays visible. At the end of the route a summary appears with **Neue Fahrt**. If the Bluetooth connection drops, the session pauses and offers **Neu verbinden**.
 
 If the browser cannot use Bluetooth (no Web Bluetooth, not HTTPS/localhost, Bluetooth off), the connect button is disabled with an explanation, and the simulation is still available.
 
