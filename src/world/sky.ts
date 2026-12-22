@@ -1,17 +1,9 @@
 import * as THREE from 'three';
+import { sunDirection } from './sun';
 
-/**
- * Sun position (design R8). The orthophotos have shadows falling to the north-west,
- * so the sun stands in the south-east: azimuth 150° from north, 50° above the horizon.
- * Local axes: x east, y up, z south.
- */
-const AZIMUTH = (150 * Math.PI) / 180;
-const ELEVATION = (50 * Math.PI) / 180;
-export const SUN_DIRECTION = new THREE.Vector3(
-  Math.sin(AZIMUTH) * Math.cos(ELEVATION),
-  Math.sin(ELEVATION),
-  -Math.cos(AZIMUTH) * Math.cos(ELEVATION),
-).normalize();
+/** Sun position (design R8, G1): shared with the route build through `sun.ts`. */
+const sun = sunDirection();
+export const SUN_DIRECTION = new THREE.Vector3(sun.x, sun.y, sun.z).normalize();
 
 /** Sky colours; the haze uses the horizon colour so distant hills fade into the sky. */
 export const HORIZON_COLOR = new THREE.Color(0xc6d8e6);

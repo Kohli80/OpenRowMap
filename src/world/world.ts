@@ -50,9 +50,14 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
   const sky = buildSky();
   scene.add(sky);
 
-  // Light from the sky's sun (design R8). Mostly ambient, so the photo's own shading dominates.
-  scene.add(new THREE.HemisphereLight(0xd6e4f0, 0x6a6a50, 1.9));
-  const sun = new THREE.DirectionalLight(SUN_COLOR, 1.5);
+  // Filmic light (design G5): ACES tone mapping; exposure 1 keeps the terrain's mean brightness.
+  // Sky and haze stay un-tonemapped (fog is applied after tone mapping), so the horizon still matches.
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1;
+  // Light from the sky's sun (design R8): less sky light, more sun, so sunlit and shaded sides
+  // differ by about 2 : 1 instead of 1.4 : 1.
+  scene.add(new THREE.HemisphereLight(0xd6e4f0, 0x6a6a50, 1.5));
+  const sun = new THREE.DirectionalLight(SUN_COLOR, 2.1);
   sun.position.copy(SUN_DIRECTION);
   scene.add(sun);
 

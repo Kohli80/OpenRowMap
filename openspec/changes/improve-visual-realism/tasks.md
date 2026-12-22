@@ -2,7 +2,7 @@
 
 ## 1. Light
 
-- [ ] 1.1 Shared sun (`src/world/sun.ts`, G1), ACES tone mapping and light balance (G5). Verify: screenshots at Urfahr, Puchenau and Ottensheim before and after; the terrain keeps its mean brightness, crowns and walls show light and shade.
+- [x] 1.1 Shared sun (`src/world/sun.ts`, G1), ACES tone mapping and light balance (G5). Verify: screenshots at Urfahr, Puchenau and Ottensheim before and after; the terrain keeps its mean brightness, crowns and walls show light and shade.
 
 ## 2. Terrain
 
