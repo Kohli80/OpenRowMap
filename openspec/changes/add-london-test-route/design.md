@@ -13,4 +13,4 @@
 ## Risks
 
 - Building heights without tags are guessed, so ordinary houses can be too high or too low.
-- The London view has more triangles than the Danube at some places; the automatic quality level covers slow tablets, but it was not measured on one.
+- The London view has more triangles than the Danube at some places; the automatic quality level covers slow tablets. The route was tested on the tablet, without recorded frame rates.

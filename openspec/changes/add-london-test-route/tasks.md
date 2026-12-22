@@ -14,4 +14,4 @@
 
 - [x] 3.1 Tests for the format, the models, pier clearance and the asset
 - [x] 3.2 Look at the route in all three lights on the desktop, and at the Danube for unwanted changes
-- [ ] 3.3 Row the route on the Android tablet and note frame rate and quality level
+- [x] 3.3 Row the route on the Android tablet (tested by the user on 2026-12-22; frame rate and quality level not recorded)
