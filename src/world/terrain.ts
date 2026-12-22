@@ -1,9 +1,12 @@
 import * as THREE from 'three';
 import { addMeadowDetail } from './meadow';
 import type { LoadedRoute } from '../route/route';
+import type { RouteMeta } from '../route/routeFormat';
 
-/** Cells per chunk edge; must match CHUNK_CELLS in tools/build-route/build.ts (imagery chunks). */
-export const CHUNK = 64;
+/** Chunks nearer than this to the camera (metres to the chunk's edge) get the full-resolution mesh (G4). */
+export const FINE_RANGE = 700;
+/** Full-resolution meshes are dropped again beyond this distance. */
+export const COARSE_RANGE = 900;
 
 export interface TerrainChunk {
   key: string;
@@ -20,78 +23,144 @@ export interface TerrainChunk {
 export interface Terrain {
   group: THREE.Group;
   chunks: TerrainChunk[];
-  /** Terrain height at a point (bilinear), metres above sea level. */
+  /** Terrain height at a point (full resolution, same triangles as the mesh), metres above sea level. */
   heightAt(x: number, z: number): number;
+  /** Switches chunks near the camera to the full-resolution mesh and far ones back (G4). */
+  update(cameraX: number, cameraZ: number): void;
+  /** Chunks drawn with the full-resolution mesh. */
+  readonly fineChunks: number;
 }
 
 export const chunkKey = (row: number, col: number) => `${row}_${col}`;
+
+/** Vertex indices 0, step, 2·step, … along an edge of `n` cells, always including `n`. */
+export function lattice(n: number, step: number): number[] {
+  const out: number[] = [];
+  for (let i = 0; i < n; i += step) out.push(i);
+  out.push(n);
+  return out;
+}
+
+/** The part of the height grid a chunk covers: cells [c0, c0 + cols] x [r0, r0 + rows]. */
+export interface ChunkCells {
+  r0: number;
+  c0: number;
+  rows: number;
+  cols: number;
+}
+
+/**
+ * Builds the geometry of one chunk. `step` 1 is the full grid, 2 every second vertex.
+ * With step 1, the vertices on the chunk's edges between two even vertices take the mean of those two,
+ * so the edge is the same straight line as in a step-2 neighbour and no cracks open (G4).
+ */
+export function chunkGeometry(
+  terrain: RouteMeta['terrain'],
+  ortho: RouteMeta['ortho'],
+  heights: Float32Array,
+  cells: ChunkCells,
+  chunkSize: number,
+  step: 1 | 2,
+): THREE.BufferGeometry {
+  const { width, cellSize, minX, minZ } = terrain;
+  const { r0, c0 } = cells;
+  const rs = lattice(cells.rows, step);
+  const cs = lattice(cells.cols, step);
+  const rows = rs.length;
+  const cols = cs.length;
+  const positions = new Float32Array(rows * cols * 3);
+  const uvBase = new Float32Array(rows * cols * 2);
+  const uvDetail = new Float32Array(rows * cols * 2);
+  const at = (r: number, c: number) => heights[(r0 + r) * width + c0 + c];
+  for (let j = 0; j < rows; j++) {
+    const r = rs[j];
+    for (let i = 0; i < cols; i++) {
+      const c = cs[i];
+      let y = at(r, c);
+      if (step === 1) {
+        // Odd vertices on an edge, between two even ones: on the coarse neighbour's straight edge.
+        const onRowEdge = r === 0 || r === cells.rows;
+        const onColEdge = c === 0 || c === cells.cols;
+        if (onRowEdge && c % 2 === 1 && c < cells.cols) y = (at(r, c - 1) + at(r, c + 1)) / 2;
+        else if (onColEdge && r % 2 === 1 && r < cells.rows) y = (at(r - 1, c) + at(r + 1, c)) / 2;
+      }
+      const vi = j * cols + i;
+      const x = minX + (c0 + c) * cellSize;
+      const z = minZ + (r0 + r) * cellSize;
+      positions[vi * 3] = x;
+      positions[vi * 3 + 1] = y;
+      positions[vi * 3 + 2] = z;
+      uvBase[vi * 2] = (x - ortho.minX) / ortho.sizeX;
+      uvBase[vi * 2 + 1] = (z - ortho.minZ) / ortho.sizeZ;
+      uvDetail[vi * 2] = (c * cellSize) / chunkSize;
+      uvDetail[vi * 2 + 1] = (r * cellSize) / chunkSize;
+    }
+  }
+  const index = new (rows * cols > 65535 ? Uint32Array : Uint16Array)((rows - 1) * (cols - 1) * 6);
+  let k = 0;
+  for (let j = 0; j < rows - 1; j++) {
+    for (let i = 0; i < cols - 1; i++) {
+      const a = j * cols + i;
+      const b = a + 1;
+      const d = a + cols;
+      const e = d + 1;
+      // Counter-clockwise seen from above (+y), so faces point up.
+      index[k++] = a;
+      index[k++] = d;
+      index[k++] = b;
+      index[k++] = b;
+      index[k++] = d;
+      index[k++] = e;
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geometry.setAttribute('uv', new THREE.BufferAttribute(uvBase, 2));
+  geometry.setAttribute('uv1', new THREE.BufferAttribute(uvDetail, 2));
+  geometry.setIndex(new THREE.BufferAttribute(index, 1));
+  geometry.computeVertexNormals();
+  geometry.computeBoundingSphere();
+  return geometry;
+}
+
+interface ChunkState {
+  chunk: TerrainChunk;
+  cells: ChunkCells;
+  coarse: THREE.BufferGeometry;
+  fine: THREE.BufferGeometry | null;
+}
 
 /**
  * Builds the terrain as chunk meshes covered with the base orthophoto (design R3).
  * Each chunk has two UV sets: `uv` into the base image and `uv1` into its own detail image,
  * so a detail texture can replace the base one per chunk. Images are not flipped: v grows southwards.
+ * Chunks follow the imagery chunks (`ortho.detail.size` metres); far ones use every second vertex (G4).
  */
 export function buildTerrain(route: LoadedRoute, baseTexture: THREE.Texture | null): Terrain {
-  const { width, height, cellSize, minX, minZ } = route.meta.terrain;
+  const meta = route.meta.terrain;
+  const { width, height, cellSize, minX, minZ } = meta;
   const ortho = route.meta.ortho;
   const h = route.heights;
-  const chunkSize = CHUNK * cellSize;
+  const chunkSize = ortho.detail.size;
+  const cellsPerChunk = Math.round(chunkSize / cellSize);
 
   const group = new THREE.Group();
   group.name = 'terrain';
   const chunks: TerrainChunk[] = [];
+  const states: ChunkState[] = [];
 
-  for (let r0 = 0, row = 0; r0 < height - 1; r0 += CHUNK, row++) {
-    for (let c0 = 0, col = 0; c0 < width - 1; c0 += CHUNK, col++) {
-      const rows = Math.min(CHUNK, height - 1 - r0) + 1;
-      const cols = Math.min(CHUNK, width - 1 - c0) + 1;
-      const positions = new Float32Array(rows * cols * 3);
-      const uvBase = new Float32Array(rows * cols * 2);
-      const uvDetail = new Float32Array(rows * cols * 2);
-      for (let r = 0; r < rows; r++) {
-        for (let c = 0; c < cols; c++) {
-          const gi = (r0 + r) * width + (c0 + c);
-          const vi = r * cols + c;
-          const x = minX + (c0 + c) * cellSize;
-          const z = minZ + (r0 + r) * cellSize;
-          positions.set([x, h[gi], z], vi * 3);
-          uvBase.set([(x - ortho.minX) / ortho.sizeX, (z - ortho.minZ) / ortho.sizeZ], vi * 2);
-          uvDetail.set([(c * cellSize) / chunkSize, (r * cellSize) / chunkSize], vi * 2);
-        }
-      }
-      const index: number[] = [];
-      for (let r = 0; r < rows - 1; r++) {
-        for (let c = 0; c < cols - 1; c++) {
-          const a = r * cols + c;
-          const b = a + 1;
-          const d = a + cols;
-          const e = d + 1;
-          // Counter-clockwise seen from above (+y), so faces point up.
-          index.push(a, d, b, b, d, e);
-        }
-      }
-      const geometry = new THREE.BufferGeometry();
-      geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-      geometry.setAttribute('uv', new THREE.BufferAttribute(uvBase, 2));
-      geometry.setAttribute('uv1', new THREE.BufferAttribute(uvDetail, 2));
-      geometry.setIndex(index);
-      geometry.computeVertexNormals();
-      geometry.computeBoundingSphere();
+  for (let r0 = 0, row = 0; r0 < height - 1; r0 += cellsPerChunk, row++) {
+    for (let c0 = 0, col = 0; c0 < width - 1; c0 += cellsPerChunk, col++) {
+      const cells = { r0, c0, rows: Math.min(cellsPerChunk, height - 1 - r0), cols: Math.min(cellsPerChunk, width - 1 - c0) };
+      const coarse = chunkGeometry(meta, ortho, h, cells, chunkSize, 2);
       const material = new THREE.MeshLambertMaterial({ map: baseTexture, color: baseTexture ? 0xffffff : 0x7f9a5a });
       addMeadowDetail(material);
-      const mesh = new THREE.Mesh(geometry, material);
+      const mesh = new THREE.Mesh(coarse, material);
       mesh.matrixAutoUpdate = false;
       group.add(mesh);
-      chunks.push({
-        key: chunkKey(row, col),
-        row,
-        col,
-        minX: minX + c0 * cellSize,
-        minZ: minZ + r0 * cellSize,
-        size: chunkSize,
-        mesh,
-        material,
-      });
+      const chunk = { key: chunkKey(row, col), row, col, minX: minX + c0 * cellSize, minZ: minZ + r0 * cellSize, size: chunkSize, mesh, material };
+      chunks.push(chunk);
+      states.push({ chunk, cells, coarse, fine: null });
     }
   }
 
@@ -111,5 +180,36 @@ export function buildTerrain(route: LoadedRoute, baseTexture: THREE.Texture | nu
     return e + (d - e) * (1 - tx) + (b - e) * (1 - tz);
   };
 
-  return { group, chunks, heightAt };
+  let fineChunks = 0;
+  const update = (x: number, z: number) => {
+    let built = false;
+    for (const s of states) {
+      const { chunk } = s;
+      const dx = Math.max(chunk.minX - x, 0, x - (chunk.minX + chunk.size));
+      const dz = Math.max(chunk.minZ - z, 0, z - (chunk.minZ + chunk.size));
+      const d = Math.hypot(dx, dz);
+      if (!s.fine && d < FINE_RANGE && !built) {
+        // At most one new mesh per frame, so crossing into a new chunk does not stall a frame.
+        s.fine = chunkGeometry(meta, ortho, h, s.cells, chunkSize, 1);
+        chunk.mesh.geometry = s.fine;
+        built = true;
+        fineChunks++;
+      } else if (s.fine && d > COARSE_RANGE) {
+        chunk.mesh.geometry = s.coarse;
+        s.fine.dispose();
+        s.fine = null;
+        fineChunks--;
+      }
+    }
+  };
+
+  return {
+    group,
+    chunks,
+    heightAt,
+    update,
+    get fineChunks() {
+      return fineChunks;
+    },
+  };
 }

@@ -60,7 +60,7 @@ npm run build:route -- linz-ottensheim
 - **Checks:** the script prints checks (length, start/end, path on water, water level, heights, size budget: at most 10 MB loaded at start-up and 60 MB in total) and exits with an error if one fails.
 - **Debug output:** `tools/build-route/cache/<id>/preview.png` is a top-down view with terrain, water and route. `debug.geojson` can be opened in geojson.io. `ortho-base.jpg` shows the OSM river outline (red) and the route (yellow) over the photo, `ortho-check.jpg` the outline over the detail image at the start, to check the alignment.
 - **Building appearance:** for each OSM building the build stores kind, storeys, roof shape, roof height and wall colour (`tools/build-route/lib/buildings.ts`):
-  - **Height:** `height`, else `building:levels` × 3 m + 1 m, else a value by building type.
+  - **Height:** `height`, else measured in the laser scan (the 90th percentile of surface minus terrain at 1 m points at least 1 m inside the footprint, 2–200 m), else `building:levels` × 3 m + 1 m, else a value by building type. The check "measured building heights" requires at least half of the untagged buildings in the laser scan to get a measured height.
   - **Storeys:** `building:levels`, else from the wall height (3 m per storey).
   - **Roof:** `roof:shape` where tagged; gabled, gambrel and saltbox become gabled, and hipped, half-hipped, pyramidal and mansard become hipped. Any other value is flat.
   - **Untagged roofs:** houses, farms, barns and `building=yes` with at most 3 storeys get a pitched roof if the footprint is at most 400 m², has at most 4 storeys and fills at least 80 % of its smallest bounding rectangle. That roof is gabled when the rectangle is at least 1.6 times as long as wide, otherwise hipped.
@@ -84,6 +84,8 @@ npm run build:route -- linz-ottensheim
     - `weir`: gate houses on the weir (Kraftwerk Ottensheim-Wilhering).
 
   No pier or pylon stands within 25 m of the rowing path. A typo in the list stops the build; an element that is not found prints a warning.
+- **Terrain:** a 10 m grid. Within 1.3 km of the path the heights come from the BEV laser scan terrain model (mean of 9 points ±3 m around each vertex), blending into the elevation tiles by 1.5 km. Under the river the ground is lowered 2 m below the water level as before.
+- **Ground occlusion:** the detail images within 1 km of the path are darkened under crowns and next to buildings (canopy over 2.5 m, blurred over about 4 m, up to 45 % darker). There are no cast shadows: the photo already shows them.
 - **Trees and shrubs:** from the BEV airborne laser scan (`als` in the route definition), within 1 km of the path:
   - **Canopy height:** surface model minus terrain model on a 1 m grid, median-filtered, and 0 on water, building and landmark footprints (grown by 2 m) and bridge decks. The build reads only the 512 m blocks it needs from the 7 GB files and caches them (about 330 MB for this route).
   - **Trees:** local maxima of at least 3 m, in a window that grows with height; crown radius from where the canopy drops below 55 % of the top; colour from the orthophoto. Narrow, dark crowns are conifers. Flat tops (unmapped roofs) and anything over 45 m (pylons, chimneys) are not trees.
@@ -100,7 +102,7 @@ Data sources:
 |---|---|---|
 | River centreline (`waterway=river`) and water areas (`natural=water` + `water=river`) | OpenStreetMap via the Overpass API (with mirror fallback) | © OpenStreetMap contributors, ODbL |
 | Orthophoto | [basemap.at](https://basemap.at) `bmaporthofoto30cm`, WMTS tiles at zoom 14 (base) and 17 (detail), at most 4 requests at once | © basemap.at, CC BY 4.0 |
-| Trees (laser scan) | [BEV](https://data.bev.gv.at) airborne laser scan, surface (DSM) and terrain (DTM) models at 1 m, Cloud Optimized GeoTIFF in EPSG:3035, read by byte range | © BEV – Bundesamt für Eich- und Vermessungswesen, CC BY 4.0 |
+| Terrain, trees and building heights (laser scan) | [BEV](https://data.bev.gv.at) airborne laser scan, surface (DSM) and terrain (DTM) models at 1 m, Cloud Optimized GeoTIFF in EPSG:3035, read by byte range | © BEV – Bundesamt für Eich- und Vermessungswesen, CC BY 4.0 |
 | Elevation | [Terrain Tiles on AWS](https://registry.opendata.aws/terrain-tiles/) (Mapzen), Terrarium tiles at zoom 13. In Austria they are based on the DGM Österreich (10 m). | © offene Daten Österreichs – Digitales Geländemodell (DGM) Österreich, CC BY 3.0 AT |
 
 The attribution is stored in `route.json` and shown in the app.
@@ -128,6 +130,8 @@ Keyboard:
 | `?debug=1` | Overlay with frames per second, quality level, detail textures held, draw calls, triangles, trees, session state and raw rower data |
 | `?quality=low\|medium\|high` | Force a quality level and turn off the automatic adjustment |
 | `?view=x,y,z,tx,ty,tz` | Fixed camera at the boat position plus (x, y, z) metres (east, up, south), looking at the boat plus (tx, ty, tz); combine with `?at=` to look at the banks |
+
+Rendering: ACES filmic tone mapping. The terrain is drawn at 20 m and switches to the full 10 m grid for chunks within 700 m of the camera (back beyond 900 m); edges between the two match, so no cracks open. The water is lighter and calmer within 25 m of the banks. Clouds drift on a layer 1,500 m up and show in the water reflection.
 
 Quality levels: the app starts at **medium** on touch devices and **high** otherwise. If the frame rate stays below 30 fps for 5 seconds, it drops one level (never back up during a session). **high** has water reflections, 12 detail images and trees up to 900 m; **medium** 8 images and 650 m; **low** 5 images, 400 m and a pixel ratio of 1.
 

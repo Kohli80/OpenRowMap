@@ -9,7 +9,11 @@ import { PATH_STRIDE, ROUTE_FORMAT_VERSION, detailFile, encodeBuildings, encodeT
 import { PNG } from 'pngjs';
 import { TOTAL_BUDGET, checkBudget, formatMB, type AssetFile } from './lib/budget.ts';
 import { MASK_FOOTPRINT, MASK_WATER, canopyModel, maskGrid, sampleCanopy, type CanopyGrid, type CanopyMasks } from './lib/canopy.ts';
+import { DTM_END, dtmWeight, sampleDtm } from './lib/alsTerrain.ts';
+import { MIN_SAMPLES, footprintSamples, measureHeight } from './lib/buildingHeights.ts';
 import { CogRaster } from './lib/cog.ts';
+import { toLaea } from './lib/laea.ts';
+import { gridSample, groundLight } from './lib/occlusion.ts';
 import { detectVegetation, thinToBudget, type DetectedShrub, type DetectedTree } from './lib/treeDetect.ts';
 import { buildingHeight, buildingKind, chooseRoof, fetchBuildings, parseColour, parseMetres, placeOnTerrain, storeyCount, wallColour, withinCorridor } from './lib/buildings.ts';
 import { clipToWater, crossesWater, crossingHeights, crossingWidth, fetchCrossings, pathDistanceAt } from './lib/crossings.ts';
@@ -48,16 +52,18 @@ const ATTRIBUTION = [
   'Elevation: © offene Daten Österreichs – Digitales Geländemodell (DGM) Österreich (CC BY 3.0 AT), via Terrain Tiles on AWS (Mapzen)',
 ];
 
-/** Added when the route carries trees from the laser scan (add-realistic-vegetation). */
-const ALS_ATTRIBUTION = 'Laserscan (Bäume): © BEV – Bundesamt für Eich- und Vermessungswesen, ALS DSM/DTM (CC BY 4.0)';
+/** Added when the route uses the laser scan (trees, terrain, building heights). */
+const ALS_ATTRIBUTION = 'Laserscan (Gelände, Bäume, Gebäudehöhen): © BEV – Bundesamt für Eich- und Vermessungswesen, ALS DSM/DTM (CC BY 4.0)';
 /** Water surface sits this far below the bank-free terrain under it, so banks never poke through. */
 const RIVERBED_DEPTH = 2;
 /** Water further than this beyond the first/last path sample takes its level from the DEM. */
 const BEYOND_END = 150;
 /** Longest allowed water triangle edge, so the surface follows the per-sample water level. */
 const WATER_MAX_EDGE = 50;
-/** Terrain cells per chunk edge; must match CHUNK in src/world/terrain.ts. */
-const CHUNK_CELLS = 64;
+/** Terrain and imagery chunk edge in metres; the app derives its chunk cells from it (G3). */
+const CHUNK_SIZE = 1280;
+/** Lattice spacing (m) of the path distance interpolated per terrain vertex. */
+const DISTANCE_LATTICE = 40;
 /** Imagery (design R1): base for the whole terrain, detail for chunks within DETAIL_RADIUS of the path. */
 const ORTHO_BASE_MPP = 8;
 const ORTHO_BASE_ZOOM = 14;
@@ -150,12 +156,79 @@ async function main(): Promise<void> {
       heights[r * grid.width + c] = dem.height(proj.toLonLat({ x: minX + c * def.cellSize, z: minZ + r * def.cellSize }));
     }
   }
+  const chunkSize = CHUNK_SIZE;
+  const chunkCells = CHUNK_SIZE / def.cellSize;
+  if (!Number.isInteger(chunkCells)) throw new Error(`cellSize ${def.cellSize} does not divide the chunk size ${CHUNK_SIZE}`);
+  const chunkLayout = { minX, minZ, rows: Math.ceil((grid.height - 1) / chunkCells), cols: Math.ceil((grid.width - 1) / chunkCells), size: chunkSize };
+  const nearest = makeNearestSample(samples);
+  const distanceToPath = (p: Vec2) => dist(samples[nearest(p)], p);
+
+  // 3b. Within 1.5 km of the path, heights from the laser scan terrain model (improve-visual-realism G3).
+  const als = def.als
+    ? { dsm: await CogRaster.open(join(cache, 'als', 'dsm'), def.als.dsm), dtm: await CogRaster.open(join(cache, 'als', 'dtm'), def.als.dtm) }
+    : undefined;
+  if (als) {
+    const started = performance.now();
+    const tiles = heights.slice();
+    const terrainChunks = chunksNear(samples.filter((_, i) => i % 10 === 0), chunkLayout, DTM_END);
+    let replaced = 0;
+    let diffSum = 0;
+    for (const [n, [row, col]] of terrainChunks.entries()) {
+      const c0 = col * chunkCells;
+      const r0 = row * chunkCells;
+      const cols = Math.min(chunkCells + 1, grid.width - c0);
+      const rows = Math.min(chunkCells + 1, grid.height - r0);
+      const x0 = minX + c0 * def.cellSize;
+      const z0 = minZ + r0 * def.cellSize;
+      const values = await sampleDtm(als.dtm, proj.toLonLat, { minX: x0, minZ: z0, cols, rows, step: def.cellSize });
+      // Distance to the path on a coarse lattice, interpolated per vertex.
+      const L = Math.max(1, Math.round(DISTANCE_LATTICE / def.cellSize));
+      const ln = Math.ceil((Math.max(cols, rows) - 1) / L) + 1;
+      const d = new Float32Array(ln * ln);
+      for (let j = 0; j < ln; j++) for (let i = 0; i < ln; i++) d[j * ln + i] = distanceToPath({ x: x0 + i * L * def.cellSize, z: z0 + j * L * def.cellSize });
+      for (let r = 0; r < rows; r++) {
+        const fj = r / L;
+        const j = Math.min(ln - 2, Math.floor(fj));
+        const ty = fj - j;
+        for (let c = 0; c < cols; c++) {
+          const v = values[r * cols + c];
+          if (Number.isNaN(v)) continue;
+          const fi = c / L;
+          const i = Math.min(ln - 2, Math.floor(fi));
+          const tx = fi - i;
+          const q = j * ln + i;
+          const w = dtmWeight((d[q] * (1 - tx) + d[q + 1] * tx) * (1 - ty) + (d[q + ln] * (1 - tx) + d[q + ln + 1] * tx) * ty);
+          if (w <= 0) continue;
+          const k = (r0 + r) * grid.width + c0 + c;
+          heights[k] = tiles[k] + w * (v - tiles[k]);
+          if (w === 1) {
+            replaced++;
+            diffSum += Math.abs(v - tiles[k]);
+          }
+        }
+      }
+      process.stdout.write(`\r  terrain from laser scan: chunk ${n + 1}/${terrainChunks.length}`);
+    }
+    process.stdout.write('\n');
+    console.log(`  terrain from laser scan: ${terrainChunks.length} chunks, ${replaced} vertices, mean change ${(diffSum / Math.max(1, replaced)).toFixed(2)} m, ${((performance.now() - started) / 1000).toFixed(0)} s`);
+  }
 
   // 4. Water level along the path: DEM at the centreline, median-smoothed, rising upstream.
   const waterLevel = smoothWaterLevel(
     samples.map((s) => dem.height(proj.toLonLat(s))),
     Math.round(500 / spacing),
   );
+  {
+    // How the terrain at the centreline (laser scan: the water surface) compares to the water level.
+    const d: number[] = [];
+    for (let i = 0; i < samples.length; i += 20) {
+      const c = Math.round((samples[i].x - minX) / def.cellSize);
+      const r = Math.round((samples[i].z - minZ) / def.cellSize);
+      d.push(heights[r * grid.width + c] - waterLevel[i]);
+    }
+    d.sort((a, b) => a - b);
+    console.log(`  terrain at the centreline minus water level: median ${d[d.length >> 1].toFixed(2)} m, 10 % ${d[Math.floor(d.length * 0.1)].toFixed(2)} m, 90 % ${d[Math.floor(d.length * 0.9)].toFixed(2)} m`);
+  }
 
   // 5. Water areas: keep the polygons the route runs through (drops harbours and side arms).
   const areas = await fetchRiverAreas(join(cache, 'osm'), [lonLatBox.south, lonLatBox.west, lonLatBox.north, lonLatBox.east]);
@@ -174,7 +247,6 @@ async function main(): Promise<void> {
   // 6. Lower terrain under water below the local water level.
   // Beyond the route ends (e.g. the reservoir above the dam) the river has its own level:
   // there the DEM, which models the water surface, gives it.
-  const nearest = makeNearestSample(samples);
   const last = samples.length - 1;
   const levelAt = (p: Vec2): number => {
     const i = nearest(p);
@@ -209,10 +281,9 @@ async function main(): Promise<void> {
   const baseImage = await orthoImage(orthoCache, proj, base, ORTHO_BASE_ZOOM);
   writeFileSync(join(orthoDir, 'base.jpg'), await encodeJpeg(baseImage, 82));
 
-  const chunkSize = CHUNK_CELLS * def.cellSize;
   const detailChunks = chunksNear(
     samples.filter((_, i) => i % 10 === 0),
-    { minX, minZ, rows: Math.ceil((grid.height - 1) / CHUNK_CELLS), cols: Math.ceil((grid.width - 1) / CHUNK_CELLS), size: chunkSize },
+    chunkLayout,
     DETAIL_RADIUS,
   );
   const ortho: OrthoMeta = {
@@ -252,7 +323,6 @@ async function main(): Promise<void> {
     const bottom = heights[i + grid.width] * (1 - tx) + heights[i + grid.width + 1] * tx;
     return top * (1 - tz) + bottom * tz;
   };
-  const distanceToPath = (p: Vec2) => dist(samples[nearest(p)], p);
   const corridorBox = lonLatBounds(samples, CORRIDOR, proj.toLonLat);
   const insideGrid = (p: Vec2) => p.x >= minX && p.x <= maxX && p.z >= minZ && p.z <= maxZ;
   const buildings: Building[] = [];
@@ -262,7 +332,57 @@ async function main(): Promise<void> {
   const landmarkEntries = new Map(landmarkList.buildings.map((e) => [e.osm, e]));
   const foundLandmarks = new Set<string>();
   const toPairs = (r: Vec2[]): Array<[number, number]> => r.map((p) => [round(p.x, 2), round(p.z, 2)]);
-  for (const b of await fetchBuildings(join(cache, 'osm'), corridorBox)) {
+  const osmBuildings = await fetchBuildings(join(cache, 'osm'), corridorBox);
+  // Heights measured in the laser scan for buildings without a height tag (G8), grouped by chunk.
+  const measuredHeights = new Map<number, number>();
+  const heightCounts = { candidates: 0, measured: 0, rejected: 0 };
+  if (als) {
+    const started = performance.now();
+    const byChunk = new Map<string, Array<{ index: number; points: Vec2[] }>>();
+    osmBuildings.forEach((b, index) => {
+      if (parseMetres(b.tags.height) !== undefined || landmarkEntries.has(b.osm) || CHURCH_BUILDINGS.has(b.tags.building)) return;
+      const rings = b.rings.map((r) => openRing(r.map(proj.toLocal))).filter((r) => r.length >= 3);
+      if (!rings.length || distanceToPath(rings[0][0]) > CORRIDOR + 200) return;
+      const points = footprintSamples(rings);
+      if (points.length < MIN_SAMPLES) return;
+      const key = `${Math.floor((rings[0][0].z - minZ) / chunkSize)}_${Math.floor((rings[0][0].x - minX) / chunkSize)}`;
+      if (!byChunk.has(key)) byChunk.set(key, []);
+      byChunk.get(key)!.push({ index, points });
+    });
+    for (const list of byChunk.values()) {
+      const laea = list.map((b) => b.points.map((p) => {
+        const g = proj.toLonLat(p);
+        return toLaea(g.lat, g.lon);
+      }));
+      let e0 = Infinity;
+      let e1 = -Infinity;
+      let n0 = Infinity;
+      let n1 = -Infinity;
+      for (const pts of laea) for (const q of pts) {
+        e0 = Math.min(e0, q.e);
+        e1 = Math.max(e1, q.e);
+        n0 = Math.min(n0, q.n);
+        n1 = Math.max(n1, q.n);
+      }
+      await Promise.all([als.dsm.preload(e0 - 2, n0 - 2, e1 + 2, n1 + 2), als.dtm.preload(e0 - 2, n0 - 2, e1 + 2, n1 + 2)]);
+      const top = als.dsm.sampler(await als.dsm.snapshot());
+      const ground = als.dtm.sampler(await als.dtm.snapshot());
+      list.forEach((b, k) => {
+        const m = measureHeight(laea[k].map((q) => top(q.e, q.n) - ground(q.e, q.n)));
+        if (m.kind === 'none') return;
+        heightCounts.candidates++;
+        if (m.kind === 'rejected') heightCounts.rejected++;
+        else {
+          heightCounts.measured++;
+          measuredHeights.set(b.index, m.height);
+        }
+      });
+      als.dsm.release();
+      als.dtm.release();
+    }
+    console.log(`  building heights: ${heightCounts.measured} of ${heightCounts.candidates} untagged buildings in the laser scan measured, ${heightCounts.rejected} out of range, ${((performance.now() - started) / 1000).toFixed(0)} s`);
+  }
+  for (const [index, b] of osmBuildings.entries()) {
     const rings = b.rings.map((r) => openRing(r.map(proj.toLocal)));
     const outer = rings[0];
     // Listed landmarks are seen from further away (e.g. the Pöstlingbergkirche on its hill).
@@ -309,16 +429,20 @@ async function main(): Promise<void> {
       });
       continue;
     }
+    // A measured height counts like a tagged one: the total height, roof included.
+    const measured = measuredHeights.get(index);
+    const tags = measured !== undefined ? { ...b.tags, height: measured.toFixed(1) } : b.tags;
     const kind = buildingKind(b.tags);
-    const choice = chooseRoof(b.tags, outer.flatMap((p) => [p.x, p.z]), buildingHeight(b.tags));
+    const choice = chooseRoof(tags, outer.flatMap((p) => [p.x, p.z]), buildingHeight(tags));
     const { base, top } = placeOnTerrain(outer, choice.height, terrainAt);
     roofCounts[choice.roof]++;
     if (parseColour(b.tags['building:colour']) !== undefined) taggedColours++;
     buildings.push({
       base: round(base, 1),
-      top: round(top, 1),
+      // Rounded up, so a low measured building still clears its highest corner.
+      top: Math.ceil(top * 10) / 10,
       kind,
-      levels: storeyCount(b.tags, choice.height - choice.roofHeight),
+      levels: storeyCount(tags, choice.height - choice.roofHeight),
       roof: choice.roof,
       roofHeight: round(choice.roofHeight, 1),
       color: wallColour(b.tags, kind, b.id),
@@ -428,10 +552,8 @@ async function main(): Promise<void> {
   // and the trees and shrubs in it (V4).
   const treeChunks: Array<{ row: number; col: number; trees: DetectedTree[]; shrubs: DetectedShrub[] }> = [];
   const underCanopy = new Uint8Array(vegGrid.width * vegGrid.height);
-  if (def.als) {
-    const alsCache = join(cache, 'als');
-    const dsm = await CogRaster.open(join(alsCache, 'dsm'), def.als.dsm);
-    const dtm = await CogRaster.open(join(alsCache, 'dtm'), def.als.dtm);
+  if (als) {
+    const { dsm, dtm } = als;
     const masks: CanopyMasks = {
       water: local,
       footprints: [
@@ -442,7 +564,7 @@ async function main(): Promise<void> {
     };
     const canopyChunks = chunksNear(
       samples.filter((_, i) => i % 10 === 0),
-      { minX, minZ, rows: Math.ceil((grid.height - 1) / CHUNK_CELLS), cols: Math.ceil((grid.width - 1) / CHUNK_CELLS), size: chunkSize },
+      chunkLayout,
       CANOPY_RADIUS,
     );
     const rows = canopyChunks.map(([r]) => r);
@@ -455,6 +577,11 @@ async function main(): Promise<void> {
     const started = performance.now();
     let canopyCells = 0;
     let structures = 0;
+    let occludedChunks = 0;
+    const detailKeys = new Set(detailChunks.map(([r, c]) => `${r}_${c}`));
+    if (Math.abs(CANOPY_PHOTO_MPP - chunkSize / ORTHO_DETAIL_PIXELS) > 1e-9 || !Number.isInteger(CANOPY_MARGIN / CANOPY_PHOTO_MPP)) {
+      throw new Error('the canopy photo must have the detail imagery pixel grid');
+    }
     for (const [n, [row, col]] of canopyChunks.entries()) {
       const chunkGrid = { minX: minX + col * chunkSize - CANOPY_MARGIN, minZ: minZ + row * chunkSize - CANOPY_MARGIN, size: chunkSize + 2 * CANOPY_MARGIN + 1 };
       const raw = await sampleCanopy(dsm, dtm, proj.toLonLat, chunkGrid);
@@ -481,6 +608,27 @@ async function main(): Promise<void> {
         const o = (j * photo.width + i) * 3;
         return [photo.rgb[o], photo.rgb[o + 1], photo.rgb[o + 2]];
       };
+      // Ground occlusion (G2): the detail image is the photo without the margin, darkened under crowns and
+      // next to buildings. Same pixel size and pixel centres as step 8, so no second download.
+      if (detailKeys.has(`${row}_${col}`)) {
+        const light = groundLight(raw, chunkGrid, distanceToPath);
+        const off = Math.round(CANOPY_MARGIN / CANOPY_PHOTO_MPP);
+        const img = { width: ORTHO_DETAIL_PIXELS, height: ORTHO_DETAIL_PIXELS, rgb: Buffer.alloc(ORTHO_DETAIL_PIXELS * ORTHO_DETAIL_PIXELS * 3) };
+        const x0 = minX + col * chunkSize;
+        const z0 = minZ + row * chunkSize;
+        for (let j = 0; j < img.height; j++) {
+          for (let i = 0; i < img.width; i++) {
+            const l = gridSample(light, chunkGrid, x0 + (i + 0.5) * CANOPY_PHOTO_MPP, z0 + (j + 0.5) * CANOPY_PHOTO_MPP);
+            const s = ((j + off) * photo.width + i + off) * 3;
+            const o = (j * img.width + i) * 3;
+            img.rgb[o] = photo.rgb[s] * l;
+            img.rgb[o + 1] = photo.rgb[s + 1] * l;
+            img.rgb[o + 2] = photo.rgb[s + 2] * l;
+          }
+        }
+        writeFileSync(join(outDir, detailFile(ortho, row, col)), await encodeJpeg(img, 75));
+        occludedChunks++;
+      }
       const found = detectVegetation(chm, chunkGrid, CANOPY_MARGIN, colourAt);
       // Taller "trees" are pylons, chimneys and cranes missing from OSM.
       const trees = found.trees.filter((t) => t.height <= TREE_MAX_HEIGHT);
@@ -492,7 +640,7 @@ async function main(): Promise<void> {
     writeFileSync(join(debugDir, 'canopy.png'), PNG.sync.write(debug));
     const treeCount = treeChunks.reduce((s, c) => s + c.trees.length, 0);
     const shrubCount = treeChunks.reduce((s, c) => s + c.shrubs.length, 0);
-    console.log(`  canopy: ${canopyChunks.length} chunks, ${(canopyCells / 1e6).toFixed(1)} km² of canopy >= 3 m, ${treeCount} trees, ${shrubCount} shrubs, ${structures} structures over ${TREE_MAX_HEIGHT} m dropped, ${((performance.now() - started) / 1000).toFixed(0)} s`);
+    console.log(`  canopy: ${canopyChunks.length} chunks, ${(canopyCells / 1e6).toFixed(1)} km² of canopy >= 3 m, ${treeCount} trees, ${shrubCount} shrubs, ${structures} structures over ${TREE_MAX_HEIGHT} m dropped, ground occlusion in ${occludedChunks} detail images, ${((performance.now() - started) / 1000).toFixed(0)} s`);
   }
 
   // 12. Write the asset.
@@ -651,6 +799,9 @@ async function main(): Promise<void> {
       `${Math.round(pitchedShare * 100)} % of buildings (expected 10-80 %)`,
     ],
     ...treeChecks,
+    ...(als
+      ? [['measured building heights', heightCounts.measured >= heightCounts.candidates / 2, `${heightCounts.measured} of ${heightCounts.candidates} untagged buildings in the laser scan (expected >= 50 %)`] as [string, boolean, string]]
+      : []),
     ['water mesh', mesh.indices.length > 0, `${mesh.vertices.length} vertices, ${mesh.indices.length / 3} triangles`],
     ['startup size', budget.startupOk, formatMB(budget.startup)],
     ['total size', budget.totalOk, formatMB(budget.total)],

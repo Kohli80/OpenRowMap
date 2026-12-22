@@ -5,6 +5,13 @@ import { HORIZON_COLOR, SUN_COLOR, SUN_DIRECTION, ZENITH_COLOR } from './sky';
 
 /** River colour seen straight down: dark green-brown, like the Danube (linear RGB). */
 const RIVER_COLOR = new THREE.Color(0x2b3f38);
+/** Shallow water near the banks: lighter and murkier (G6). */
+const SHALLOW_COLOR = new THREE.Color(0x56604a);
+/** Metres from the shore over which the water turns shallow; waves calm within SHORE_CALM. */
+export const SHORE_TINT = 25;
+export const SHORE_CALM = 10;
+/** Shore distances are only needed up to here; further vertices get this value. */
+export const SHORE_MAX = 60;
 /** Reflection target size relative to the drawing buffer (design R7). */
 const REFLECTION_SCALE = 0.5;
 
@@ -34,9 +41,12 @@ const vertexShader = /* glsl */ `
   #include <common>
   #include <fog_pars_vertex>
   uniform mat4 textureMatrix;
+  attribute float shore;
   varying vec3 vWorld;
   varying vec4 vReflectCoord;
+  varying float vShore;
   void main() {
+    vShore = shore;
     vec4 world = modelMatrix * vec4(position, 1.0);
     vWorld = world.xyz;
     vReflectCoord = textureMatrix * world;
@@ -50,6 +60,7 @@ const fragmentShader = /* glsl */ `
   #include <fog_pars_fragment>
   uniform float time;
   uniform vec3 riverColor;
+  uniform vec3 shallowColor;
   uniform vec3 horizon;
   uniform vec3 zenith;
   uniform vec3 sunColor;
@@ -64,6 +75,7 @@ const fragmentShader = /* glsl */ `
   uniform int rippleCount;
   varying vec3 vWorld;
   varying vec4 vReflectCoord;
+  varying float vShore;
 
   // One travelling wave: adds its slope to g. dir is a unit vector, len the wavelength in metres.
   void wave(inout vec2 g, vec2 p, vec2 dir, float len, float steep, float fade) {
@@ -115,6 +127,8 @@ const fragmentShader = /* glsl */ `
     // The noise also evolves slowly in place (a second, drifting layer), so it does not look frozen.
     g += noised(q * 0.55 + vec2(time * 0.05, -time * 0.04)).yz * 0.045 * near1 * patchy;
     g += noised(q * 1.7 - vec2(time * 0.08, time * 0.06)).yz * 0.03 * near2 * patchy;
+    // Calmer water near the banks (G6).
+    g *= mix(0.4, 1.0, smoothstep(0.0, SHORE_CALM, vShore));
 
     // Boat wake and oar ripples (design R11), only near the boat.
     float foam = 0.0;
@@ -192,7 +206,10 @@ const fragmentShader = /* glsl */ `
       reflected = texture2D(reflection, uv).rgb;
     }
 
-    vec3 color = mix(riverColor, reflected, fresnel);
+    // Shallow, murky water near the banks, reflecting a little less (G6).
+    float shallow = 1.0 - smoothstep(0.0, SHORE_TINT, vShore);
+    vec3 body = mix(riverColor, shallowColor, shallow * 0.7);
+    vec3 color = mix(body, reflected, fresnel * (1.0 - 0.25 * shallow));
     float glint = pow(max(dot(R, sunDirection), 0.0), 400.0);
     color += sunColor * glint * 2.5;
     color = mix(color, vec3(0.78, 0.82, 0.82), clamp(foam, 0.0, 0.35));
@@ -208,6 +225,7 @@ export function buildWater(route: LoadedRoute, reflectionOn: boolean): Water {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(route.water.positions, 3));
   geometry.setIndex(new THREE.BufferAttribute(route.water.indices, 1));
+  geometry.setAttribute('shore', new THREE.BufferAttribute(shoreDistance(route.water.positions, route.water.indices), 1));
   geometry.computeBoundingSphere();
 
   const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType });
@@ -220,6 +238,7 @@ export function buildWater(route: LoadedRoute, reflectionOn: boolean): Water {
       {
         time: { value: 0 },
         riverColor: { value: RIVER_COLOR },
+        shallowColor: { value: SHALLOW_COLOR },
         horizon: { value: HORIZON_COLOR },
         zenith: { value: ZENITH_COLOR },
         sunColor: { value: SUN_COLOR },
@@ -235,7 +254,7 @@ export function buildWater(route: LoadedRoute, reflectionOn: boolean): Water {
         rippleCount: { value: 0 },
       },
     ]),
-    defines: { RIPPLES: RIPPLE_COUNT },
+    defines: { RIPPLES: RIPPLE_COUNT, SHORE_TINT: SHORE_TINT.toFixed(1), SHORE_CALM: SHORE_CALM.toFixed(1) },
     vertexShader,
     fragmentShader,
     fog: true,
@@ -364,4 +383,69 @@ class Mirror {
     mc.projectionMatrixInverse.copy(mc.projectionMatrix).invert();
     return true;
   }
+}
+
+/**
+ * Distance of each water vertex to the shore: the nearest boundary edge of the mesh (an edge used by
+ * one triangle only), up to SHORE_MAX metres (G6). Positions are x, y, z triples.
+ */
+export function shoreDistance(positions: ArrayLike<number>, indices: ArrayLike<number>): Float32Array {
+  const count = positions.length / 3;
+  const uses = new Map<number, number>();
+  for (let t = 0; t < indices.length; t += 3) {
+    for (let k = 0; k < 3; k++) {
+      const a = indices[t + k];
+      const b = indices[t + ((k + 1) % 3)];
+      const key = Math.min(a, b) * count + Math.max(a, b);
+      uses.set(key, (uses.get(key) ?? 0) + 1);
+    }
+  }
+  // Boundary edges in buckets of B metres, by their bounding box.
+  const B = 30;
+  const buckets = new Map<string, number[]>();
+  const edges: number[] = [];
+  for (const [key, n] of uses) {
+    if (n !== 1) continue;
+    const a = Math.floor(key / count);
+    const b = key % count;
+    const e = edges.length;
+    edges.push(a, b);
+    const x0 = Math.floor(Math.min(positions[a * 3], positions[b * 3]) / B);
+    const x1 = Math.floor(Math.max(positions[a * 3], positions[b * 3]) / B);
+    const z0 = Math.floor(Math.min(positions[a * 3 + 2], positions[b * 3 + 2]) / B);
+    const z1 = Math.floor(Math.max(positions[a * 3 + 2], positions[b * 3 + 2]) / B);
+    for (let z = z0; z <= z1; z++) {
+      for (let x = x0; x <= x1; x++) {
+        const k = `${x},${z}`;
+        if (!buckets.has(k)) buckets.set(k, []);
+        buckets.get(k)!.push(e);
+      }
+    }
+  }
+  const reach = Math.ceil(SHORE_MAX / B);
+  const out = new Float32Array(count);
+  for (let v = 0; v < count; v++) {
+    const px = positions[v * 3];
+    const pz = positions[v * 3 + 2];
+    const bx = Math.floor(px / B);
+    const bz = Math.floor(pz / B);
+    let best = SHORE_MAX;
+    for (let dz = -reach; dz <= reach; dz++) {
+      for (let dx = -reach; dx <= reach; dx++) {
+        for (const e of buckets.get(`${bx + dx},${bz + dz}`) ?? []) {
+          const a = edges[e];
+          const b = edges[e + 1];
+          const ax = positions[a * 3];
+          const az = positions[a * 3 + 2];
+          const ex = positions[b * 3] - ax;
+          const ez = positions[b * 3 + 2] - az;
+          const len2 = ex * ex + ez * ez || 1;
+          const s = Math.max(0, Math.min(1, ((px - ax) * ex + (pz - az) * ez) / len2));
+          best = Math.min(best, Math.hypot(px - ax - s * ex, pz - az - s * ez));
+        }
+      }
+    }
+    out[v] = best;
+  }
+  return out;
 }

@@ -6,7 +6,7 @@
   "end": { "label": "Kraftwerk Ottensheim-Wilhering", "lat": 48.317714, "lon": 14.147772 },
   "searchBox": [48.28, 14.10, 48.35, 14.33],
   "corridorMargin": 2500,
-  "cellSize": 20,
+  "cellSize": 10,
   "pathStep": 5,
   "demZoom": 13,
   "expectedLength": [13000, 16000],

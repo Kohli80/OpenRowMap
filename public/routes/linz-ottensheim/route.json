@@ -24,15 +24,15 @@
   },
   "terrain": {
     "file": "terrain.bin",
-    "width": 815,
-    "height": 397,
-    "cellSize": 20,
+    "width": 1629,
+    "height": 792,
+    "cellSize": 10,
     "minX": -13860,
     "minZ": -3620,
     "heightScale": 0.05,
-    "heightOffset": 246,
-    "minHeight": 246.4,
-    "maxHeight": 682
+    "heightOffset": 242,
+    "minHeight": 242.5,
+    "maxHeight": 682.3
   },
   "water": {
     "file": "water.bin",
@@ -43,11 +43,11 @@
     "minX": -13860,
     "minZ": -3620,
     "sizeX": 16280,
-    "sizeZ": 7920,
+    "sizeZ": 7910,
     "base": {
       "file": "ortho/base.jpg",
       "width": 2035,
-      "height": 990
+      "height": 989
     },
     "detail": {
       "pattern": "ortho/detail/{row}_{col}.jpg",
@@ -264,7 +264,7 @@
   "vegetation": {
     "file": "vegetation.bin",
     "width": 1629,
-    "height": 793,
+    "height": 792,
     "minX": -13860,
     "minZ": -3620,
     "cellSize": 10
@@ -416,6 +416,6 @@
     "© OpenStreetMap contributors (ODbL)",
     "Orthofoto: © basemap.at (CC BY 4.0)",
     "Elevation: © offene Daten Österreichs – Digitales Geländemodell (DGM) Österreich (CC BY 3.0 AT), via Terrain Tiles on AWS (Mapzen)",
-    "Laserscan (Bäume): © BEV – Bundesamt für Eich- und Vermessungswesen, ALS DSM/DTM (CC BY 4.0)"
+    "Laserscan (Gelände, Bäume, Gebäudehöhen): © BEV – Bundesamt für Eich- und Vermessungswesen, ALS DSM/DTM (CC BY 4.0)"
   ]
 }

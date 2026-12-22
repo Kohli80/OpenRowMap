@@ -9,7 +9,7 @@ import { ChaseCamera } from './chaseCamera';
 import { StrokeAnimator } from './strokeAnimator';
 import { OrthoStreamer, loadImageTexture } from './orthoStreamer';
 import { QUALITY_SETTINGS, type QualityLevel } from './quality';
-import { HORIZON_COLOR, SUN_COLOR, SUN_DIRECTION, buildSky } from './sky';
+import { HORIZON_COLOR, SUN_COLOR, SUN_DIRECTION, buildSky, setSkyTime } from './sky';
 import { buildTerrain } from './terrain';
 import { buildTrees } from './trees';
 import { buildWater } from './water';
@@ -117,7 +117,7 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
       water.setReflection(quality.reflection);
     },
     stats: () =>
-      [`quality        ${level}`, `detail tex     ${streamer.count}/${quality.detailTextures}`, `draw calls     ${renderer.info.render.calls}`, `triangles      ${renderer.info.render.triangles}`, `render passes  ${1 + water.extraPasses}`, `trees          ${trees.count}`, `landmark tris  ${landmarks.triangles}`].join('\n'),
+      [`quality        ${level}`, `detail tex     ${streamer.count}/${quality.detailTextures}`, `draw calls     ${renderer.info.render.calls}`, `triangles      ${renderer.info.render.triangles}`, `render passes  ${1 + water.extraPasses}`, `trees          ${trees.count}`, `terrain fine   ${terrain.fineChunks}`, `landmark tris  ${landmarks.triangles}`].join('\n'),
     frame(dt, distance, strokeRate) {
       time += dt;
       const pose = route.path.poseAt(distance);
@@ -168,6 +168,7 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
         camera.lookAt(pose.x + view[3], pose.y + view[4], pose.z + view[5]);
       } else chase.update(pose, dt);
       sky.position.copy(camera.position);
+      setSkyTime(sky, time);
       camera.updateMatrixWorld();
       water.update(time, renderer, scene, camera, pose.y, {
         before: () => trees.setMaxDistance(REFLECTED_TREES),
@@ -175,6 +176,7 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
       });
       streamer.update(camera.position.x, camera.position.z, performance.now());
       trees.update(camera.position.x, camera.position.z, pose.y);
+      terrain.update(camera.position.x, camera.position.z);
       renderer.render(scene, camera);
     },
   };
