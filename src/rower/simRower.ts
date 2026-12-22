@@ -133,7 +133,7 @@ export class SimRowerSource implements RowerSource {
   private _state: ConnectionState = 'disconnected';
   private timer: ReturnType<typeof setInterval> | undefined;
   private readonly model: SimRowerModel;
-  private readonly speed: number;
+  private _speed: number;
   private readonly intervalMs: number;
   private readonly split: boolean;
   private readonly metricsEmitter = new Emitter<RowerMetrics>();
@@ -141,13 +141,23 @@ export class SimRowerSource implements RowerSource {
 
   constructor(options: SimSourceOptions = {}) {
     this.model = new SimRowerModel(options);
-    this.speed = options.speed ?? 1;
+    this._speed = Math.min(options.speed ?? 1, MAX_SIM_SPEED);
     this.intervalMs = options.intervalMs ?? 1000;
     this.split = options.split ?? true;
   }
 
   get state(): ConnectionState {
     return this._state;
+  }
+
+  /** Simulated seconds per real second. */
+  get speed(): number {
+    return this._speed;
+  }
+
+  /** Changes the speed while running; takes effect from the next tick. */
+  setSpeed(speed: number): void {
+    this._speed = clamp(speed, MIN_SIM_SPEED, MAX_SIM_SPEED);
   }
 
   async connect(): Promise<void> {
@@ -172,7 +182,7 @@ export class SimRowerSource implements RowerSource {
   }
 
   private tick(): void {
-    const reading = this.model.step((this.intervalMs / 1000) * this.speed);
+    const reading = this.model.step((this.intervalMs / 1000) * this._speed);
     for (const packet of this.packets(reading)) {
       this.metricsEmitter.emit(parseRowerData(packet));
     }
@@ -189,6 +199,17 @@ export class SimRowerSource implements RowerSource {
     this._state = state;
     this.stateEmitter.emit(state);
   }
+}
+
+/** Simulation speeds the arrow keys step through (design K1 of add-keyboard-controls). */
+export const SIM_SPEED_STEPS = [1, 2, 5, 10, 20, 50, 100] as const;
+export const MIN_SIM_SPEED = 1;
+export const MAX_SIM_SPEED = 100;
+
+/** The next speed step above (dir 1) or below (dir -1) the current speed; stays at the ends. */
+export function stepSimSpeed(current: number, dir: 1 | -1): number {
+  if (dir > 0) return SIM_SPEED_STEPS.find((s) => s > current) ?? MAX_SIM_SPEED;
+  return [...SIM_SPEED_STEPS].reverse().find((s) => s < current) ?? MIN_SIM_SPEED;
 }
 
 function clamp(v: number, min: number, max: number): number {

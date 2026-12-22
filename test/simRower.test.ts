@@ -3,7 +3,8 @@ import { parseAppParams } from '../src/appParams';
 import { encodeRowerData } from '../src/rower/ftmsEncoder';
 import { parseRowerData } from '../src/rower/ftmsParser';
 import { MetricsStore } from '../src/rower/rowerSource';
-import { SimRowerModel, SimRowerSource } from '../src/rower/simRower';
+import { SIM_SPEED_STEPS, SimRowerModel, SimRowerSource, stepSimSpeed } from '../src/rower/simRower';
+import { ScaledClock } from '../src/session/scaledClock';
 import type { RowerMetrics } from '../src/rower/types';
 
 describe('encodeRowerData', () => {
@@ -157,5 +158,62 @@ describe('parseAppParams', () => {
     expect(parseAppParams('?quality=HIGH').quality).toBe('high');
     expect(parseAppParams('?quality=ultra').quality).toBeUndefined();
     expect(parseAppParams('').quality).toBeUndefined();
+  });
+});
+
+describe('simulation speed from the keyboard (add-keyboard-controls 1.1, 1.2)', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('steps through 1, 2, 5, 10, 20, 50, 100 and stays at the ends', () => {
+    const up: number[] = [];
+    let s = 1;
+    for (let i = 0; i < 7; i++) up.push((s = stepSimSpeed(s, 1)));
+    expect(up).toEqual([2, 5, 10, 20, 50, 100, 100]);
+    expect(stepSimSpeed(1, -1)).toBe(1);
+    expect(stepSimSpeed(100, -1)).toBe(50);
+    expect([...SIM_SPEED_STEPS]).toEqual([1, 2, 5, 10, 20, 50, 100]);
+  });
+
+  it('moves from a start value between steps to the next step in the pressed direction', () => {
+    expect(stepSimSpeed(3, -1)).toBe(2);
+    expect(stepSimSpeed(3, 1)).toBe(5);
+    expect(stepSimSpeed(0.5, 1)).toBe(1);
+  });
+
+  it('applies a new speed from the next tick on', async () => {
+    vi.useFakeTimers();
+    const slow = new SimRowerSource({ seed: 1, rowSeconds: 0, split: false });
+    const fast = new SimRowerSource({ seed: 1, rowSeconds: 0, split: false, speed: 10 });
+    let a = 0;
+    let b = 0;
+    slow.onMetrics((m) => (a = m.elapsedTime ?? 0));
+    fast.onMetrics((m) => (b = m.elapsedTime ?? 0));
+    await slow.connect();
+    await fast.connect();
+    vi.advanceTimersByTime(3000);
+    slow.setSpeed(10);
+    expect(slow.speed).toBe(10);
+    vi.advanceTimersByTime(3000);
+    // 3 s at 1x + 3 s at 10x = 33 simulated seconds (a reference at 10x throughout: 60 s).
+    expect(a).toBeGreaterThanOrEqual(32);
+    expect(a).toBeLessThanOrEqual(33);
+    expect(b).toBeGreaterThanOrEqual(59);
+    slow.setSpeed(500);
+    expect(slow.speed).toBe(100);
+    slow.disconnect();
+    fast.disconnect();
+  });
+
+  it('keeps the scaled session clock continuous when the scale changes', () => {
+    const clock = new ScaledClock(1, 1000);
+    expect(clock.now(61_000)).toBe(61_000);
+    clock.setScale(10, 61_000);
+    expect(clock.now(61_000)).toBe(61_000);
+    expect(clock.now(62_000)).toBe(71_000);
+    clock.setScale(2, 62_000);
+    expect(clock.now(63_000)).toBe(73_000);
+    expect(clock.scale).toBe(2);
   });
 });

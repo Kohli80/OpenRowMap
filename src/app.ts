@@ -4,7 +4,8 @@ import { Hud } from './hud/hud';
 import { loadRoute, routeDir } from './route/route';
 import { BleRowerSource, PickerCancelledError, checkBluetoothSupport } from './rower/bleRower';
 import { MetricsStore, type RowerSource } from './rower/rowerSource';
-import { SimRowerSource } from './rower/simRower';
+import { SimRowerSource, stepSimSpeed } from './rower/simRower';
+import { ScaledClock } from './session/scaledClock';
 import { Session } from './session/session';
 import { TabletMode } from './tabletMode';
 import { DistanceSmoother } from './world/distanceSmoother';
@@ -35,12 +36,16 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
   const tablet = new TabletMode();
   let source: RowerSource | undefined;
   let ble: BleRowerSource | undefined;
-  let clockScale = 1;
+  let sim: SimRowerSource | undefined;
+  // Session time runs at the simulation speed and stays continuous when the arrow keys change it.
+  let clock = new ScaledClock(1, performance.now());
   let session = new Session({ routeLength: route.path.length });
   let unsubscribe: Array<() => void> = [];
+  let startShown = false;
 
   const newSession = () => {
-    session = new Session({ routeLength: route.path.length, now: () => performance.now() * clockScale });
+    const sessionClock = clock;
+    session = new Session({ routeLength: route.path.length, now: () => sessionClock.now(performance.now()) });
     session.setConnected(source?.state === 'connected');
     store.reset();
     smoother.reset(0, performance.now());
@@ -59,7 +64,8 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
   const useSource = (next: RowerSource, scale: number) => {
     for (const off of unsubscribe) off();
     source = next;
-    clockScale = scale;
+    clock = new ScaledClock(scale, performance.now());
+    startShown = false;
     newSession();
     unsubscribe = [
       next.onMetrics((partial) => {
@@ -69,7 +75,8 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
       }),
       next.onStateChange((state) => {
         session.setConnected(state === 'connected');
-        hud.setConnection(next.kind === 'sim' && state === 'connected' ? 'simulated' : state);
+        if (next.kind === 'sim' && state === 'connected') hud.setConnection('simulated', speedLabel(clock.scale));
+        else hud.setConnection(state);
         if (state === 'connected') hud.hideOverlay();
         if (state === 'disconnected' && next === ble && ble.lostConnection && session.state !== 'finished') {
           hud.showNotice('disconnected', 'Verbindung zum Rudergerät verloren. Die Fahrt ist pausiert.', {
@@ -92,15 +99,51 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
 
   const startSimulation = (enterTabletMode: boolean) => {
     if (enterTabletMode) void tablet.enter();
-    const sim = new SimRowerSource({ speed: params.speed });
-    useSource(sim, params.speed);
+    sim = new SimRowerSource({ speed: params.speed });
+    useSource(sim, sim.speed);
     void sim.connect();
   };
+
+  /** Arrow Up/Down: next simulation speed step (add-keyboard-controls K1, K2). */
+  const changeSimSpeed = (dir: 1 | -1) => {
+    if (!sim || source !== sim || sim.state !== 'connected') return;
+    const next = stepSimSpeed(sim.speed, dir);
+    if (next === sim.speed) return;
+    sim.setSpeed(next);
+    clock.setScale(next, performance.now());
+    hud.setConnection('simulated', speedLabel(next));
+  };
+
+  /** Esc: stop the source and go back to the start screen (K3). */
+  const backToStart = () => {
+    if (startShown) return;
+    for (const off of unsubscribe) off();
+    unsubscribe = [];
+    // Unsubscribed first, so a deliberate Bluetooth stop shows no "connection lost" notice.
+    source?.disconnect();
+    source = undefined;
+    sim = undefined;
+    clock = new ScaledClock(1, performance.now());
+    newSession();
+    hud.setConnection('disconnected');
+    void tablet.exit();
+    void showStart();
+  };
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+      e.preventDefault();
+      changeSimSpeed(e.key === 'ArrowUp' ? 1 : -1);
+    } else if (e.key === 'Escape') {
+      backToStart();
+    }
+  });
 
   // Runs in the background; only the start screen waits for it.
   const bluetoothCheck = checkBluetoothSupport();
   const showStart = async (message?: string) => {
     const bluetooth = await bluetoothCheck;
+    startShown = true;
     hud.showLive(false);
     hud.showStart({
       bluetooth,
@@ -141,7 +184,7 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
     const strokeRate = session.state === 'rowing' ? store.metrics.strokeRate : 0;
-    world.frame(dt * clockScale, smoother.valueAt(now), strokeRate);
+    world.frame(dt * clock.scale, smoother.valueAt(now), strokeRate);
     quality.frame(now);
 
     frames++;
@@ -162,6 +205,11 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
       showDebug?.(store.metrics, `fps            ${fps.toFixed(0)}\n${world.stats()}\nsession        ${session.state}\n--- rower`);
     }
   });
+}
+
+/** Connection label suffix for the simulation factor; none at 1x. */
+function speedLabel(speed: number): string | undefined {
+  return speed === 1 ? undefined : `×${speed}`;
 }
 
 function errorText(err: unknown): string {

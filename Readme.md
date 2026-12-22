@@ -85,6 +85,13 @@ Opening the app shows a start screen with **Rudergerät verbinden** (Web Bluetoo
 
 If the browser cannot use Bluetooth (no Web Bluetooth, not HTTPS/localhost, Bluetooth off), the connect button is disabled with an explanation, and the simulation is still available.
 
+Keyboard:
+
+| Key | Effect |
+|---|---|
+| Arrow Up / Arrow Down | Simulation faster / slower, in the steps 1×, 2×, 5×, 10×, 20×, 50×, 100×. The connection label shows the factor (e.g. "Simulation ×10"). Session time and distance continue without a jump. No effect with a real rower. |
+| Esc | Ends the session, stops the simulation or the Bluetooth connection and shows the start screen. In fullscreen the first Esc only leaves fullscreen. |
+
 ### Debug parameters
 
 | Parameter | Effect |

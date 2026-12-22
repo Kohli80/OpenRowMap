@@ -116,9 +116,10 @@ export class Hud {
     this.remainingValue.textContent = formatKm(v.remaining);
   }
 
-  setConnection(state: HudConnection): void {
+  /** `detail` is appended to the label, e.g. the simulation factor "×10". */
+  setConnection(state: HudConnection, detail?: string): void {
     this.connection.dataset.state = state;
-    this.connection.textContent = CONNECTION_TEXT[state];
+    this.connection.textContent = detail ? `${CONNECTION_TEXT[state]} ${detail}` : CONNECTION_TEXT[state];
   }
 
   showStart(o: StartOptions): void {
