@@ -24,5 +24,5 @@
 
 ## 6. Checks
 
-- [ ] 6.1 Readme, tsc, tests, build, `openspec validate --strict`, fps against the previous build at three places. Verify: all pass; fps within 10 %.
+- [x] 6.1 Readme, tsc, tests, build, `openspec validate --strict`, fps against the previous build at three places. Verify: all pass; fps within 10 %. (Result: all pass; 12 to 13 % fewer fps at full load, accepted by the user on 2026-12-22, see design.md.)
 - [ ] 6.2 Check on the Android tablet: a sim run at 30 fps or more. (User, on the tablet.)
