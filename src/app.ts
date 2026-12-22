@@ -2,6 +2,7 @@ import type { AppParams } from './appParams';
 import { createDebugMetrics } from './hud/debugMetrics';
 import { Hud } from './hud/hud';
 import { loadRoute, routeDir } from './route/route';
+import { DEFAULT_ROUTE, ROUTES, isRouteId, type RouteId } from './route/routes';
 import { BleRowerSource, PickerCancelledError, checkBluetoothSupport } from './rower/bleRower';
 import { MetricsStore, type RowerSource } from './rower/rowerSource';
 import { SimRowerSource, stepSimSpeed } from './rower/simRower';
@@ -13,9 +14,9 @@ import { QualityController, defaultQuality } from './world/qualityController';
 import { LIGHT_MOODS, isLightMood, type LightMood } from './world/atmosphere';
 import { createWorld } from './world/world';
 
-const ROUTE_ID = 'linz-ottensheim';
 const HUD_INTERVAL_MS = 250;
 const LIGHT_KEY = 'openrowmap.light';
+const ROUTE_KEY = 'openrowmap.route';
 const LIGHT_LABELS: Record<LightMood, string> = { morning: 'Morgen', noon: 'Mittag', evening: 'Abend' };
 
 /** The light mood chosen last on this device; storage may be blocked. */
@@ -28,13 +29,36 @@ function storedLight(): LightMood {
   }
 }
 
+/** The route chosen last on this device; storage may be blocked. */
+function storedRoute(): RouteId {
+  try {
+    const v = localStorage.getItem(ROUTE_KEY);
+    return isRouteId(v) ? v : DEFAULT_ROUTE;
+  } catch {
+    return DEFAULT_ROUTE;
+  }
+}
+
+/** Remembers the route and loads the page again with it; the whole 3D world depends on the route. */
+function openRoute(id: RouteId): void {
+  try {
+    localStorage.setItem(ROUTE_KEY, id);
+  } catch {
+    // Not remembered; the address below still names it.
+  }
+  const url = new URL(location.href);
+  url.searchParams.set('route', id);
+  location.assign(url);
+}
+
 /** Wires rower source, session, smoothing, 3D world and HUD together. */
 export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, params: AppParams): Promise<void> {
   const hud = new Hud(hudRoot);
-  const route = await loadRoute(ROUTE_ID);
+  const routeId = params.route ?? storedRoute();
+  const route = await loadRoute(routeId);
   const startQuality = params.quality ?? defaultQuality();
   let light = params.light ?? storedLight();
-  const world = await createWorld(canvas, route, { dir: routeDir(ROUTE_ID), quality: startQuality, mood: light, view: params.view });
+  const world = await createWorld(canvas, route, { dir: routeDir(routeId), quality: startQuality, mood: light, view: params.view });
   const setLight = (next: LightMood) => {
     light = next;
     world.setMood(next);
@@ -174,6 +198,13 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
     hud.showStart({
       bluetooth,
       message,
+      route: {
+        options: ROUTES,
+        selected: routeId,
+        onSelect: (id) => {
+          if (isRouteId(id) && id !== routeId) openRoute(id);
+        },
+      },
       light: {
         options: (['morning', 'noon', 'evening'] as const).map((id) => ({ id, label: LIGHT_LABELS[id] })),
         selected: light,

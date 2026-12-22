@@ -61,6 +61,8 @@ export function chunkGeometry(
   cells: ChunkCells,
   chunkSize: number,
   step: 1 | 2,
+  /** Leaves out the cells that slope from the land into water with its bed below this height; a quay covers them. */
+  openBelow = -Infinity,
 ): THREE.BufferGeometry {
   const { width, cellSize, minX, minZ } = terrain;
   const { r0, c0 } = cells;
@@ -96,23 +98,27 @@ export function chunkGeometry(
       uvDetail[vi * 2 + 1] = (r * cellSize) / chunkSize;
     }
   }
-  const index = new (rows * cols > 65535 ? Uint32Array : Uint16Array)((rows - 1) * (cols - 1) * 6);
+  const full = new (rows * cols > 65535 ? Uint32Array : Uint16Array)((rows - 1) * (cols - 1) * 6);
   let k = 0;
+  const wet = (v: number) => positions[v * 3 + 1] < openBelow;
   for (let j = 0; j < rows - 1; j++) {
     for (let i = 0; i < cols - 1; i++) {
       const a = j * cols + i;
       const b = a + 1;
       const d = a + cols;
       const e = d + 1;
+      const n = +wet(a) + +wet(b) + +wet(d) + +wet(e);
+      if (n > 0 && n < 4) continue;
       // Counter-clockwise seen from above (+y), so faces point up.
-      index[k++] = a;
-      index[k++] = d;
-      index[k++] = b;
-      index[k++] = b;
-      index[k++] = d;
-      index[k++] = e;
+      full[k++] = a;
+      full[k++] = d;
+      full[k++] = b;
+      full[k++] = b;
+      full[k++] = d;
+      full[k++] = e;
     }
   }
+  const index = k < full.length ? full.slice(0, k) : full;
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
   geometry.setAttribute('uv', new THREE.BufferAttribute(uvBase, 2));
@@ -121,6 +127,13 @@ export function chunkGeometry(
   geometry.computeVertexNormals();
   geometry.computeBoundingSphere();
   return geometry;
+}
+
+/** Terrain below the lowest water is river bed. */
+function quayOpening(water: Float32Array): number {
+  let level = Infinity;
+  for (let i = 1; i < water.length; i += 3) level = Math.min(level, water[i]);
+  return level;
 }
 
 interface ChunkState {
@@ -142,6 +155,7 @@ export function buildTerrain(route: LoadedRoute, baseTexture: THREE.Texture | nu
   const ortho = route.meta.ortho;
   const h = route.heights;
   const chunkSize = ortho.detail.size;
+  const openBelow = route.meta.banks?.kind === 'quay' ? quayOpening(route.water.positions) : undefined;
   const cellsPerChunk = Math.round(chunkSize / cellSize);
 
   const group = new THREE.Group();
@@ -152,7 +166,7 @@ export function buildTerrain(route: LoadedRoute, baseTexture: THREE.Texture | nu
   for (let r0 = 0, row = 0; r0 < height - 1; r0 += cellsPerChunk, row++) {
     for (let c0 = 0, col = 0; c0 < width - 1; c0 += cellsPerChunk, col++) {
       const cells = { r0, c0, rows: Math.min(cellsPerChunk, height - 1 - r0), cols: Math.min(cellsPerChunk, width - 1 - c0) };
-      const coarse = chunkGeometry(meta, ortho, h, cells, chunkSize, 2);
+      const coarse = chunkGeometry(meta, ortho, h, cells, chunkSize, 2, openBelow);
       const material = new THREE.MeshLambertMaterial({ map: baseTexture, color: baseTexture ? 0xffffff : 0x7f9a5a });
       addMeadowDetail(material);
       const mesh = new THREE.Mesh(coarse, material);
@@ -190,7 +204,7 @@ export function buildTerrain(route: LoadedRoute, baseTexture: THREE.Texture | nu
       const d = Math.hypot(dx, dz);
       if (!s.fine && d < FINE_RANGE && !built) {
         // At most one new mesh per frame, so crossing into a new chunk does not stall a frame.
-        s.fine = chunkGeometry(meta, ortho, h, s.cells, chunkSize, 1);
+        s.fine = chunkGeometry(meta, ortho, h, s.cells, chunkSize, 1, openBelow);
         chunk.mesh.geometry = s.fine;
         built = true;
         fineChunks++;

@@ -97,6 +97,17 @@ describe('HUD notices and attribution (7.2)', () => {
     expect(onSimulation).toHaveBeenCalledOnce();
   });
 
+  it('offers the routes and marks the chosen one (add-london-test-route)', () => {
+    const { hud, root } = makeHud();
+    const onSelect = vi.fn();
+    const options = [{ id: 'a', label: 'Donau' }, { id: 'b', label: 'Themse' }];
+    hud.showStart({ bluetooth: { ok: true }, onBluetooth: vi.fn(), onSimulation: vi.fn(), route: { options, selected: 'a', onSelect } });
+    expect(root.querySelector('[data-route="a"]')!.getAttribute('aria-pressed')).toBe('true');
+    root.querySelector<HTMLButtonElement>('[data-route="b"]')!.click();
+    expect(onSelect).toHaveBeenCalledWith('b');
+    expect(root.querySelector('[data-route="a"]')!.getAttribute('aria-pressed')).toBe('false');
+  });
+
   it('enables the connect button when Bluetooth is available', () => {
     const { hud, root } = makeHud();
     const onBluetooth = vi.fn();

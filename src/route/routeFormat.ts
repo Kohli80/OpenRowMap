@@ -60,11 +60,39 @@ export interface RouteMeta {
   crossings?: { file: string };
   /** Landmark buildings and churches (add-linz-landmarks L4); absent if the route has none. */
   landmarks?: { file: string; count: number };
+  /** Building parts with their own roof and surface, for detailed 3D models (add-london-test-route); absent if the route has none. */
+  parts?: { file: string; count: number };
+  /** Observation wheels, drawn with their own model. */
+  wheels?: Wheel[];
+  /** River banks: 'natural' (default) with stones and reeds, 'quay' with vertical walls up to `top` metres above sea level. */
+  banks?: { kind: 'natural' } | { kind: 'quay'; top: number };
+  /** Colours of the deep and the shallow water, replacing the defaults. */
+  waterColors?: [deep: number, shallow: number];
+  /** Lanes of the ships, replacing the defaults; null leaves a kind out. */
+  ships?: Partial<Record<'barge' | 'cruiser' | 'motorboat', { lane: number; bridgeLane: number; dir?: 1 | -1 } | null>>;
   /** Cycle paths near the river as lines of [x, z] points; absent if the route has none. */
   cyclePaths?: { file: string; count: number };
   /** Trees and shrubs from laser scan data, one file per chunk (add-realistic-vegetation V5); absent if the route has none. */
   trees?: TreesMeta;
   attribution: string[];
+}
+
+/** An observation wheel standing on one side; (ux, uz) is the unit direction along its plane. */
+export interface Wheel {
+  x: number;
+  z: number;
+  ux: number;
+  uz: number;
+  /** Which side of the plane the legs stand on: 1 is right of (ux, uz) seen from above, -1 left. */
+  land: 1 | -1;
+  /** Metres above sea level. */
+  ground: number;
+  /** Height of the hub above the ground, radius of the rim, distance of the feet from the plane and from the middle. */
+  hub: number;
+  radius: number;
+  reach: number;
+  stance: number;
+  capsules: number;
 }
 
 export const ROUTE_FORMAT_VERSION = 5;
@@ -299,6 +327,68 @@ export function decodeBuildings(data: Float32Array, count: number): Building[] {
   return out;
 }
 
+/** Roofs of building parts, after the OSM Simple 3D Buildings scheme. */
+export const PART_ROOFS = ['flat', 'skillion', 'gabled', 'hipped', 'round', 'pyramidal', 'dome', 'mansard'] as const;
+export type PartRoof = (typeof PART_ROOFS)[number];
+
+/** Wall surfaces of building parts: bare, curtain wall, wall with windows, tall Gothic windows. */
+export const PART_SURFACES = ['plain', 'glass', 'windows', 'gothic'] as const;
+export type PartSurface = (typeof PART_SURFACES)[number];
+
+/** One building part in parts.bin. Heights are metres above sea level. Rings are open; the first is the outer ring. */
+export interface BuildingPart {
+  bottom: number;
+  /** Highest point, roof included. */
+  top: number;
+  roof: PartRoof;
+  roofHeight: number;
+  /**
+   * Compass direction in degrees: for a skillion the way it slopes down, for gabled and round roofs the way across
+   * the ridge. Negative: not given, the ridge then follows the longer side.
+   */
+  direction: number;
+  surface: PartSurface;
+  /** 0xRRGGBB. */
+  wallColor: number;
+  roofColor: number;
+  rings: Array<Float32Array>;
+}
+
+const PART_HEADER = 9;
+
+/** parts.bin: Float32 stream like buildings.bin, with the header fields in the order of `BuildingPart`. */
+export function encodeParts(parts: BuildingPart[]): Float32Array {
+  const out: number[] = [];
+  for (const p of parts) {
+    out.push(p.bottom, p.top, PART_ROOFS.indexOf(p.roof), p.roofHeight, p.direction, PART_SURFACES.indexOf(p.surface), p.wallColor, p.roofColor, p.rings.length);
+    for (const r of p.rings) out.push(r.length / 2, ...r);
+  }
+  return new Float32Array(out);
+}
+
+export function decodeParts(data: Float32Array, count: number): BuildingPart[] {
+  const out: BuildingPart[] = [];
+  let o = 0;
+  for (let i = 0; i < count; i++) {
+    if (o + PART_HEADER > data.length) throw new Error('parts.bin is truncated');
+    const [bottom, top, roofCode, roofHeight, direction, surfaceCode, wallColor, roofColor, ringCount] = data.subarray(o, o + PART_HEADER);
+    o += PART_HEADER;
+    const roof = PART_ROOFS[roofCode];
+    const surface = PART_SURFACES[surfaceCode];
+    if (!roof || !surface) throw new Error('parts.bin has an unknown roof or surface');
+    const rings: Float32Array[] = [];
+    for (let r = 0; r < ringCount; r++) {
+      const n = data[o++] * 2;
+      if (!(n >= 6) || o + n > data.length) throw new Error('parts.bin is truncated');
+      rings.push(data.subarray(o, o + n));
+      o += n;
+    }
+    out.push({ bottom, top, roof, roofHeight, direction, surface, wallColor, roofColor, rings });
+  }
+  if (o !== data.length) throw new Error('parts.bin does not match route.json');
+  return out;
+}
+
 export type CrossingKind = 'bridge' | 'weir' | 'dam';
 
 /** crossings.json entry; points are [x, z] on the local plane, across the water and onto the banks. */
@@ -322,8 +412,11 @@ export interface Crossing {
   params?: Record<string, number>;
 }
 
+/** Styles for the hand-written landmark list. */
 export const BRIDGE_STYLES = ['girder', 'arch', 'cableStayed', 'suspension', 'weir'] as const;
-export type BridgeStyle = (typeof BRIDGE_STYLES)[number];
+/** Styles of city routes (add-london-test-route), see cityBridges.ts; they need the parameters of the city build. */
+export const CITY_BRIDGE_STYLES = ['deckArch', 'beam', 'truss', 'ribbon', 'bascule', 'columns'] as const;
+export type BridgeStyle = (typeof BRIDGE_STYLES)[number] | (typeof CITY_BRIDGE_STYLES)[number];
 
 export const LANDMARK_KINDS = ['church', 'lentos', 'aec', 'bruckner', 'rathaus', 'stone'] as const;
 export type LandmarkKind = (typeof LANDMARK_KINDS)[number];

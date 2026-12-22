@@ -1,0 +1,206 @@
+{
+  "version": 5,
+  "id": "london-thames",
+  "name": "Themse: Westminster – Tower Bridge",
+  "length": 4131.5,
+  "start": {
+    "label": "Westminster, 100 m vor der Westminster Bridge",
+    "lat": 51.499953,
+    "lon": -0.121845
+  },
+  "end": {
+    "label": "Tower Bridge",
+    "lat": 51.505168,
+    "lon": -0.074026
+  },
+  "origin": {
+    "lat": 51.5045,
+    "lon": -0.1
+  },
+  "path": {
+    "file": "path.bin",
+    "samples": 827,
+    "spacing": 5.0018
+  },
+  "terrain": {
+    "file": "terrain.bin",
+    "width": 773,
+    "height": 553,
+    "minX": -3720,
+    "minZ": -2810,
+    "cellSize": 10,
+    "heightScale": 0.05,
+    "heightOffset": -1,
+    "minHeight": -0.8,
+    "maxHeight": 41.4
+  },
+  "water": {
+    "file": "water.bin",
+    "vertexCount": 18816,
+    "indexCount": 107682
+  },
+  "ortho": {
+    "minX": -3720,
+    "minZ": -2810,
+    "sizeX": 7720,
+    "sizeZ": 5520,
+    "base": {
+      "file": "ortho/base.jpg",
+      "width": 965,
+      "height": 690
+    },
+    "detail": {
+      "pattern": "ortho/detail/{row}_{col}.jpg",
+      "size": 1280,
+      "pixels": 1600,
+      "chunks": [
+        [
+          1,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          1,
+          3
+        ],
+        [
+          1,
+          4
+        ],
+        [
+          2,
+          1
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          2,
+          3
+        ],
+        [
+          2,
+          4
+        ],
+        [
+          3,
+          1
+        ],
+        [
+          3,
+          2
+        ]
+      ]
+    }
+  },
+  "buildings": {
+    "file": "buildings.bin",
+    "count": 15822
+  },
+  "parts": {
+    "file": "parts.bin",
+    "count": 7527
+  },
+  "crossings": {
+    "file": "crossings.json"
+  },
+  "cyclePaths": {
+    "file": "paths.json",
+    "count": 4
+  },
+  "trees": {
+    "pattern": "trees/{row}_{col}.bin",
+    "size": 1280,
+    "chunks": [
+      [
+        1,
+        1
+      ],
+      [
+        1,
+        2
+      ],
+      [
+        1,
+        3
+      ],
+      [
+        1,
+        4
+      ],
+      [
+        2,
+        1
+      ],
+      [
+        2,
+        2
+      ],
+      [
+        2,
+        3
+      ],
+      [
+        2,
+        4
+      ],
+      [
+        2,
+        5
+      ],
+      [
+        3,
+        1
+      ],
+      [
+        3,
+        2
+      ]
+    ],
+    "count": 7233,
+    "shrubs": 0
+  },
+  "banks": {
+    "kind": "quay",
+    "top": 5.4
+  },
+  "wheels": [
+    {
+      "x": -1363.3,
+      "z": 131.58,
+      "ux": 0.12735,
+      "uz": -0.99186,
+      "land": 1,
+      "ground": 5.4,
+      "hub": 69,
+      "radius": 61,
+      "reach": 38,
+      "stance": 13,
+      "capsules": 32
+    }
+  ],
+  "waterColors": [
+    5195578,
+    7037258
+  ],
+  "ships": {
+    "barge": null,
+    "cruiser": {
+      "lane": 24,
+      "bridgeLane": 10.5
+    },
+    "motorboat": {
+      "lane": -26,
+      "bridgeLane": -10,
+      "dir": -1
+    }
+  },
+  "attribution": [
+    "© OpenStreetMap contributors (ODbL)",
+    "Elevation: Terrain Tiles on AWS (Mapzen); contains Environment Agency information © Environment Agency and database right"
+  ]
+}

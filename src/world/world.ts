@@ -5,6 +5,8 @@ import { bladePositions, buildBoat } from './boat';
 import { setBankWaterLevel } from './meadow';
 import { CURRENT, PUSH_SPEED, RippleField, flowAt, wakeSpeed } from './ripples';
 import { buildBuildings } from './buildings';
+import { buildParts } from './parts';
+import { buildQuay } from './quay';
 import { buildCrossings } from './crossings';
 import { buildLandmarks } from './landmarks';
 import { ChaseCamera } from './chaseCamera';
@@ -17,6 +19,7 @@ import { buildCyclists } from './cyclists';
 import { buildSky, setSkyTime } from './sky';
 import { buildTerrain } from './terrain';
 import { buildShips } from './traffic';
+import { buildWheels } from './wheel';
 import { buildTrees } from './trees';
 import { buildWater } from './water';
 
@@ -93,6 +96,10 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
   scene.add(terrain.group);
   scene.add(buildBuildings(route, terrain));
   scene.add(buildCrossings(route, terrain.heightAt));
+  const parts = buildParts(route);
+  scene.add(parts.group);
+  const wheels = buildWheels(route);
+  if (wheels) scene.add(wheels);
   const landmarks = buildLandmarks(route);
   scene.add(landmarks.group);
   const trees = buildTrees(route, terrain.heightAt, quality.treeRange, async (file) => {
@@ -104,8 +111,11 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
   const streamer = new OrthoStreamer(options.dir, route.meta.ortho, terrain.chunks, renderer, baseTexture, quality.detailTextures);
   const water = buildWater(route, quality.reflection);
   scene.add(water.mesh);
-  const bank = buildBank(route, terrain.heightAt);
-  scene.add(bank.group);
+  // In a city, walls instead of stones and reeds.
+  const quay = route.meta.banks?.kind === 'quay' ? route.meta.banks : undefined;
+  const bank = quay ? undefined : buildBank(route, terrain.heightAt);
+  if (bank) scene.add(bank.group);
+  if (quay) scene.add(buildQuay(route, quay.top, terrain.heightAt));
   const boat = buildBoat();
   scene.add(boat.group);
   const ships = buildShips(route);
@@ -148,7 +158,7 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
       water.setReflection(quality.reflection);
     },
     stats: () =>
-      [`quality        ${level}`, `detail tex     ${streamer.count}/${quality.detailTextures}`, `draw calls     ${renderer.info.render.calls}`, `triangles      ${renderer.info.render.triangles}`, `render passes  ${1 + water.extraPasses}`, `trees          ${trees.count}`, `terrain fine   ${terrain.fineChunks}`, `landmark tris  ${landmarks.triangles}`].join('\n'),
+      [`quality        ${level}`, `detail tex     ${streamer.count}/${quality.detailTextures}`, `draw calls     ${renderer.info.render.calls}`, `triangles      ${renderer.info.render.triangles}`, `render passes  ${1 + water.extraPasses}`, `trees          ${trees.count}`, `terrain fine   ${terrain.fineChunks}`, `landmark tris  ${landmarks.triangles + parts.triangles}`].join('\n'),
     frame(dt, distance, strokeRate) {
       time += dt;
       const pose = route.path.poseAt(distance);
@@ -194,8 +204,9 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
       birds.update(pose.x, pose.z, pose.y, pose.dirX, pose.dirZ, dt, time);
       cyclists.update(pose.x, pose.z, time);
       landmarks.update(time);
-      bank.update(pose.x, pose.z, time);
-      setBankWaterLevel(pose.y);
+      bank?.update(pose.x, pose.z, time);
+      // Far below, so the ground shows no riprap in a city.
+      setBankWaterLevel(quay ? -1e4 : pose.y);
       trees.setTime(time);
       boat.group.position.set(pose.x, pose.y + 0.02 * Math.sin(time * 2.1), pose.z);
       boat.group.rotation.y = pose.heading;

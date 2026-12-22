@@ -164,9 +164,10 @@ export function createFacadeMaterial(): THREE.MeshLambertMaterial {
 
 /**
  * Adds a facade grid to the walls of the landmark models, from the world position alone:
- * 'glass' is a curtain wall of panes, 'windows' a masonry wall with a window every 3.2 m.
+ * 'glass' is a curtain wall of panes, 'windows' a masonry wall with a window every 3.2 m, 'gothic' stone
+ * tracery: narrow tall windows between vertical ribs.
  */
-export function addWallGrid(material: THREE.MeshPhongMaterial | THREE.MeshLambertMaterial, kind: 'glass' | 'windows'): void {
+export function addWallGrid(material: THREE.MeshPhongMaterial | THREE.MeshLambertMaterial, kind: 'glass' | 'windows' | 'gothic'): void {
   const body =
     kind === 'glass'
       ? `
@@ -181,7 +182,25 @@ export function addWallGrid(material: THREE.MeshPhongMaterial | THREE.MeshLamber
   diffuseColor.rgb = mix(mix(diffuseColor.rgb * 0.45, vec3(0.42, 0.52, 0.62), 0.4), mix(pane, vec3(0.6, 0.62, 0.62), line), vis);
   glassPart = 1.0 - 0.75 * line * vis;
   glassTone = tone * vis;`
-      : `
+      : kind === 'gothic'
+        ? `
+  vec2 size = vec2(1.7, 5.2);
+  vec2 id = floor(q / size);
+  vec2 f = fract(q / size);
+  float vis = smoothstep(3.0, 7.0, min(size.x / fw.x, size.y / fw.y));
+  float tone = fract(sin(dot(id, vec2(12.9898, 78.233))) * 43758.5453);
+  // Pointed head: the opening narrows over its upper part.
+  float half2 = 0.24 * (1.0 - smoothstep(0.62, 0.84, f.y) * 0.95);
+  float win = band(f.x, 0.5 - half2, 0.5 + half2, fw.x / size.x) * band(f.y, 0.16, 0.84, fw.y / size.y);
+  win *= 1.0 - band(f.x, 0.485, 0.515, fw.x / size.x);
+  float rib = 1.0 - band(f.x, 0.09, 0.91, fw.x / size.x);
+  float course = 1.0 - band(f.y, 0.05, 0.95, fw.y / size.y);
+  vec3 stone = diffuseColor.rgb * (1.0 + 0.16 * rib + 0.1 * course) * (1.0 - 0.16 * (1.0 - rib) * (1.0 - course));
+  vec3 glass = mix(vec3(0.05, 0.055, 0.06), vec3(0.20, 0.24, 0.27), 0.6 * tone);
+  diffuseColor.rgb = mix(mix(diffuseColor.rgb, glass, 0.22), mix(stone, glass, win), vis);
+  glassPart = mix(0.08, win * 0.6, vis);
+  glassTone = tone * vis;`
+        : `
   vec2 size = vec2(3.2, 3.6);
   vec2 id = floor(q / size);
   vec2 f = fract(q / size);

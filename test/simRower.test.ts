@@ -142,7 +142,7 @@ describe('parseAppParams', () => {
   });
 
   it('reads the debug view parameters', () => {
-    expect(parseAppParams('?at=3500&debug=1')).toEqual({ sim: false, speed: 1, at: 3500, debug: true, quality: undefined, light: undefined, view: undefined });
+    expect(parseAppParams('?at=3500&debug=1')).toEqual({ route: undefined, sim: false, speed: 1, at: 3500, debug: true, quality: undefined, light: undefined, view: undefined });
     expect(parseAppParams('?at=').at).toBeUndefined();
     expect(parseAppParams('?at=-5').at).toBe(0);
   });

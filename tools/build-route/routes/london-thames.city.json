@@ -1,0 +1,53 @@
+{
+  "id": "london-thames",
+  "name": "Themse: Westminster – Tower Bridge",
+  "start": "Westminster, 100 m vor der Westminster Bridge",
+  "end": "Tower Bridge",
+  "origin": { "lat": 51.5045, "lon": -0.1 },
+  "margin": 2200,
+  "cellSize": 10,
+  "demZoom": 14,
+  "waterLevel": 2.2,
+  "quayTop": 5.4,
+  "thames": [28934, 70347],
+  "expectedLength": [4000, 5200],
+  "startBefore": 100,
+  "endAfter": 100,
+  "bridges": [
+    { "name": "Westminster Bridge", "from": [51.50079, -0.11955], "to": [51.50091, -0.12395], "width": 26, "deck": [7.5, 10.4, 7.5], "style": "deckArch",
+      "params": { "spans": 7, "pier": 4.5, "color": 8957072, "trim": 10798752, "stone": 11248794, "crown": 1.5, "spring": 1.6, "lamps": 17, "ribs": 1 } },
+    { "name": "Hungerford Bridge", "from": [51.50542, -0.11787], "to": [51.50685, -0.12233], "width": 38, "deck": [12.6, 12.8, 12.6], "style": "truss", "params": { "spans": 7, "rail": 9 } },
+    { "name": "Waterloo Bridge", "from": [51.50684, -0.11532], "to": [51.51026, -0.11837], "width": 25, "deck": [7, 14, 14], "style": "deckArch",
+      "params": { "spans": 5, "pier": 6, "color": 14209225, "trim": 15064021, "stone": 14209225, "crown": 2.2, "spring": 3.2, "grow": 0.02, "ring": 0.4, "lamps": 30 } },
+    { "name": "Blackfriars Bridge", "from": [51.50849, -0.10443], "to": [51.51116, -0.10434], "width": 32, "deck": [9.5, 12.6, 9.5], "style": "deckArch",
+      "params": { "spans": 5, "p1": 65.5, "p2": 124.8, "p3": 188.2, "p4": 246, "w1": 290, "pier": 6, "color": 12080720, "trim": 14737368, "stone": 12695466, "crown": 1.6, "spring": 2, "columns": 1, "ribs": 1, "lamps": 24 } },
+    { "name": "Old Blackfriars Railway Bridge", "from": [51.50849, -0.10378], "to": [51.5109, -0.10376], "width": 13, "deck": [11, 11, 11], "style": "columns", "params": { "spans": 5 } },
+    { "name": "Blackfriars Railway Bridge", "from": [51.50849, -0.1032], "to": [51.5112, -0.10316], "width": 36, "deck": [12.4, 12.8, 12.4], "style": "deckArch",
+      "params": { "spans": 5, "p1": 65.5, "p2": 124.8, "p3": 188.2, "p4": 246.7, "pier": 6, "color": 13290952, "trim": 15197669, "stone": 11578783, "crown": 1.8, "spring": 2.4, "ribs": 1 } },
+    { "name": "Millennium Bridge", "from": [51.50847, -0.0986], "to": [51.51106, -0.09843], "width": 4, "deck": [10.5, 13.6, 11.5], "style": "ribbon", "params": {} },
+    { "name": "Southwark Bridge", "from": [51.50782, -0.0947], "to": [51.50988, -0.0935], "width": 18, "deck": [9, 13, 10], "style": "deckArch",
+      "params": { "spans": 5, "pier": 5, "color": 7576452, "trim": 14270042, "stone": 12498858, "crown": 1.5, "spring": 1.8, "ribs": 1, "lamps": 24 } },
+    { "name": "Cannon Street Railway Bridge", "from": [51.50715, -0.09232], "to": [51.5091, -0.0915], "width": 30, "deck": [12.8, 13, 12.8], "style": "beam", "params": { "spans": 5, "cols": 6 } },
+    { "name": "London Bridge", "from": [51.50679, -0.08812], "to": [51.50925, -0.08725], "width": 32, "deck": [12, 14.4, 12.5], "style": "deckArch",
+      "params": { "spans": 3, "pier": 7, "color": 12169132, "trim": 12169132, "stone": 11511202, "crown": 2, "spring": 6.5, "grow": 0.32, "ring": 0.2 } },
+    { "name": "Tower Bridge", "from": [51.50421, -0.07623], "to": [51.50687, -0.07445], "width": 18, "deck": [9, 13.2, 9.5], "style": "bascule", "params": {}, "ground": 4.4, "towers": ["w367652791", "w367652787"], "gates": ["w367654912", "w367654296"] }
+  ],
+  "waypoints": { "London Bridge": [[51.50735, -0.0815]] },
+  "surfaces": {
+    "gothic": ["r1567699", "w123557148", "w367642704", "w364313092", "w367652741", "w367652746", "w367654296", "w367654912", "w934173812", "w934173814", "w26183417"],
+    "plain": ["w367652791", "w367652787", "w5006061", "r3374550", "w369161987", "w369135772"]
+  },
+  "grounds": { "w147969007": 3.8 },
+  "tags": {
+    "w147969007": { "building:material": "glass" },
+    "r1789966": { "height": "36", "roof:height": "8", "building:material": "stone", "building:colour": "#d3cbb8", "roof:colour": "#8d6a56" },
+    "w5006061": { "building:colour": "#a3adb4", "roof:colour": "#a9adab" }
+  },
+  "waterColors": [5195578, 7037258],
+  "dropRanges": [[1133013729, 1133014026], [1133007190, 1133007304]],
+  "wheels": [
+    { "at": [51.503318, -0.119675], "along": [51.503764, -0.119583], "land": 1, "ground": 5.4, "hub": 69, "radius": 61, "reach": 38, "stance": 13, "capsules": 32 }
+  ],
+  "drop": ["w204068874", "w367652753", "w367653917", "w934056842", "w934056844", "w934056845", "w1028919318", "w1028919319", "w1370729648"],
+  "ships": { "barge": null, "cruiser": { "lane": 24, "bridgeLane": 10.5 }, "motorboat": { "lane": -26, "bridgeLane": -10, "dir": -1 } }
+}

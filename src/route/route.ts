@@ -2,7 +2,9 @@ import {
   PATH_STRIDE,
   ROUTE_FORMAT_VERSION,
   decodeBuildings,
+  decodeParts,
   type Building,
+  type BuildingPart,
   type Crossing,
   type Landmark,
   type RouteMeta,
@@ -76,6 +78,8 @@ export interface LoadedRoute {
   heights: Float32Array;
   water: { positions: Float32Array; indices: Uint32Array };
   buildings: Building[];
+  /** Detailed building parts; empty when the route has none. */
+  parts: BuildingPart[];
   /** Vegetation mask, 1 bit per cell packed LSB first; empty when the route has none. */
   vegetation: Uint8Array;
   crossings: Crossing[];
@@ -89,6 +93,7 @@ export interface RouteFiles {
   terrain: ArrayBuffer;
   water: ArrayBuffer;
   buildings?: ArrayBuffer;
+  parts?: ArrayBuffer;
   vegetation?: ArrayBuffer;
   crossings?: Crossing[];
   landmarks?: Landmark[];
@@ -120,6 +125,12 @@ export function parseRoute(meta: RouteMeta, files: RouteFiles): LoadedRoute {
     buildings = decodeBuildings(new Float32Array(files.buildings), meta.buildings.count);
   }
 
+  let parts: BuildingPart[] = [];
+  if (meta.parts) {
+    if (!files.parts) throw new Error('parts.bin missing');
+    parts = decodeParts(new Float32Array(files.parts), meta.parts.count);
+  }
+
   let vegetation = new Uint8Array(0);
   if (meta.vegetation) {
     if (!files.vegetation) throw new Error('vegetation.bin missing');
@@ -138,6 +149,7 @@ export function parseRoute(meta: RouteMeta, files: RouteFiles): LoadedRoute {
       indices: new Uint32Array(water, positionBytes, meta.water.indexCount),
     },
     buildings,
+    parts,
     vegetation,
     crossings: files.crossings ?? [],
     landmarks: files.landmarks ?? [],
@@ -164,15 +176,16 @@ export async function loadRoute(id: string, baseUrl = import.meta.env.BASE_URL):
   }
   const bin = async (file: string | undefined) => (file ? (await get(file)).arrayBuffer() : undefined);
   const json = async <T>(file: string | undefined) => (file ? ((await (await get(file)).json()) as T) : undefined);
-  const [path, terrain, water, buildings, vegetation, crossings, landmarks, cyclePaths] = await Promise.all([
+  const [path, terrain, water, buildings, parts, vegetation, crossings, landmarks, cyclePaths] = await Promise.all([
     bin(meta.path.file),
     bin(meta.terrain.file),
     bin(meta.water.file),
     bin(meta.buildings?.file),
+    bin(meta.parts?.file),
     bin(meta.vegetation?.file),
     json<Crossing[]>(meta.crossings?.file),
     json<Landmark[]>(meta.landmarks?.file),
     json<Array<Array<[number, number]>>>(meta.cyclePaths?.file),
   ]);
-  return parseRoute(meta, { path: path!, terrain: terrain!, water: water!, buildings, vegetation, crossings, landmarks, cyclePaths });
+  return parseRoute(meta, { path: path!, terrain: terrain!, water: water!, buildings, parts, vegetation, crossings, landmarks, cyclePaths });
 }

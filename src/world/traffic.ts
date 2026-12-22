@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { LoadedRoute } from '../route/route';
+import type { RouteMeta } from '../route/routeFormat';
 import { Mesher, type Ring } from './mesher';
 
 // Ships on the river (improve-water-sky-and-life). Each kind keeps its own lane beside the rowing path, so
@@ -86,11 +87,21 @@ export function bridgeDistances(route: Pick<LoadedRoute, 'path' | 'crossings'>):
 }
 
 /** Lane of a ship kind at route distance s, narrowing smoothly before and after bridges. */
-export function laneAt(kind: ShipKind, s: number, bridges: readonly number[]): number {
-  const { lane, bridgeLane } = SHIP_TYPES[kind];
+export function laneAt(kind: ShipKind, s: number, bridges: readonly number[], types: Partial<Record<ShipKind, ShipType>> = SHIP_TYPES): number {
+  const { lane, bridgeLane } = types[kind] ?? SHIP_TYPES[kind];
   const d = bridges.reduce((m, b) => Math.min(m, Math.abs(b - s)), Infinity);
   const t = Math.min(1, Math.max(0, (d - BRIDGE_NEAR) / (BRIDGE_FAR - BRIDGE_NEAR)));
   return bridgeLane + (lane - bridgeLane) * t * t * (3 - 2 * t);
+}
+
+/** The ship types of a route: the defaults with the route's own lanes; kinds set to null are left out. */
+export function routeShips(lanes: RouteMeta['ships']): Partial<Record<ShipKind, ShipType>> {
+  const out: Partial<Record<ShipKind, ShipType>> = {};
+  for (const kind of SHIP_KINDS) {
+    const own = lanes?.[kind];
+    if (own !== null) out[kind] = { ...SHIP_TYPES[kind], ...own };
+  }
+  return out;
 }
 
 /** Decides which ships are under way near the boat and where. */
@@ -102,8 +113,9 @@ export class Traffic {
     private readonly route: Pick<LoadedRoute, 'path'>,
     private readonly bridges: readonly number[],
     private readonly random: () => number = Math.random,
+    private readonly types: Partial<Record<ShipKind, ShipType>> = SHIP_TYPES,
   ) {
-    this.slots = SHIP_KINDS.map((kind) => ({ kind, s: undefined, wait: 0, speed: 0 }));
+    this.slots = SHIP_KINDS.filter((kind) => types[kind]).map((kind) => ({ kind, s: undefined, wait: 0, speed: 0 }));
   }
 
   private get end(): number {
@@ -115,11 +127,11 @@ export class Traffic {
       this.started = true;
       // The first barge is already in sight, the others follow later.
       this.slots.forEach((slot, i) => (slot.wait = i * 45));
-      if (boat + 550 < this.end) this.slots[0].s = boat + 550;
+      if (this.slots.length && boat + 550 < this.end) this.slots[0].s = boat + 550;
     }
     const out: ShipPose[] = [];
     for (const slot of this.slots) {
-      const type = SHIP_TYPES[slot.kind];
+      const type = this.types[slot.kind]!;
       if (slot.s !== undefined) {
         // Upstream ships slow down before the dam and wait there.
         slot.speed = type.dir > 0 ? type.speed * Math.min(1, Math.max(0, (this.end - slot.s) / 150)) : type.speed;
@@ -142,10 +154,10 @@ export class Traffic {
   }
 
   private pose(kind: ShipKind, s: number, speed: number): ShipPose {
-    const type = SHIP_TYPES[kind];
+    const type = this.types[kind]!;
     const at = (d: number): [number, number, number] => {
       const p = this.route.path.poseAt(d);
-      const o = laneAt(kind, d, this.bridges);
+      const o = laneAt(kind, d, this.bridges, this.types);
       // Right of the direction of travel is (-dirZ, dirX) with x east and z south.
       return [p.x - p.dirZ * o, p.z + p.dirX * o, p.y];
     };
@@ -242,7 +254,7 @@ export function buildShips(route: LoadedRoute): Ships {
     meshes.set(kind, mesh);
     group.add(mesh);
   }
-  const traffic = new Traffic(route, bridgeDistances(route));
+  const traffic = new Traffic(route, bridgeDistances(route), Math.random, routeShips(route.meta.ships));
   return {
     group,
     update(dt, boat, time) {

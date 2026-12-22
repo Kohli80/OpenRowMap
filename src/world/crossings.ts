@@ -1,10 +1,13 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { LoadedRoute } from '../route/route';
-import type { Building, Crossing } from '../route/routeFormat';
+import { CITY_BRIDGE_STYLES, type Building, type Crossing } from '../route/routeFormat';
 import { appendBridgeStructures } from './bridgeStyles';
+import { appendCityBridge } from './cityBridges';
 import { appendBuilding, emptyArrays } from './buildings';
 import { Mesher } from './mesher';
+
+const isCity = (c: Crossing) => (CITY_BRIDGE_STYLES as readonly (string | undefined)[]).includes(c.style);
 
 const DECK_THICKNESS = 1.6;
 const RAILING_HEIGHT = 1.1;
@@ -35,7 +38,12 @@ export function boxAlong(
   const length = dir.length();
   if (length < 0.01) return null;
   const box = new THREE.BoxGeometry(length, depth, width);
-  const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(1, 0, 0), dir.normalize());
+  // The width stays level: the shortest rotation from +x would roll boxes that slope towards -x.
+  dir.normalize();
+  const across = new THREE.Vector3(-dir.z, 0, dir.x);
+  if (across.lengthSq() < 1e-9) across.set(0, 0, 1);
+  across.normalize();
+  const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(dir, new THREE.Vector3().crossVectors(across, dir), across));
   const centre = new THREE.Vector3((ax + bx) / 2, (ay + by) / 2 - depth / 2, (az + bz) / 2);
   box.applyMatrix4(new THREE.Matrix4().compose(centre, q, new THREE.Vector3(1, 1, 1)));
   return box;
@@ -96,7 +104,11 @@ export function buildCrossings(route: LoadedRoute, groundAt: (x: number, z: numb
 
   const parts: THREE.BufferGeometry[] = [];
   const dams = emptyArrays();
+  const structures = new Mesher();
   for (const c of route.crossings) {
+    const city = isCity(c);
+    if (city) appendCityBridge(structures, c);
+    if (c.style === 'columns') continue;
     if (c.area) {
       const dam: Building = {
         base: c.waterLevel - WALL_DEPTH,
@@ -118,6 +130,7 @@ export function buildCrossings(route: LoadedRoute, groundAt: (x: number, z: numb
       if (c.kind === 'bridge') {
         const deck = boxAlong(ax, ha, az, bx, hb, bz, c.width, DECK_THICKNESS);
         if (deck) parts.push(colored(deck, CONCRETE));
+        if (city) continue;
         // Railings on both edges.
         const len = Math.hypot(bx - ax, bz - az) || 1;
         const ox = (-(bz - az) / len) * (c.width / 2 - RAILING_WIDTH / 2);
@@ -131,7 +144,7 @@ export function buildCrossings(route: LoadedRoute, groundAt: (x: number, z: numb
         if (wall) parts.push(colored(wall, DAM));
       }
     }
-    if (c.kind === 'bridge') {
+    if (c.kind === 'bridge' && !city) {
       for (const p of pierPositions(c, groundAt, distanceToPath)) {
         // Styled bridges bring their own river piers, pylons or none (add-linz-landmarks L6); keep the land piers.
         if (c.style && groundAt(p.x, p.z) < c.waterLevel) continue;
@@ -149,8 +162,7 @@ export function buildCrossings(route: LoadedRoute, groundAt: (x: number, z: numb
   }
 
   const material = new THREE.MeshLambertMaterial({ vertexColors: true });
-  const structures = new Mesher();
-  appendBridgeStructures(structures, route.crossings, groundAt, (x, z) => distanceToPath(x, z) > PIER_CLEARANCE);
+  appendBridgeStructures(structures, route.crossings.filter((c) => !isCity(c)), groundAt, (x, z) => distanceToPath(x, z) > PIER_CLEARANCE);
   if (structures.indices.length > 0) group.add(new THREE.Mesh(structures.geometry(), material));
   if (parts.length > 0) {
     const merged = mergeGeometries(parts);

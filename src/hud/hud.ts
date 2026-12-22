@@ -16,6 +16,12 @@ export type HudConnection = ConnectionState | 'simulated';
 
 type TileKey = 'pace' | 'strokeRate' | 'distance' | 'time';
 
+export interface Choice {
+  options: ReadonlyArray<{ id: string; label: string }>;
+  selected: string;
+  onSelect(id: string): void;
+}
+
 export interface StartOptions {
   bluetooth: BluetoothSupport;
   onBluetooth(): void;
@@ -23,7 +29,9 @@ export interface StartOptions {
   /** Shown under the buttons, e.g. after a failed connection attempt. */
   message?: string;
   /** Choice of the light mood. */
-  light?: { options: Array<{ id: string; label: string }>; selected: string; onSelect(id: string): void };
+  light?: Choice;
+  /** Choice of the route. */
+  route?: Choice;
 }
 
 const CONNECTION_TEXT: Record<HudConnection, string> = {
@@ -52,6 +60,25 @@ function button(label: string, onClick: () => void, secondary = false): HTMLButt
   b.type = 'button';
   b.addEventListener('click', onClick);
   return b;
+}
+
+/** A row of buttons of which one is chosen; each carries its id as `data-<key>`. */
+function choiceRow(label: string, key: string, { options, selected, onSelect }: Choice): HTMLElement {
+  const row = el('div', 'hud-choice');
+  row.setAttribute('role', 'group');
+  row.setAttribute('aria-label', label);
+  row.append(el('span', undefined, label));
+  const buttons = options.map((option) => {
+    const b = button(option.label, () => {
+      for (const other of buttons) other.setAttribute('aria-pressed', String(other === b));
+      onSelect(option.id);
+    }, true);
+    b.dataset[key] = option.id;
+    b.setAttribute('aria-pressed', String(option.id === selected));
+    return b;
+  });
+  row.append(...buttons);
+  return row;
 }
 
 /** Heads-up display: live metrics, route progress, connection state, notices and the finish screen. */
@@ -133,24 +160,8 @@ export class Hud {
     bt.disabled = !o.bluetooth.ok;
     actions.append(bt, button('Simulation starten', o.onSimulation, true));
     card.append(actions);
-    if (o.light) {
-      const { options, selected, onSelect } = o.light;
-      const row = el('div', 'hud-choice');
-      row.setAttribute('role', 'group');
-      row.setAttribute('aria-label', 'Licht');
-      row.append(el('span', undefined, 'Licht'));
-      const buttons = options.map((option) => {
-        const b = button(option.label, () => {
-          for (const other of buttons) other.setAttribute('aria-pressed', String(other === b));
-          onSelect(option.id);
-        }, true);
-        b.dataset.light = option.id;
-        b.setAttribute('aria-pressed', String(option.id === selected));
-        return b;
-      });
-      row.append(...buttons);
-      card.append(row);
-    }
+    if (o.route) card.append(choiceRow('Strecke', 'route', o.route));
+    if (o.light) card.append(choiceRow('Licht', 'light', o.light));
     if (!o.bluetooth.ok) {
       const p = el('p', 'warn', BLUETOOTH_PROBLEM[o.bluetooth.reason]);
       p.dataset.notice = 'unsupported';

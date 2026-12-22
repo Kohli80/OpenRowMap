@@ -1,7 +1,10 @@
+import { isRouteId, type RouteId } from './route/routes';
 import { isLightMood, type LightMood } from './world/atmosphere';
 import { isQualityLevel, type QualityLevel } from './world/quality';
 
 export interface AppParams {
+  /** Route (`?route=london-thames`); undefined means the one chosen last. */
+  route: RouteId | undefined;
   /** Start the simulated rower right away, without the start screen (`?sim=1`). */
   sim: boolean;
   /** Simulation speed multiplier (`&speed=10`), 1-100. */
@@ -33,7 +36,9 @@ export function parseAppParams(search: string): AppParams {
   const quality = isQualityLevel(rawQuality) ? rawQuality : undefined;
   const rawLight = params.get('light')?.toLowerCase();
   const light = isLightMood(rawLight) ? rawLight : undefined;
+  const rawRoute = params.get('route')?.toLowerCase();
+  const route = isRouteId(rawRoute) ? rawRoute : undefined;
   const rawView = (params.get('view') ?? '').split(',').map(Number);
   const view = rawView.length === 6 && rawView.every(Number.isFinite) ? (rawView as [number, number, number, number, number, number]) : undefined;
-  return { sim: flag(params, 'sim'), speed, at, debug: flag(params, 'debug'), quality, light, view };
+  return { route, sim: flag(params, 'sim'), speed, at, debug: flag(params, 'debug'), quality, light, view };
 }

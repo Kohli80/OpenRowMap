@@ -1,6 +1,6 @@
 # OpenRowMap
 
-Row on an FTMS rowing machine (JOROTO MR380) and travel through a stylised 3D world of a real river: the Danube from Linz upstream to Ottensheim. Runs in Chrome on an Android tablet via Web Bluetooth.
+Row on an FTMS rowing machine (JOROTO MR380) and travel through a stylised 3D world of a real river: the Danube from Linz upstream to Ottensheim, or the Thames through London from Westminster Bridge to Tower Bridge. Runs in Chrome on an Android tablet via Web Bluetooth.
 
 The plan lives in the OpenSpec change [`add-danube-rowing-mvp`](openspec/changes/add-danube-rowing-mvp/).
 
@@ -104,6 +104,20 @@ npm run build:route -- linz-ottensheim
 - **Cycle paths:** OSM cycleways and ways with `bicycle=designated`, on land within 300 m of the rowing path, without bridges and tunnels, joined into lines of at least 300 m (`paths.json`). The app lets cyclists ride on them.
 - **Cache:** downloads are cached in `tools/build-route/cache/` (not committed), so rebuilds run offline. Delete the folder to fetch fresh data.
 
+### City route: the Thames in London
+
+`london-thames` runs 4.1 km from 100 m before Westminster Bridge to 100 m after Tower Bridge, under eleven bridges. It has its own build, because the sights matter more here than the landscape and there is no laser scan or free aerial photo in it:
+
+```powershell
+npm run build:city -- london-thames
+```
+
+- **Definition:** [tools/build-route/routes/london-thames.city.json](tools/build-route/routes/london-thames.city.json) lists the bridges in rowing order (ends, width, deck heights, style and colours), the London Eye, corrected tags, elements to leave out, water colour and ship lanes.
+- **Buildings:** OSM building parts ([Simple 3D Buildings](https://wiki.openstreetmap.org/wiki/Simple_3D_Buildings)) with their own heights, roof shapes, colours and materials (`parts.bin`), for example the Palace of Westminster, St Paul's, the Shard, the Tower of London and HMS Belfast. Other buildings are drawn as on the Danube. Moored ships and pontoons, which OSM maps only as outlines, get a simple hull or pier.
+- **Own models:** the bridges (`src/world/cityBridges.ts`) and the London Eye (`src/world/wheel.ts`). Piers stand where OSM maps them, else at even spans.
+- **Ground:** a picture drawn from OSM (roads, parks, squares, roofs), not a photo. Embankment walls replace stones and reeds.
+- **Simplified:** the tidal Thames has one fixed level (2.2 m above sea level). Bridge deck heights are estimates. Building heights without a tag are guessed from the building type. Facades are generic windows, not the real ones.
+
 Data sources:
 
 | Data | Source | Licence |
@@ -111,6 +125,8 @@ Data sources:
 | River centreline (`waterway=river`) and water areas (`natural=water` + `water=river`) | OpenStreetMap via the Overpass API (with mirror fallback) | © OpenStreetMap contributors, ODbL |
 | Orthophoto | [basemap.at](https://basemap.at) `bmaporthofoto30cm`, WMTS tiles at zoom 14 (base) and 17 (detail), at most 4 requests at once | © basemap.at, CC BY 4.0 |
 | Terrain, trees and building heights (laser scan) | [BEV](https://data.bev.gv.at) airborne laser scan, surface (DSM) and terrain (DTM) models at 1 m, Cloud Optimized GeoTIFF in EPSG:3035, read by byte range | © BEV – Bundesamt für Eich- und Vermessungswesen, CC BY 4.0 |
+| London: buildings, river, roads, trees, parks | OpenStreetMap via the Overpass API | © OpenStreetMap contributors, ODbL |
+| London: elevation | [Terrain Tiles on AWS](https://registry.opendata.aws/terrain-tiles/) (Mapzen), Terrarium tiles at zoom 14 | contains Environment Agency information © Environment Agency and database right |
 | Elevation | [Terrain Tiles on AWS](https://registry.opendata.aws/terrain-tiles/) (Mapzen), Terrarium tiles at zoom 13. In Austria they are based on the DGM Österreich (10 m). | © offene Daten Österreichs – Digitales Geländemodell (DGM) Österreich, CC BY 3.0 AT |
 
 The attribution is stored in `route.json` and shown in the app.
@@ -118,6 +134,8 @@ The attribution is stored in `route.json` and shown in the app.
 ### Using the app
 
 Opening the app shows a start screen with **Rudergerät verbinden** (Web Bluetooth, FTMS) and **Simulation starten**. Starting a session switches to fullscreen and landscape and keeps the screen awake, where the browser allows it. The HUD shows pace /500m, stroke rate, distance, time and the distance remaining. The values sit in the corners, so the water behind the boat stays visible. At the end of the route a summary appears with **Neue Fahrt**. If the Bluetooth connection drops, the session pauses and offers **Neu verbinden**.
+
+The start screen offers the route (**Strecke**): **Donau: Linz** or **Themse: London**. Choosing one loads the page again with it, and the device remembers it.
 
 The start screen also offers the light: **Morgen** (mist over the water), **Mittag** and **Abend**. The choice is remembered on the device. Only colours, haze and brightness change; the sun direction stays, because the shadows in the orthophoto fit only that one.
 
@@ -140,6 +158,7 @@ Keyboard:
 | `?sim=1` | Start the simulated rower right away, without the start screen |
 | `&speed=N` | Simulation N times faster (1-100) |
 | `?at=3500` | Show the world standing at 3500 m along the route, without a rower, to check views |
+| `?route=london-thames` | Route for this visit: `linz-ottensheim` or `london-thames`; without it the one chosen last, at first the Danube |
 | `?light=morning` | Light mood for this visit: `morning`, `noon` or `evening` |
 | `?debug=1` | Overlay with frames per second, quality level, detail textures held, draw calls, triangles, trees, session state and raw rower data |
 | `?quality=low\|medium\|high` | Force a quality level and turn off the automatic adjustment |

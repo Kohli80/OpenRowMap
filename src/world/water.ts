@@ -377,8 +377,8 @@ export function buildWater(route: LoadedRoute, reflectionOn: boolean): Water {
       THREE.UniformsLib.fog,
       {
         time: { value: 0 },
-        riverColor: { value: RIVER_COLOR },
-        shallowColor: { value: SHALLOW_COLOR },
+        riverColor: { value: route.meta.waterColors ? new THREE.Color(route.meta.waterColors[0]) : RIVER_COLOR },
+        shallowColor: { value: route.meta.waterColors ? new THREE.Color(route.meta.waterColors[1]) : SHALLOW_COLOR },
         horizon: { value: HORIZON_COLOR },
         zenith: { value: ZENITH_COLOR },
         sunColor: { value: SUN_COLOR },
