@@ -1,0 +1,72 @@
+# Design
+
+## Context
+
+The build already reads the BEV laser scan surface model (DSM) and terrain model (DTM) block by block for the trees (`lib/cog.ts`, `lib/canopy.ts`), within 1 km of the path. The sun stands at azimuth 150°, 50° high, chosen to match the shadows in the basemap.at orthophotos. The terrain is a 20 m grid drawn in 1,280 m chunks, each textured with a base or detail orthophoto. Lights: a hemisphere light (1.9) and the sun (1.5), with no tone mapping.
+
+## Goals / Non-Goals
+
+**Goals:**
+- Visibly more depth and realism along the river.
+- No cost at runtime for what can be computed in the build.
+- Frame rate within 10 % of the previous build.
+
+**Non-Goals:**
+- Real-time shadows.
+- Screen-space ambient occlusion and post-processing passes.
+- Texture compression (KTX2), which is a separate change.
+
+## Decisions
+
+### G1: Shared sun
+`src/world/sun.ts` holds azimuth and elevation as plain numbers and the direction vector, without three.js, so the build can import it too.
+
+### G2: Ground occlusion in the detail imagery
+- **Source:** the raw canopy height (DSM − DTM) of each canopy chunk.
+- **Occluders:** cells above 2.5 m (crowns and buildings).
+- **Coverage:** the occluder mask, box-blurred twice with radius 2 m, which gives a soft fall-off of about 4 m.
+- **Light:** L = 1 − 0.45 × coverage. It fades out between 900 m and 1,000 m from the path, where the trees end.
+- **Bake:** the detail image of the chunk is rebuilt and multiplied by L, sampled bilinearly at each pixel centre.
+- **No cast shadows:** the photo was taken with the sun in the same direction, so it already shows them; adding them again would double them.
+
+### G3: Terrain at 10 m from the DTM
+- **Grid:** the route definition gets `cellSize: 10`. Imagery chunks stay 1,280 m, so `CHUNK_CELLS` = 1,280 / cell size, and the runtime derives its chunk cells from the detail chunk size.
+- **Heights:** the elevation tiles everywhere as before. Within 1.5 km of the path they are replaced by the DTM, read per 1,280 m chunk, sampled bilinearly as the mean of 9 points ±3 m around each vertex. The weight is 1 up to 1,300 m and falls to 0 at 1,500 m. Blocks are released after each chunk.
+- **Water:** the riverbed lowering runs after this, unchanged.
+
+### G4: Terrain level of detail
+- **Far chunks:** every chunk starts with a 20 m mesh (every second vertex).
+- **Near chunks:** chunks within 700 m of the camera get a 10 m mesh, built when needed and disposed beyond 900 m.
+- **No cracks:** on the four edges of a 10 m mesh, the vertices between two 20 m vertices take the mean of their neighbours, so the edge matches a 20 m neighbour exactly. Two 10 m neighbours agree as well.
+- **`heightAt`:** always uses the 10 m grid.
+
+### G5: Tone mapping and light balance
+- **Tone mapping:** ACES filmic, with exposure chosen so the mean brightness of the terrain stays about the same. AgX was considered, but it desaturates the already pale photo.
+- **Lights:** hemisphere light lower, sun higher, so the ratio of sunlit to shaded faces grows from about 1.4 to about 2.
+- **Sky and fog:** both stay without tone mapping. Three.js applies fog after tone mapping, so the far haze still matches the sky at the horizon.
+
+### G6: Shallow water near the banks
+- **Shore distance:** at load, each water vertex gets its distance to the nearest boundary vertex of the water mesh (edges used by one triangle), via a bucket grid. It is stored as a vertex attribute.
+- **Colour:** within 25 m of the shore, the river colour turns towards a lighter, murky green-brown, and the reflection weakens a little.
+- **Waves:** they calm down to 40 % within 10 m of the shore.
+
+### G7: Sky and clouds
+- **Gradient:** a brighter, warmer haze towards the sun and a deeper zenith.
+- **Clouds:** on a plane 1,500 m up, projected along the view ray. Two lookups in the meadow noise texture, with coverage thresholded and drifting with time, fading towards the horizon.
+- **Reflection:** the water reflection pass draws the sky dome, so it mirrors the clouds. Without reflection, the water's analytic sky stays cloudless; this is accepted.
+
+### G8: Building heights from the laser scan
+- **Footprints:** the OSM buildings of the corridor are grouped by 1,280 m chunk.
+- **Per chunk:** the DSM and DTM blocks are preloaded, and the height above ground (DSM − DTM) is sampled at a 1 m lattice inside each footprint, using only points at least 1 m inside the outline.
+- **Height:** the 90th percentile, if at least 4 points were sampled.
+- **Use:** the measured height replaces the estimate from levels or building type. A tagged `height` still wins. Values below 2 m (demolished, or not built yet at the scan) or above 200 m are ignored.
+
+## Risks / Trade-offs
+
+- **More data:** DTM and DSM blocks out to 1.5 km add about 150 MB to the cache on the first build.
+- **Triangles:** the 10 m terrain near the camera adds 4 × 24k triangles at most, also in the reflection pass. Mitigation: the radius is tuned against the fps measurement.
+- **Tone mapping** changes all colours, so the building and tree colours need a check in screenshots.
+
+## Open Questions
+
+None.
