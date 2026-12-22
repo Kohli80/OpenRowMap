@@ -39,6 +39,10 @@ Web Bluetooth needs a secure context. The tablet opens the PC's dev server as `l
 
 `adb reverse` is lost when the cable is unplugged. Run it again after reconnecting.
 
+### GitHub Pages
+
+Every push to `main` runs the tests, builds the app and publishes `dist/` to GitHub Pages ([.github/workflows/pages.yml](.github/workflows/pages.yml)). Pages serves over HTTPS, so Bluetooth and the screen wake lock work there without a cable. Set it up once in the repository under *Settings > Pages > Build and deployment > Source: GitHub Actions*. For a private repository this needs a paid GitHub plan.
+
 ### Simulated rower
 
 Append `?sim=1` to the URL to drive the app with a simulated rower instead of Bluetooth, for example `http://localhost:5173/?sim=1`. `&speed=10` runs the simulation ten times faster to check a whole route quickly (maximum 100).
