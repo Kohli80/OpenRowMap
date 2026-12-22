@@ -2,7 +2,9 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { LoadedRoute } from '../route/route';
 import type { Building, Crossing } from '../route/routeFormat';
+import { appendBridgeStructures } from './bridgeStyles';
 import { appendBuilding, emptyArrays } from './buildings';
+import { Mesher } from './mesher';
 
 const DECK_THICKNESS = 1.6;
 const RAILING_HEIGHT = 1.1;
@@ -131,6 +133,8 @@ export function buildCrossings(route: LoadedRoute, groundAt: (x: number, z: numb
     }
     if (c.kind === 'bridge') {
       for (const p of pierPositions(c, groundAt, distanceToPath)) {
+        // Styled bridges bring their own river piers, pylons or none (add-linz-landmarks L6); keep the land piers.
+        if (c.style && groundAt(p.x, p.z) < c.waterLevel) continue;
         const pier = new THREE.BoxGeometry(PIER_LENGTH, p.top - p.bottom, c.width * 0.7);
         pier.applyMatrix4(
           new THREE.Matrix4().compose(
@@ -145,6 +149,9 @@ export function buildCrossings(route: LoadedRoute, groundAt: (x: number, z: numb
   }
 
   const material = new THREE.MeshLambertMaterial({ vertexColors: true });
+  const structures = new Mesher();
+  appendBridgeStructures(structures, route.crossings, groundAt, (x, z) => distanceToPath(x, z) > PIER_CLEARANCE);
+  if (structures.indices.length > 0) group.add(new THREE.Mesh(structures.geometry(), material));
   if (parts.length > 0) {
     const merged = mergeGeometries(parts);
     if (merged) group.add(new THREE.Mesh(merged, material));

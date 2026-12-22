@@ -84,8 +84,19 @@ describe('Linz-Ottensheim crossings', () => {
     expect(crossings.some((c) => c.kind === 'dam' && /Ottensheim-Wilhering/.test(c.name ?? ''))).toBe(true);
   });
 
-  it('spans the Nibelungenbruecke over the boat at 0 m (7.2)', () => {
-    const start = path.poseAt(0);
+  it('spans the Nibelungenbruecke over the boat about 2 km after the start (7.2; add-linz-landmarks 1.1)', () => {
+    // The route starts 2 km below the bridge; find where the boat passes under it.
+    const under = (d: number) => {
+      const p = path.poseAt(d);
+      return Math.min(
+        ...crossings
+          .filter((c) => c.name === 'Nibelungenbrücke')
+          .flatMap((c) => c.points.slice(1).map(([bx, bz], i) => Math.hypot(p.x - (bx + c.points[i][0]) / 2, p.z - (bz + c.points[i][1]) / 2))),
+      );
+    };
+    let at = 1800;
+    for (let d = 1800; d <= 2200; d += 5) if (under(d) < under(at)) at = d;
+    const start = path.poseAt(at);
     const distToBridge = Math.min(
       ...crossings
         .filter((c) => c.name === 'Nibelungenbrücke')

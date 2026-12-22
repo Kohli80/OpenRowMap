@@ -56,7 +56,7 @@ npm run build:route -- linz-ottensheim
 ```
 
 - **Definition:** [tools/build-route/routes/linz-ottensheim.json](tools/build-route/routes/linz-ottensheim.json) holds the start and end points, search area, corridor width, grid size and expected length.
-- **Output:** `public/routes/linz-ottensheim/`, containing `route.json` (metadata and attribution, format version 3), `path.bin`, `terrain.bin`, `water.bin`, `buildings.bin`, `vegetation.bin`, `crossings.json` and `ortho/` (`base.jpg` for the whole terrain at 8 m per pixel, `detail/<row>_<col>.jpg` at 0.8 m per pixel for 1,280 m chunks within 1.5 km of the river). The app loads the detail images while rowing.
+- **Output:** `public/routes/linz-ottensheim/`, containing `route.json` (metadata and attribution, format version 4), `path.bin`, `terrain.bin`, `water.bin`, `buildings.bin`, `vegetation.bin`, `crossings.json`, `landmarks.json` and `ortho/` (`base.jpg` for the whole terrain at 8 m per pixel, `detail/<row>_<col>.jpg` at 0.8 m per pixel for 1,280 m chunks within 1.5 km of the river). The app loads the detail images while rowing.
 - **Checks:** the script prints checks (length, start/end, path on water, water level, heights, size budget: at most 10 MB loaded at start-up and 60 MB in total) and exits with an error if one fails.
 - **Debug output:** `tools/build-route/cache/<id>/preview.png` is a top-down view with terrain, water and route. `debug.geojson` can be opened in geojson.io. `ortho-base.jpg` shows the OSM river outline (red) and the route (yellow) over the photo, `ortho-check.jpg` the outline over the detail image at the start, to check the alignment.
 - **Building appearance:** for each OSM building the build stores kind, storeys, roof shape, roof height and wall colour (`tools/build-route/lib/buildings.ts`):
@@ -67,6 +67,23 @@ npm run build:route -- linz-ottensheim
   - **Roof height:** `roof:height`, else `roof:levels` × 2.5 m, else from a 38° pitch, at 1.5–6 m. The walls stay at least 2.5 m tall.
   - **Wall colour:** `building:colour` (`#rgb`, `#rrggbb` or a colour name; strong colours are softened), otherwise plaster tones, or grey and metal tones for industrial buildings and sheds, chosen by the OSM id.
   - **In the app:** pitched roofs carry the orthophoto. Walls show one row of windows per storey, with shop windows on some ground floors, and the windows fade with distance. Industrial buildings, garages and sheds have no window rows, and churches have tall windows. Walls get darker towards the ground and into inside corners.
+- **Start:** the route starts on the Danube 2 km below the Nibelungenbrücke, just below the VOEST-Brücke, so the rower passes under the VOEST-Brücke, the Eisenbahnbrücke and the Nibelungenbrücke along the Linz river front. The check "bridge order" requires the VOEST-Brücke within the first 600 m and the Nibelungenbrücke at 1.8–2.2 km.
+- **Landmarks:** [tools/build-route/routes/linz-ottensheim.landmarks.json](tools/build-route/routes/linz-ottensheim.landmarks.json) is a hand-written list:
+  - **`buildings`:** OSM elements (`w<id>` or `r<id>`) drawn with their own model instead of the generic building (up to 2.5 km from the river):
+    - `lentos`: a glass box with an open passage;
+    - `aec`: glass with a slowly changing glowing facade;
+    - `bruckner`: a glass front;
+    - `rathaus`: stepped terraces with green roofs;
+    - `stone`: walls in the given colour with a hipped roof.
+  - **`churches`:** every OSM church, cathedral and chapel gets a tower at the west end of its footprint, with a pointed spire, a pyramid roof or an onion dome. This list overrides tower height, spire, twin towers or no tower (`tower: 0`), for example the Mariendom at 134.8 m.
+  - **`bridges`:** gives crossings a structure by name, or by a point and radius for bridges without a name in OSM:
+    - `girder`: steel side girders with stone piers (Nibelungenbrücke);
+    - `arch`: steel arches above the deck (Eisenbahnbrücke);
+    - `cableStayed`: a pylon at the bank with harp cables (VOEST-Brücke and its bypass bridges);
+    - `suspension`: cables anchored in the slopes, without pylons (Donautalbrücke);
+    - `weir`: gate houses on the weir (Kraftwerk Ottensheim-Wilhering).
+
+  No pier or pylon stands within 25 m of the rowing path. A typo in the list stops the build; an element that is not found prints a warning.
 - **Cache:** downloads are cached in `tools/build-route/cache/` (not committed), so rebuilds run offline. Delete the folder to fetch fresh data.
 
 Data sources:

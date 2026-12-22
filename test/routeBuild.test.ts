@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { PATH_STRIDE, type RouteMeta } from '../src/route/routeFormat';
 import { makeProjection, pointInRing, type Vec2 } from '../tools/build-route/lib/geo.ts';
+import { pathDistanceAt } from '../tools/build-route/lib/crossings.ts';
 import { assembleRings } from '../tools/build-route/lib/osm.ts';
 import { chaikin, resample, shortestPath, smoothWaterLevel, trimEnd } from '../tools/build-route/lib/path.ts';
 import { clipRing, rasterise, subdivide, triangulate } from '../tools/build-route/lib/water.ts';
@@ -115,10 +116,10 @@ describe('built Linz-Ottensheim asset', () => {
 
   it('runs upstream from Linz to Ottensheim (west)', () => {
     const endX = path[(meta.path.samples - 1) * PATH_STRIDE];
-    expect(path[0]).toBeCloseTo(0, -2); // starts at the origin (Linz)
+    expect(Math.hypot(path[0], path[1])).toBeLessThan(150); // starts at the origin, below the VOEST-Brücke in Linz
     expect(endX).toBeLessThan(-9000); // Ottensheim lies ~10 km west
-    expect(meta.length).toBeGreaterThan(11000);
-    expect(meta.length).toBeLessThan(15000);
+    expect(meta.length).toBeGreaterThan(13000);
+    expect(meta.length).toBeLessThan(16000);
   });
 
   it('has plausible terrain heights and attribution (5.3)', () => {
@@ -126,5 +127,19 @@ describe('built Linz-Ottensheim asset', () => {
     expect(meta.terrain.maxHeight).toBeGreaterThan(450);
     expect(meta.attribution.join(' ')).toMatch(/OpenStreetMap/);
     expect(meta.attribution.join(' ')).toMatch(/Geländemodell/);
+  });
+});
+
+describe('bridge order check (add-linz-landmarks 1.2)', () => {
+  const samples = [0, 1, 2, 3, 4].map((i) => ({ x: i * 100, z: 0, d: i * 100 }));
+
+  it('finds the distance along the path where a bridge crosses it', () => {
+    expect(pathDistanceAt(samples, [{ x: 250, z: -50 }, { x: 250, z: 50 }])).toBeCloseTo(250, 6);
+    expect(pathDistanceAt(samples, [{ x: 120, z: -50 }, { x: 140, z: 0.5 }, { x: 160, z: 50 }])).toBeGreaterThan(120);
+  });
+
+  it('returns the first crossing, and undefined for a bridge beside the path', () => {
+    expect(pathDistanceAt(samples, [{ x: 350, z: -50 }, { x: 350, z: 50 }, { x: 50, z: 50 }, { x: 50, z: -50 }])).toBeCloseTo(50, 6);
+    expect(pathDistanceAt(samples, [{ x: 100, z: 20 }, { x: 300, z: 30 }])).toBeUndefined();
   });
 });

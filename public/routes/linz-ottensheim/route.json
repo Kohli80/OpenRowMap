@@ -1,12 +1,12 @@
 {
-  "version": 3,
+  "version": 4,
   "id": "linz-ottensheim",
   "name": "Donau: Linz – Ottensheim",
-  "length": 11578.9,
+  "length": 13488,
   "start": {
-    "label": "Linz, Nibelungenbrücke",
-    "lat": 48.30775,
-    "lon": 14.28525
+    "label": "Linz, unterhalb der VOEST-Brücke",
+    "lat": 48.321202,
+    "lon": 14.303256
   },
   "end": {
     "label": "Kraftwerk Ottensheim-Wilhering",
@@ -14,39 +14,39 @@
     "lon": 14.147772
   },
   "origin": {
-    "lat": 48.30775,
-    "lon": 14.28525
+    "lat": 48.321202,
+    "lon": 14.303256
   },
   "path": {
     "file": "path.bin",
-    "samples": 2317,
-    "spacing": 4.9995
+    "samples": 2699,
+    "spacing": 4.9993
   },
   "terrain": {
     "file": "terrain.bin",
-    "width": 752,
+    "width": 815,
     "height": 397,
     "cellSize": 20,
-    "minX": -12540,
-    "minZ": -5120,
+    "minX": -13860,
+    "minZ": -3620,
     "heightScale": 0.05,
     "heightOffset": 246,
-    "minHeight": 246.1,
-    "maxHeight": 681.7
+    "minHeight": 246.4,
+    "maxHeight": 682
   },
   "water": {
     "file": "water.bin",
-    "vertexCount": 22931,
-    "indexCount": 132864
+    "vertexCount": 26714,
+    "indexCount": 154800
   },
   "ortho": {
-    "minX": -12540,
-    "minZ": -5120,
-    "sizeX": 15020,
+    "minX": -13860,
+    "minZ": -3620,
+    "sizeX": 16280,
     "sizeZ": 7920,
     "base": {
       "file": "ortho/base.jpg",
-      "width": 1878,
+      "width": 2035,
       "height": 990
     },
     "detail": {
@@ -83,6 +83,18 @@
           5
         ],
         [
+          1,
+          9
+        ],
+        [
+          1,
+          10
+        ],
+        [
+          1,
+          11
+        ],
+        [
           2,
           0
         ],
@@ -127,6 +139,10 @@
           10
         ],
         [
+          2,
+          11
+        ],
+        [
           3,
           0
         ],
@@ -171,6 +187,10 @@
           10
         ],
         [
+          3,
+          11
+        ],
+        [
           4,
           1
         ],
@@ -205,6 +225,10 @@
         [
           4,
           10
+        ],
+        [
+          4,
+          11
         ],
         [
           5,
@@ -235,18 +259,22 @@
   },
   "buildings": {
     "file": "buildings.bin",
-    "count": 12748
+    "count": 15898
   },
   "vegetation": {
     "file": "vegetation.bin",
-    "width": 1503,
+    "width": 1629,
     "height": 793,
-    "minX": -12540,
-    "minZ": -5120,
+    "minX": -13860,
+    "minZ": -3620,
     "cellSize": 10
   },
   "crossings": {
     "file": "crossings.json"
+  },
+  "landmarks": {
+    "file": "landmarks.json",
+    "count": 59
   },
   "attribution": [
     "© OpenStreetMap contributors (ODbL)",

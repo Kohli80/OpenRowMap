@@ -61,6 +61,8 @@ export function buildingHeight(tags: Record<string, string>): number {
 export interface OsmBuilding {
   /** OSM way or relation id, for a stable palette colour. */
   id: number;
+  /** OSM element as "w<id>" or "r<id>", for the landmark list. */
+  osm: string;
   tags: Record<string, string>;
   /** Closed rings in lon/lat; the first is the outer ring. */
   rings: LonLat[][];
@@ -79,7 +81,7 @@ export async function fetchBuildings(cacheDir: string, bbox: BBox): Promise<OsmB
     if (SKIPPED.has(tags.building) || tags.location === 'underground') continue;
     if (e.type === 'way') {
       const ring = e.geometry.map((g) => ({ lon: g.lon, lat: g.lat }));
-      if (ring.length >= 4) out.push({ id: e.id, tags, rings: [ring] });
+      if (ring.length >= 4) out.push({ id: e.id, osm: `w${e.id}`, tags, rings: [ring] });
       continue;
     }
     const segs = (role: string) =>
@@ -89,7 +91,7 @@ export async function fetchBuildings(cacheDir: string, bbox: BBox): Promise<OsmB
     const outers = assembleRings(segs('outer'));
     const inners = assembleRings(segs('inner'));
     // Inner rings go with the first outer ring; multipolygon buildings with several outers are rare.
-    outers.forEach((outer, i) => out.push({ id: e.id, tags, rings: i === 0 ? [outer, ...inners] : [outer] }));
+    outers.forEach((outer, i) => out.push({ id: e.id, osm: `r${e.id}`, tags, rings: i === 0 ? [outer, ...inners] : [outer] }));
   }
   return out;
 }

@@ -8,9 +8,15 @@ const ATTEMPTS_PER_URL = 3;
 /**
  * Fetches a URL (GET, or POST with a form body) and caches the bytes on disk.
  * `urls` are equivalent mirrors tried in order; the cache key uses the first one,
- * so a response from any mirror is reused on the next run.
+ * so a response from any mirror is reused on the next run. alid rejects answers that report an error
+ * with status 200 (some Overpass mirrors do), so they are neither cached nor returned.
  */
-export async function fetchCached(cacheDir: string, urls: string | string[], form?: Record<string, string>): Promise<Buffer> {
+export async function fetchCached(
+  cacheDir: string,
+  urls: string | string[],
+  form?: Record<string, string>,
+  valid: (bytes: Buffer) => boolean = () => true,
+): Promise<Buffer> {
   const list = Array.isArray(urls) ? urls : [urls];
   mkdirSync(cacheDir, { recursive: true });
   const key = createHash('sha1').update(list[0]).update(JSON.stringify(form ?? null)).digest('hex');
@@ -28,8 +34,12 @@ export async function fetchCached(cacheDir: string, urls: string | string[], for
         });
         if (res.ok) {
           const bytes = Buffer.from(await res.arrayBuffer());
-          writeFileSync(file, bytes);
-          return bytes;
+          if (valid(bytes)) {
+            writeFileSync(file, bytes);
+            return bytes;
+          }
+          errors.push(`${url}: invalid response`);
+          break;
         }
         errors.push(`${url}: ${res.status} ${res.statusText}`);
         // Overloaded servers answer 429/5xx: back off and retry. Other errors will not improve.

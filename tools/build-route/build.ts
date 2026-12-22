@@ -2,14 +2,16 @@
 //   node tools/build-route/build.ts linz-ottensheim
 // Downloads are cached in tools/build-route/cache/, so re-runs work offline.
 
-import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PATH_STRIDE, ROUTE_FORMAT_VERSION, detailFile, encodeBuildings, type Building, type Crossing, type OrthoMeta, type RouteMeta, type RoutePoint } from '../../src/route/routeFormat.ts';
+import { PATH_STRIDE, ROUTE_FORMAT_VERSION, detailFile, encodeBuildings, type Building, type Crossing, type Landmark, type OrthoMeta, type RouteMeta, type RoutePoint } from '../../src/route/routeFormat.ts';
 import { checkBudget, formatMB, type AssetFile } from './lib/budget.ts';
-import { buildingHeight, buildingKind, chooseRoof, fetchBuildings, parseColour, placeOnTerrain, storeyCount, wallColour, withinCorridor } from './lib/buildings.ts';
-import { clipToWater, crossesWater, crossingHeights, crossingWidth, fetchCrossings } from './lib/crossings.ts';
+import { buildingHeight, buildingKind, chooseRoof, fetchBuildings, parseColour, parseMetres, placeOnTerrain, storeyCount, wallColour, withinCorridor } from './lib/buildings.ts';
+import { clipToWater, crossesWater, crossingHeights, crossingWidth, fetchCrossings, pathDistanceAt } from './lib/crossings.ts';
 import { loadTerrarium } from './lib/dem.ts';
+import { CHURCH_BUILDINGS, churchWallHeight, hexColour, placeTower, styleCrossings, validateLandmarkList, type LandmarkList } from './lib/landmarks.ts';
+import { minAreaRect } from '../../src/route/footprint.ts';
 import { dist, makeProjection, pointInRing, type LonLat, type Vec2 } from './lib/geo.ts';
 import { fetchRiverAreas, fetchRiverLines, toPolygons, type BBox } from './lib/osm.ts';
 import { chaikin, nearestNode, resample, shortestPath, smoothWaterLevel, trimEnd, type PathSample } from './lib/path.ts';
@@ -56,6 +58,8 @@ const ORTHO_DETAIL_PIXELS = 1600;
 const DETAIL_RADIUS = 1500;
 /** Buildings, trees and crossings are kept within this distance of the path (spec route-data). */
 const CORRIDOR = 1500;
+/** Listed landmarks may stand further from the river (add-linz-landmarks L2). */
+const LANDMARK_CORRIDOR = 2500;
 /** Vegetation mask resolution in metres. */
 const VEGETATION_CELL = 10;
 
@@ -71,6 +75,11 @@ async function main(): Promise<void> {
   mkdirSync(debugDir, { recursive: true });
   mkdirSync(outDir, { recursive: true });
   console.log(`Building route ${def.id}: ${def.name}`);
+  const landmarkFile = join(here, 'routes', `${id}.landmarks.json`);
+  const landmarkList: LandmarkList = existsSync(landmarkFile)
+    ? JSON.parse(readFileSync(landmarkFile, 'utf8'))
+    : { buildings: [], churches: {}, bridges: [] };
+  validateLandmarkList(landmarkList);
 
   const proj = makeProjection(def.start);
   const startLocal = proj.toLocal(def.start);
@@ -229,10 +238,57 @@ async function main(): Promise<void> {
   const buildings: Building[] = [];
   const roofCounts = { flat: 0, gabled: 0, hipped: 0 };
   let taggedColours = 0;
+  const landmarks: Landmark[] = [];
+  const landmarkEntries = new Map(landmarkList.buildings.map((e) => [e.osm, e]));
+  const foundLandmarks = new Set<string>();
+  const toPairs = (r: Vec2[]): Array<[number, number]> => r.map((p) => [round(p.x, 2), round(p.z, 2)]);
   for (const b of await fetchBuildings(join(cache, 'osm'), corridorBox)) {
     const rings = b.rings.map((r) => openRing(r.map(proj.toLocal)));
     const outer = rings[0];
-    if (outer.length < 3 || !outer.every(insideGrid) || !withinCorridor(outer, distanceToPath, CORRIDOR)) continue;
+    // Listed landmarks are seen from further away (e.g. the Pöstlingbergkirche on its hill).
+    const listed = landmarkEntries.has(b.osm) || b.osm in landmarkList.churches;
+    if (outer.length < 3 || !outer.every(insideGrid) || !withinCorridor(outer, distanceToPath, listed ? LANDMARK_CORRIDOR : CORRIDOR)) continue;
+    // Landmarks and churches get their own model instead of the generic extrusion (add-linz-landmarks L2, L3).
+    const entry = landmarkEntries.get(b.osm);
+    const flat = outer.flatMap((p) => [p.x, p.z]);
+    const keptRings = rings.filter((r) => r.length >= 3).map(toPairs);
+    if (entry) {
+      foundLandmarks.add(b.osm);
+      const height = entry.height ?? buildingHeight(b.tags);
+      const { base, top } = placeOnTerrain(outer, height, terrainAt);
+      landmarks.push({
+        kind: entry.kind,
+        ...(b.tags.name ? { name: b.tags.name } : {}),
+        rings: keptRings,
+        base: round(base, 1),
+        top: round(top, 1),
+        roofHeight: entry.roofHeight ?? 0,
+        color: entry.color ? hexColour(entry.color) : wallColour(b.tags, buildingKind(b.tags), b.id),
+        ...(entry.params ? { params: entry.params } : {}),
+      });
+      continue;
+    }
+    if (CHURCH_BUILDINGS.has(b.tags.building)) {
+      const override = landmarkList.churches[b.osm];
+      if (override) foundLandmarks.add(b.osm);
+      const rect = minAreaRect(flat);
+      const tagged = parseMetres(b.tags.height);
+      const roofHeight = Math.min(rect.halfWidth * Math.tan((50 * Math.PI) / 180), 16);
+      const wall = tagged !== undefined ? Math.max(4, tagged - roofHeight) : churchWallHeight(b.tags.building, rect.halfLength * 2);
+      const { base, top } = placeOnTerrain(outer, wall, terrainAt);
+      const tower = placeTower(flat, b.tags.building, b.id, override);
+      landmarks.push({
+        kind: 'church',
+        ...(b.tags.name ? { name: b.tags.name } : {}),
+        rings: keptRings,
+        base: round(base, 1),
+        top: round(top, 1),
+        roofHeight: round(roofHeight, 1),
+        color: wallColour(b.tags, 'religious', b.id),
+        ...(tower ? { tower } : {}),
+      });
+      continue;
+    }
     const kind = buildingKind(b.tags);
     const choice = chooseRoof(b.tags, outer.flatMap((p) => [p.x, p.z]), buildingHeight(b.tags));
     const { base, top } = placeOnTerrain(outer, choice.height, terrainAt);
@@ -250,6 +306,11 @@ async function main(): Promise<void> {
     });
   }
   writeFileSync(join(outDir, 'buildings.bin'), Buffer.from(encodeBuildings(buildings).buffer));
+  writeFileSync(join(outDir, 'landmarks.json'), JSON.stringify(landmarks) + '\n');
+  const missingLandmarks = [...landmarkEntries.keys(), ...Object.keys(landmarkList.churches)].filter((osm) => !foundLandmarks.has(osm));
+  for (const osm of missingLandmarks) console.warn(`  WARNING: landmark ${osm} not found among the buildings in the corridor`);
+  const churches = landmarks.filter((l) => l.kind === 'church');
+  console.log(`  landmarks: ${landmarks.length - churches.length} named, ${churches.length} churches (${churches.filter((c) => c.tower).length} with towers)`);
   const pitchedShare = buildings.length ? (roofCounts.gabled + roofCounts.hipped) / buildings.length : 0;
   console.log(`  buildings: ${buildings.length} within ${CORRIDOR} m of the path; roofs ${roofCounts.gabled} gabled, ${roofCounts.hipped} hipped, ${roofCounts.flat} flat; ${taggedColours} with a tagged colour`);
 
@@ -334,6 +395,11 @@ async function main(): Promise<void> {
       });
     }
   }
+  const styledCrossings = styleCrossings(crossings, landmarkList, proj.toLocal);
+  for (const b of landmarkList.bridges) {
+    if (!crossings.some((c) => c.style === b.style && (b.name ? c.name === b.name : true))) console.warn(`  WARNING: bridge ${b.name ?? b.near?.join(',')} matched no crossing`);
+  }
+  console.log(`  bridge styles: ${styledCrossings} crossings styled`);
   writeFileSync(join(outDir, 'crossings.json'), JSON.stringify(crossings) + '\n');
   const crossingNames = [...new Set(crossings.map((c) => `${c.kind} ${c.name ?? '(unnamed)'}`))];
   console.log(`  crossings: ${crossings.length} ways: ${crossingNames.join(', ')}`);
@@ -383,6 +449,7 @@ async function main(): Promise<void> {
     buildings: { file: 'buildings.bin', count: buildings.length },
     vegetation: { file: 'vegetation.bin', ...vegGrid },
     crossings: { file: 'crossings.json' },
+    landmarks: { file: 'landmarks.json', count: landmarks.length },
     attribution: ATTRIBUTION,
   };
   writeFileSync(join(outDir, 'route.json'), JSON.stringify(meta, null, 2) + '\n');
@@ -415,6 +482,17 @@ async function main(): Promise<void> {
     }
   });
 
+  // Where the named bridges cross the path (add-linz-landmarks L1).
+  const bridgeAt = (re: RegExp) => {
+    const ds = crossings.filter((c) => c.kind === 'bridge' && re.test(c.name ?? '')).map((c) => pathDistanceAt(samples, c.points.map(([x, z]) => ({ x, z }))));
+    const hits = ds.filter((d): d is number => d !== undefined);
+    return hits.length ? Math.min(...hits) : undefined;
+  };
+  const voestAt = bridgeAt(/^VOEST-Brücke$/);
+  const nibelungenAt = bridgeAt(/Nibelungen/);
+  const bridgeOrderOk = voestAt !== undefined && voestAt < 600 && nibelungenAt !== undefined && nibelungenAt >= 1800 && nibelungenAt <= 2200;
+  const formatAt = (d: number | undefined) => (d === undefined ? 'missing' : `${d.toFixed(0)} m`);
+
   const budget = checkBudget(listAssetFiles(outDir));
   const checks: Array<[string, boolean, string]> = [
     ['route length', length >= def.expectedLength[0] && length <= def.expectedLength[1], `${(length / 1000).toFixed(2)} km`],
@@ -424,7 +502,7 @@ async function main(): Promise<void> {
     ['water rises upstream', waterLevel[waterLevel.length - 1] >= waterLevel[0], `${waterLevel[0].toFixed(1)} -> ${waterLevel[waterLevel.length - 1].toFixed(1)} m`],
     ['heights plausible', minH > 150 && maxH > 450 && maxH < 1200, `${minH.toFixed(0)} .. ${maxH.toFixed(0)} m`],
     ['path clear of dams', clearOfDams(samples, crossings), 'no dam or weir within 8 m of the path'],
-    ['start bridge', crossings.some((c) => c.kind === 'bridge' && /Nibelungen/.test(c.name ?? '')), crossingNames.filter((n) => /Nibelungen/.test(n)).join(', ') || 'missing'],
+    ['bridge order', bridgeOrderOk, `VOEST-Brücke at ${formatAt(voestAt)}, Nibelungenbrücke at ${formatAt(nibelungenAt)} (expected < 600 m and 1800-2200 m)`],
     ['vegetation', vegCells > 10000, `${vegCells} cells`],
     ['buildings', buildings.length > 1000, `${buildings.length}`],
     [

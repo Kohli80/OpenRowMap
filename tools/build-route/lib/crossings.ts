@@ -125,3 +125,26 @@ export function crossingHeights(kind: CrossingKind, line: Vec2[], groundAt: (p: 
   const minimum = kind === 'bridge' ? waterLevel + BRIDGE_CLEARANCE : waterLevel + 1;
   return along.map((s) => Math.max(minimum, h0 + ((h1 - h0) * s) / total));
 }
+
+/**
+ * Distance along the path where a crossing line first crosses it, or undefined if it does not.
+ * Used for the "bridge order" check (add-linz-landmarks L1).
+ */
+export function pathDistanceAt(samples: Array<Vec2 & { d: number }>, line: Vec2[]): number | undefined {
+  let best: number | undefined;
+  for (let i = 1; i < samples.length; i++) {
+    const a = samples[i - 1];
+    const b = samples[i];
+    for (let j = 1; j < line.length; j++) {
+      const c = line[j - 1];
+      const d = line[j];
+      if (!segmentsIntersect(a, b, c, d)) continue;
+      // Parameter t along a-b of the intersection.
+      const den = (b.x - a.x) * (d.z - c.z) - (b.z - a.z) * (d.x - c.x);
+      const t = ((c.x - a.x) * (d.z - c.z) - (c.z - a.z) * (d.x - c.x)) / den;
+      const at = a.d + (b.d - a.d) * t;
+      if (best === undefined || at < best) best = at;
+    }
+  }
+  return best;
+}

@@ -1,0 +1,33 @@
+{
+  "buildings": [
+    { "osm": "w13959723", "kind": "lentos", "height": 20, "params": { "passage": 8 } },
+    { "osm": "w31340724", "kind": "aec", "height": 28 },
+    { "osm": "w13978207", "kind": "bruckner", "height": 13 },
+    { "osm": "r366654", "kind": "rathaus", "height": 17, "params": { "steps": 4, "inset": 7 } },
+    { "osm": "w35901001", "kind": "stone", "height": 19, "roofHeight": 5, "color": "#d6c9a8" },
+    { "osm": "w35901002", "kind": "stone", "height": 19, "roofHeight": 5, "color": "#d6c9a8" },
+    { "osm": "w14039464", "kind": "stone", "height": 16, "roofHeight": 6, "color": "#ece6d4" },
+    { "osm": "w150385097", "kind": "stone", "height": 14, "roofHeight": 7, "color": "#efe8d2" },
+    { "osm": "r1332083", "kind": "stone", "height": 15, "roofHeight": 6, "color": "#f1ead3" },
+    { "osm": "r1309304", "kind": "stone", "height": 18, "roofHeight": 6, "color": "#e4dcc4" },
+    { "osm": "r1346333", "kind": "stone", "height": 16, "roofHeight": 5, "color": "#efe3c2" }
+  ],
+  "churches": {
+    "w13961069": { "tower": 134.8, "spire": "needle", "size": 16 },
+    "w90522176": { "tower": 42, "spire": "onion", "twin": true },
+    "w35916696": { "tower": 45, "spire": "onion", "twin": true },
+    "w88454113": { "tower": 58, "spire": "onion" },
+    "w14039246": { "tower": 50, "spire": "onion" },
+    "w14039247": { "tower": 42, "spire": "onion", "twin": true },
+    "w143121798": { "tower": 0 },
+    "w153838021": { "tower": 48, "spire": "needle" }
+  },
+  "bridges": [
+    { "near": [48.30825, 14.2848], "radius": 150, "style": "girder", "params": { "girder": 3 } },
+    { "near": [48.31714, 14.29529], "radius": 230, "style": "arch", "params": { "arches": 3 } },
+    { "name": "VOEST-Brücke", "style": "cableStayed", "params": { "pylon": 69, "cables": 8 } },
+    { "name": "Bypass VOEST-Brücke", "style": "cableStayed", "split": true, "params": { "pylon": 40, "cables": 6, "mast": 1 } },
+    { "name": "Donautalbrücke", "style": "suspension", "params": { "anchorRise": 25 } },
+    { "name": "Kraftwerk Ottensheim-Wilhering", "style": "weir", "params": { "spacing": 24 } }
+  ]
+}

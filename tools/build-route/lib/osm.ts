@@ -6,6 +6,7 @@ const OVERPASS_URLS = [
   'https://overpass-api.de/api/interpreter',
   'https://overpass.private.coffee/api/interpreter',
   'https://overpass.kumi.systems/api/interpreter',
+  'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
 ];
 
 /** [south, west, north, east] */
@@ -27,7 +28,8 @@ export interface OsmRelation {
 }
 
 export async function overpass(cacheDir: string, query: string): Promise<Array<OsmWay | OsmRelation>> {
-  const bytes = await fetchCached(cacheDir, OVERPASS_URLS, { data: query });
+  // A JSON answer starts with '{'; mirrors with a broken database send an HTML error page with status 200.
+  const bytes = await fetchCached(cacheDir, OVERPASS_URLS, { data: query }, (b) => b.subarray(0, 64).toString('utf8').trimStart().startsWith('{'));
   return JSON.parse(bytes.toString('utf8')).elements;
 }
 

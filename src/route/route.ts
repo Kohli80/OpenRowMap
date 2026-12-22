@@ -4,6 +4,7 @@ import {
   decodeBuildings,
   type Building,
   type Crossing,
+  type Landmark,
   type RouteMeta,
 } from './routeFormat';
 
@@ -78,6 +79,7 @@ export interface LoadedRoute {
   /** Vegetation mask, 1 bit per cell packed LSB first; empty when the route has none. */
   vegetation: Uint8Array;
   crossings: Crossing[];
+  landmarks: Landmark[];
 }
 
 export interface RouteFiles {
@@ -87,6 +89,7 @@ export interface RouteFiles {
   buildings?: ArrayBuffer;
   vegetation?: ArrayBuffer;
   crossings?: Crossing[];
+  landmarks?: Landmark[];
 }
 
 /** Builds a LoadedRoute from route.json and its data files. */
@@ -134,6 +137,7 @@ export function parseRoute(meta: RouteMeta, files: RouteFiles): LoadedRoute {
     buildings,
     vegetation,
     crossings: files.crossings ?? [],
+    landmarks: files.landmarks ?? [],
   };
 }
 
@@ -155,13 +159,15 @@ export async function loadRoute(id: string, baseUrl = import.meta.env.BASE_URL):
     throw new Error(`Route format version ${meta.version} is not supported (expected ${ROUTE_FORMAT_VERSION}); rebuild the route`);
   }
   const bin = async (file: string | undefined) => (file ? (await get(file)).arrayBuffer() : undefined);
-  const [path, terrain, water, buildings, vegetation, crossings] = await Promise.all([
+  const json = async <T>(file: string | undefined) => (file ? ((await (await get(file)).json()) as T) : undefined);
+  const [path, terrain, water, buildings, vegetation, crossings, landmarks] = await Promise.all([
     bin(meta.path.file),
     bin(meta.terrain.file),
     bin(meta.water.file),
     bin(meta.buildings?.file),
     bin(meta.vegetation?.file),
-    meta.crossings ? get(meta.crossings.file).then((r) => r.json() as Promise<Crossing[]>) : undefined,
+    json<Crossing[]>(meta.crossings?.file),
+    json<Landmark[]>(meta.landmarks?.file),
   ]);
-  return parseRoute(meta, { path: path!, terrain: terrain!, water: water!, buildings, vegetation, crossings });
+  return parseRoute(meta, { path: path!, terrain: terrain!, water: water!, buildings, vegetation, crossings, landmarks });
 }

@@ -58,10 +58,12 @@ export interface RouteMeta {
   vegetation?: VegetationMeta;
   /** Bridges, weirs and dams across the route water; absent if the route has none. */
   crossings?: { file: string };
+  /** Landmark buildings and churches (add-linz-landmarks L4); absent if the route has none. */
+  landmarks?: { file: string; count: number };
   attribution: string[];
 }
 
-export const ROUTE_FORMAT_VERSION = 3;
+export const ROUTE_FORMAT_VERSION = 4;
 
 /**
  * Imagery on the local plane. The base image covers [minX, minX + sizeX] × [minZ, minZ + sizeZ];
@@ -201,6 +203,56 @@ export interface Crossing {
   waterLevel: number;
   /** The points form a closed outline (a dam mapped as an area), drawn as a solid up to the crest. */
   area?: boolean;
+  /** Structure type from the landmark list (add-linz-landmarks L6); absent: plain slab. */
+  style?: BridgeStyle;
+  /** Crossings with the same group form one structure (one pylon, one set of arches). */
+  group?: string;
+  /** Style parameters, e.g. pylon height or number of arches. */
+  params?: Record<string, number>;
+}
+
+export const BRIDGE_STYLES = ['girder', 'arch', 'cableStayed', 'suspension', 'weir'] as const;
+export type BridgeStyle = (typeof BRIDGE_STYLES)[number];
+
+export const LANDMARK_KINDS = ['church', 'lentos', 'aec', 'bruckner', 'rathaus', 'stone'] as const;
+export type LandmarkKind = (typeof LANDMARK_KINDS)[number];
+
+export const SPIRES = ['needle', 'pyramid', 'onion'] as const;
+export type Spire = (typeof SPIRES)[number];
+
+/** A church tower (add-linz-landmarks L3). Heights are above the tower's ground. */
+export interface Tower {
+  /** Centre of the tower (of the pair, for twin towers) on the local plane. */
+  x: number;
+  z: number;
+  /** Unit vector along the church's long axis, pointing from the tower into the nave. */
+  ux: number;
+  uz: number;
+  /** Side of the square shaft. */
+  size: number;
+  /** Height of the tip above the ground. */
+  height: number;
+  spire: Spire;
+  /** Two towers side by side across the front, `spacing` metres apart (centre to centre). */
+  twin?: boolean;
+  spacing?: number;
+}
+
+/** landmarks.json entry: a building drawn with its own model instead of the generic extrusion. */
+export interface Landmark {
+  kind: LandmarkKind;
+  name?: string;
+  /** Closed rings as [x, z] pairs; the first is the outer ring. */
+  rings: Array<Array<[number, number]>>;
+  /** Ground height (lowest corner) and wall top, metres above sea level. */
+  base: number;
+  top: number;
+  /** Roof height above the wall top for pitched roofs; 0 = flat. */
+  roofHeight: number;
+  /** Wall colour, 24-bit RGB. */
+  color: number;
+  tower?: Tower;
+  params?: Record<string, number>;
 }
 
 /** Fills the detail image pattern for a chunk. */

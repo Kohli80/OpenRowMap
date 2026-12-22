@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { RoutePath, parseRoute } from '../src/route/route';
-import { PATH_STRIDE, detailFile, type RouteMeta } from '../src/route/routeFormat';
+import { PATH_STRIDE, detailFile, type Crossing, type Landmark, type RouteMeta } from '../src/route/routeFormat';
 
 /** Path along +x for 100 m, then along +z for 100 m, sampled every 5 m. */
 function lPath(): RoutePath {
@@ -110,10 +110,23 @@ describe('parseRoute with the Linz-Ottensheim asset', () => {
     expect(() => parseRoute(meta, { ...files(), path: new ArrayBuffer(16) })).toThrow(/path.bin/);
   });
 
-  it('rejects route format versions 1 and 2 and accepts version 3 (1.2; add-realistic-buildings 1.1)', () => {
-    expect(meta.version).toBe(3);
-    expect(() => parseRoute({ ...meta, version: 1 }, files())).toThrow(/version 1 is not supported/);
-    expect(() => parseRoute({ ...meta, version: 2 }, files())).toThrow(/version 2 is not supported/);
+  it('rejects route format versions 1 to 3 and accepts version 4 (1.2; add-realistic-buildings 1.1; add-linz-landmarks 2.3)', () => {
+    expect(meta.version).toBe(4);
+    for (const v of [1, 2, 3]) expect(() => parseRoute({ ...meta, version: v }, files())).toThrow(new RegExp(`version ${v} is not supported`));
+  });
+
+  it('carries landmarks and bridge styles (add-linz-landmarks 2.3)', () => {
+    const landmarks: Landmark[] = JSON.parse(readFileSync(`${dir}/landmarks.json`, 'utf8'));
+    expect(meta.landmarks?.count).toBe(landmarks.length);
+    const kinds = new Set(landmarks.map((l) => l.kind));
+    for (const k of ['church', 'lentos', 'aec', 'bruckner', 'rathaus', 'stone']) expect(kinds).toContain(k);
+    const dom = landmarks.find((l) => l.name === 'Mariendom');
+    expect(dom?.tower?.height).toBeCloseTo(134.8, 1);
+    const crossings: Crossing[] = JSON.parse(readFileSync(`${dir}/crossings.json`, 'utf8'));
+    const styles = new Set(crossings.map((c) => c.style).filter(Boolean));
+    for (const s of ['girder', 'arch', 'cableStayed', 'suspension', 'weir']) expect(styles).toContain(s);
+    // Landmarks are not also generic buildings: none of the generic footprints has the Lentos outline.
+    expect(route.buildings.length).toBe(meta.buildings?.count);
   });
 
   it('lists imagery for the whole terrain and detail chunks along the river (2.2)', () => {

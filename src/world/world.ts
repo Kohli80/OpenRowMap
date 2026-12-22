@@ -4,6 +4,7 @@ import { bladePositions, buildBoat } from './boat';
 import { CURRENT, PUSH_SPEED, RippleField, flowAt, wakeSpeed } from './ripples';
 import { buildBuildings } from './buildings';
 import { buildCrossings } from './crossings';
+import { buildLandmarks } from './landmarks';
 import { ChaseCamera } from './chaseCamera';
 import { StrokeAnimator } from './strokeAnimator';
 import { OrthoStreamer, loadImageTexture } from './orthoStreamer';
@@ -63,6 +64,8 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
   scene.add(terrain.group);
   scene.add(buildBuildings(route, terrain));
   scene.add(buildCrossings(route, terrain.heightAt));
+  const landmarks = buildLandmarks(route);
+  scene.add(landmarks.group);
   const trees = buildTrees(route, terrain.heightAt, quality.treeRange);
   scene.add(trees.group);
   const streamer = new OrthoStreamer(options.dir, route.meta.ortho, terrain.chunks, renderer, baseTexture, quality.detailTextures);
@@ -105,7 +108,7 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
       water.setReflection(quality.reflection);
     },
     stats: () =>
-      [`quality        ${level}`, `detail tex     ${streamer.count}/${quality.detailTextures}`, `draw calls     ${renderer.info.render.calls}`, `render passes  ${1 + water.extraPasses}`, `trees          ${trees.count}`].join('\n'),
+      [`quality        ${level}`, `detail tex     ${streamer.count}/${quality.detailTextures}`, `draw calls     ${renderer.info.render.calls}`, `render passes  ${1 + water.extraPasses}`, `trees          ${trees.count}`, `landmark tris  ${landmarks.triangles}`].join('\n'),
     frame(dt, distance, strokeRate) {
       time += dt;
       const pose = route.path.poseAt(distance);
@@ -146,6 +149,7 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
         }
       }
       water.setRipples(ripples.live(time), time);
+      landmarks.update(time);
       boat.group.position.set(pose.x, pose.y + 0.02 * Math.sin(time * 2.1), pose.z);
       boat.group.rotation.y = pose.heading;
       const view = options.view;
