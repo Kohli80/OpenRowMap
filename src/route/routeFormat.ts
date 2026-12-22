@@ -60,10 +60,119 @@ export interface RouteMeta {
   crossings?: { file: string };
   /** Landmark buildings and churches (add-linz-landmarks L4); absent if the route has none. */
   landmarks?: { file: string; count: number };
+  /** Trees and shrubs from laser scan data, one file per chunk (add-realistic-vegetation V5); absent if the route has none. */
+  trees?: TreesMeta;
   attribution: string[];
 }
 
-export const ROUTE_FORMAT_VERSION = 4;
+export const ROUTE_FORMAT_VERSION = 5;
+
+export interface TreesMeta {
+  /** File name pattern; `{row}` and `{col}` are replaced by the chunk indices. */
+  pattern: string;
+  /** Chunk edge in metres; chunks start at the terrain origin like the detail imagery. */
+  size: number;
+  /** Chunks that have a tree file, as [row, col]. */
+  chunks: Array<[number, number]>;
+  count: number;
+  shrubs: number;
+}
+
+export interface TreeRecord {
+  /** Local position of the apex (base for the runtime: it stands on the terrain). */
+  x: number;
+  z: number;
+  height: number;
+  crownRadius: number;
+  /** Photo colour, 0-255. */
+  r: number;
+  g: number;
+  b: number;
+  conifer: boolean;
+}
+
+export interface ShrubRecord {
+  x: number;
+  z: number;
+  height: number;
+  radius: number;
+  /** Photo luma under the shrub, 0-255. */
+  shade: number;
+}
+
+const TREE_BYTES = 10;
+const SHRUB_BYTES = 7;
+/** Position step: 2 cm, so a uint16 covers 1,310 m (more than a 1,280 m chunk). */
+const POS_STEP = 0.02;
+
+export function treeFile(meta: TreesMeta, row: number, col: number): string {
+  return meta.pattern.replace('{row}', String(row)).replace('{col}', String(col));
+}
+
+const clampByte = (v: number) => Math.max(0, Math.min(255, Math.round(v)));
+const clampWord = (v: number) => Math.max(0, Math.min(65535, Math.round(v)));
+
+/** Encodes one chunk; positions are stored relative to the chunk corner (x0, z0). */
+export function encodeTreeChunk(trees: TreeRecord[], shrubs: ShrubRecord[], x0: number, z0: number): Uint8Array {
+  const out = new Uint8Array(8 + trees.length * TREE_BYTES + shrubs.length * SHRUB_BYTES);
+  const view = new DataView(out.buffer);
+  view.setUint32(0, trees.length, true);
+  view.setUint32(4, shrubs.length, true);
+  let o = 8;
+  for (const t of trees) {
+    view.setUint16(o, clampWord((t.x - x0) / POS_STEP), true);
+    view.setUint16(o + 2, clampWord((t.z - z0) / POS_STEP), true);
+    out[o + 4] = clampByte(t.height / 0.25);
+    out[o + 5] = clampByte(t.crownRadius / 0.05);
+    out[o + 6] = clampByte(t.r);
+    out[o + 7] = clampByte(t.g);
+    out[o + 8] = clampByte(t.b);
+    out[o + 9] = t.conifer ? 1 : 0;
+    o += TREE_BYTES;
+  }
+  for (const s of shrubs) {
+    view.setUint16(o, clampWord((s.x - x0) / POS_STEP), true);
+    view.setUint16(o + 2, clampWord((s.z - z0) / POS_STEP), true);
+    out[o + 4] = clampByte(s.height / 0.05);
+    out[o + 5] = clampByte(s.radius / 0.05);
+    out[o + 6] = clampByte(s.shade);
+    o += SHRUB_BYTES;
+  }
+  return out;
+}
+
+export function decodeTreeChunk(data: Uint8Array, x0: number, z0: number): { trees: TreeRecord[]; shrubs: ShrubRecord[] } {
+  const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+  if (data.byteLength < 8) throw new Error('tree chunk too short');
+  const nt = view.getUint32(0, true);
+  const ns = view.getUint32(4, true);
+  if (data.byteLength !== 8 + nt * TREE_BYTES + ns * SHRUB_BYTES) throw new Error('tree chunk size does not match its counts');
+  const trees: TreeRecord[] = [];
+  const shrubs: ShrubRecord[] = [];
+  let o = 8;
+  for (let i = 0; i < nt; i++, o += TREE_BYTES) {
+    trees.push({
+      x: x0 + view.getUint16(o, true) * POS_STEP,
+      z: z0 + view.getUint16(o + 2, true) * POS_STEP,
+      height: data[o + 4] * 0.25,
+      crownRadius: data[o + 5] * 0.05,
+      r: data[o + 6],
+      g: data[o + 7],
+      b: data[o + 8],
+      conifer: data[o + 9] === 1,
+    });
+  }
+  for (let i = 0; i < ns; i++, o += SHRUB_BYTES) {
+    shrubs.push({
+      x: x0 + view.getUint16(o, true) * POS_STEP,
+      z: z0 + view.getUint16(o + 2, true) * POS_STEP,
+      height: data[o + 4] * 0.05,
+      radius: data[o + 5] * 0.05,
+      shade: data[o + 6],
+    });
+  }
+  return { trees, shrubs };
+}
 
 /**
  * Imagery on the local plane. The base image covers [minX, minX + sizeX] × [minZ, minZ + sizeZ];

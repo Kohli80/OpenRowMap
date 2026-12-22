@@ -10,5 +10,9 @@
   "pathStep": 5,
   "demZoom": 13,
   "expectedLength": [13000, 16000],
-  "trimEnd": 300
+  "trimEnd": 300,
+  "als": {
+    "dsm": "https://data.bev.gv.at/download/ALS/DSM/20250915/ALS_DSM_CRS3035RES50000mN2800000E4600000.tif",
+    "dtm": "https://data.bev.gv.at/download/ALS/DTM/20250915/ALS_DTM_CRS3035RES50000mN2800000E4600000.tif"
+  }
 }

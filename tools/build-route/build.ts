@@ -5,8 +5,12 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PATH_STRIDE, ROUTE_FORMAT_VERSION, detailFile, encodeBuildings, type Building, type Crossing, type Landmark, type OrthoMeta, type RouteMeta, type RoutePoint } from '../../src/route/routeFormat.ts';
-import { checkBudget, formatMB, type AssetFile } from './lib/budget.ts';
+import { PATH_STRIDE, ROUTE_FORMAT_VERSION, detailFile, encodeBuildings, encodeTreeChunk, treeFile, type TreesMeta, type Building, type Crossing, type Landmark, type OrthoMeta, type RouteMeta, type RoutePoint } from '../../src/route/routeFormat.ts';
+import { PNG } from 'pngjs';
+import { TOTAL_BUDGET, checkBudget, formatMB, type AssetFile } from './lib/budget.ts';
+import { MASK_FOOTPRINT, MASK_WATER, canopyModel, maskGrid, sampleCanopy, type CanopyGrid, type CanopyMasks } from './lib/canopy.ts';
+import { CogRaster } from './lib/cog.ts';
+import { detectVegetation, thinToBudget, type DetectedShrub, type DetectedTree } from './lib/treeDetect.ts';
 import { buildingHeight, buildingKind, chooseRoof, fetchBuildings, parseColour, parseMetres, placeOnTerrain, storeyCount, wallColour, withinCorridor } from './lib/buildings.ts';
 import { clipToWater, crossesWater, crossingHeights, crossingWidth, fetchCrossings, pathDistanceAt } from './lib/crossings.ts';
 import { loadTerrarium } from './lib/dem.ts';
@@ -34,6 +38,8 @@ interface RouteDefinition {
   expectedLength: [number, number];
   /** Metres to cut off before the end target (e.g. a dam that is not water). */
   trimEnd?: number;
+  /** BEV laser scan surface and terrain models (Cloud Optimized GeoTIFF, EPSG:3035) for the trees. */
+  als?: { dsm: string; dtm: string };
 }
 
 const ATTRIBUTION = [
@@ -42,6 +48,8 @@ const ATTRIBUTION = [
   'Elevation: © offene Daten Österreichs – Digitales Geländemodell (DGM) Österreich (CC BY 3.0 AT), via Terrain Tiles on AWS (Mapzen)',
 ];
 
+/** Added when the route carries trees from the laser scan (add-realistic-vegetation). */
+const ALS_ATTRIBUTION = 'Laserscan (Bäume): © BEV – Bundesamt für Eich- und Vermessungswesen, ALS DSM/DTM (CC BY 4.0)';
 /** Water surface sits this far below the bank-free terrain under it, so banks never poke through. */
 const RIVERBED_DEPTH = 2;
 /** Water further than this beyond the first/last path sample takes its level from the DEM. */
@@ -62,6 +70,18 @@ const CORRIDOR = 1500;
 const LANDMARK_CORRIDOR = 2500;
 /** Vegetation mask resolution in metres. */
 const VEGETATION_CELL = 10;
+/** Trees and shrubs from the laser scan within this distance of the path (add-realistic-vegetation V3). */
+const CANOPY_RADIUS = 1000;
+/** Metres of canopy sampled around each chunk, so crowns at the chunk edge are measured whole. */
+const CANOPY_MARGIN = 12;
+/** Metres per pixel of the debug image `canopy.png`. */
+const CANOPY_DEBUG_MPP = 2;
+/** Metres per pixel of the photo the crown colours are taken from (as the detail imagery). */
+const CANOPY_PHOTO_MPP = 0.8;
+/** Taller canopy maxima are structures (pylons, chimneys, cranes), not trees. */
+const TREE_MAX_HEIGHT = 45;
+/** Budget thinning keeps every tree within this distance of the path (V5). */
+const THIN_KEEP_RADIUS = 600;
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, '..', '..');
@@ -404,6 +424,77 @@ async function main(): Promise<void> {
   const crossingNames = [...new Set(crossings.map((c) => `${c.kind} ${c.name ?? '(unnamed)'}`))];
   console.log(`  crossings: ${crossings.length} ways: ${crossingNames.join(', ')}`);
 
+  // 11b. Canopy height model from the laser scan, per detail chunk near the path (add-realistic-vegetation V2, V3),
+  // and the trees and shrubs in it (V4).
+  const treeChunks: Array<{ row: number; col: number; trees: DetectedTree[]; shrubs: DetectedShrub[] }> = [];
+  const underCanopy = new Uint8Array(vegGrid.width * vegGrid.height);
+  if (def.als) {
+    const alsCache = join(cache, 'als');
+    const dsm = await CogRaster.open(join(alsCache, 'dsm'), def.als.dsm);
+    const dtm = await CogRaster.open(join(alsCache, 'dtm'), def.als.dtm);
+    const masks: CanopyMasks = {
+      water: local,
+      footprints: [
+        ...buildings.map((b) => ({ outer: pairsToRing(b.rings[0]), holes: b.rings.slice(1).map(pairsToRing) })),
+        ...landmarks.map((l) => ({ outer: l.rings[0].map(([x, z]) => ({ x, z })), holes: l.rings.slice(1).map((r) => r.map(([x, z]) => ({ x, z }))) })),
+      ],
+      decks: crossings.map((c) => ({ points: c.points.map(([x, z]) => ({ x, z })), width: c.width, area: c.area })),
+    };
+    const canopyChunks = chunksNear(
+      samples.filter((_, i) => i % 10 === 0),
+      { minX, minZ, rows: Math.ceil((grid.height - 1) / CHUNK_CELLS), cols: Math.ceil((grid.width - 1) / CHUNK_CELLS), size: chunkSize },
+      CANOPY_RADIUS,
+    );
+    const rows = canopyChunks.map(([r]) => r);
+    const cols = canopyChunks.map(([, c]) => c);
+    const row0 = Math.min(...rows);
+    const col0 = Math.min(...cols);
+    const pxPerChunk = chunkSize / CANOPY_DEBUG_MPP;
+    const debug = new PNG({ width: (Math.max(...cols) - col0 + 1) * pxPerChunk, height: (Math.max(...rows) - row0 + 1) * pxPerChunk });
+    debug.data.fill(255); // outside the processed chunks: white
+    const started = performance.now();
+    let canopyCells = 0;
+    let structures = 0;
+    for (const [n, [row, col]] of canopyChunks.entries()) {
+      const chunkGrid = { minX: minX + col * chunkSize - CANOPY_MARGIN, minZ: minZ + row * chunkSize - CANOPY_MARGIN, size: chunkSize + 2 * CANOPY_MARGIN + 1 };
+      const raw = await sampleCanopy(dsm, dtm, proj.toLonLat, chunkGrid);
+      const chunkMask = maskGrid(masks, chunkGrid);
+      const chm = canopyModel(raw, chunkMask, chunkGrid, distanceToPath, CANOPY_RADIUS);
+      for (let i = 0; i < chm.length; i++) if (chm[i] >= 3) canopyCells++;
+      // Which forest-mask vertices of this chunk stand under canopy, for the density check.
+      for (let z = minZ + row * chunkSize; z < minZ + (row + 1) * chunkSize; z += VEGETATION_CELL) {
+        for (let x = minX + col * chunkSize; x < minX + (col + 1) * chunkSize; x += VEGETATION_CELL) {
+          const vc = Math.round((x - minX) / VEGETATION_CELL);
+          const vr = Math.round((z - minZ) / VEGETATION_CELL);
+          if (vc >= vegGrid.width || vr >= vegGrid.height) continue;
+          const k = Math.round(z - chunkGrid.minZ) * chunkGrid.size + Math.round(x - chunkGrid.minX);
+          if (chm[k] >= 3) underCanopy[vr * vegGrid.width + vc] = 1;
+        }
+      }
+      drawCanopyDebug(debug, chm, chunkMask, chunkGrid, CANOPY_MARGIN, (col - col0) * pxPerChunk, (row - row0) * pxPerChunk, CANOPY_DEBUG_MPP);
+      // Crown colours from the detail photo (V4).
+      const photoRect = { minX: chunkGrid.minX, minZ: chunkGrid.minZ, width: Math.ceil(chunkGrid.size / CANOPY_PHOTO_MPP), height: Math.ceil(chunkGrid.size / CANOPY_PHOTO_MPP), metresPerPixel: CANOPY_PHOTO_MPP };
+      const photo = await orthoImage(orthoCache, proj, photoRect, ORTHO_DETAIL_ZOOM);
+      const colourAt = (x: number, z: number): [number, number, number] => {
+        const i = Math.min(photo.width - 1, Math.max(0, Math.floor((x - photoRect.minX) / CANOPY_PHOTO_MPP)));
+        const j = Math.min(photo.height - 1, Math.max(0, Math.floor((z - photoRect.minZ) / CANOPY_PHOTO_MPP)));
+        const o = (j * photo.width + i) * 3;
+        return [photo.rgb[o], photo.rgb[o + 1], photo.rgb[o + 2]];
+      };
+      const found = detectVegetation(chm, chunkGrid, CANOPY_MARGIN, colourAt);
+      // Taller "trees" are pylons, chimneys and cranes missing from OSM.
+      const trees = found.trees.filter((t) => t.height <= TREE_MAX_HEIGHT);
+      structures += found.trees.length - trees.length;
+      treeChunks.push({ row, col, trees, shrubs: found.shrubs });
+      process.stdout.write(`\r  canopy: chunk ${n + 1}/${canopyChunks.length}, ${dsm.loaded + dtm.loaded} blocks read`);
+    }
+    process.stdout.write('\n');
+    writeFileSync(join(debugDir, 'canopy.png'), PNG.sync.write(debug));
+    const treeCount = treeChunks.reduce((s, c) => s + c.trees.length, 0);
+    const shrubCount = treeChunks.reduce((s, c) => s + c.shrubs.length, 0);
+    console.log(`  canopy: ${canopyChunks.length} chunks, ${(canopyCells / 1e6).toFixed(1)} km² of canopy >= 3 m, ${treeCount} trees, ${shrubCount} shrubs, ${structures} structures over ${TREE_MAX_HEIGHT} m dropped, ${((performance.now() - started) / 1000).toFixed(0)} s`);
+  }
+
   // 12. Write the asset.
   let minH = Infinity;
   let maxH = -Infinity;
@@ -422,6 +513,31 @@ async function main(): Promise<void> {
   const water = new Float32Array(mesh.vertices.length * 3);
   mesh.vertices.forEach((v, i) => water.set([v.x, levelAt(v), v.z], i * 3));
   const indices = new Uint32Array(mesh.indices);
+  writeFileSync(join(outDir, 'path.bin'), Buffer.from(path.buffer));
+  writeFileSync(join(outDir, 'terrain.bin'), Buffer.from(terrain.buffer));
+  writeFileSync(join(outDir, 'water.bin'), Buffer.concat([Buffer.from(water.buffer), Buffer.from(indices.buffer)]));
+
+  // Tree chunks (V5): thinned to the total budget, shrubs first, then short trees far from the path.
+  const treesDir = join(outDir, 'trees');
+  rmSync(treesDir, { recursive: true, force: true });
+  let treesMeta: TreesMeta | undefined;
+  let thinned = { shrubs: 0, trees: 0 };
+  if (treeChunks.length) {
+    const others = listAssetFiles(outDir).reduce((s, f) => s + f.bytes, 0) + 64 * 1024; // + route.json
+    thinned = thinToBudget(treeChunks, TOTAL_BUDGET - others, distanceToPath, THIN_KEEP_RADIUS);
+    mkdirSync(treesDir, { recursive: true });
+    treesMeta = { pattern: 'trees/{row}_{col}.bin', size: chunkSize, chunks: [], count: 0, shrubs: 0 };
+    for (const c of treeChunks) {
+      if (!c.trees.length && !c.shrubs.length) continue;
+      const records = c.trees.map((t) => ({ x: t.x, z: t.z, height: t.height, crownRadius: t.crownRadius, r: t.rgb[0], g: t.rgb[1], b: t.rgb[2], conifer: t.conifer }));
+      const data = encodeTreeChunk(records, c.shrubs, minX + c.col * chunkSize, minZ + c.row * chunkSize);
+      writeFileSync(join(outDir, treeFile(treesMeta, c.row, c.col)), data);
+      treesMeta.chunks.push([c.row, c.col]);
+      treesMeta.count += c.trees.length;
+      treesMeta.shrubs += c.shrubs.length;
+    }
+    if (thinned.shrubs || thinned.trees) console.log(`  trees: thinned ${thinned.shrubs} shrubs and ${thinned.trees} trees to fit the budget`);
+  }
 
   const meta: RouteMeta = {
     version: ROUTE_FORMAT_VERSION,
@@ -450,12 +566,10 @@ async function main(): Promise<void> {
     vegetation: { file: 'vegetation.bin', ...vegGrid },
     crossings: { file: 'crossings.json' },
     landmarks: { file: 'landmarks.json', count: landmarks.length },
-    attribution: ATTRIBUTION,
+    ...(treesMeta ? { trees: treesMeta } : {}),
+    attribution: treesMeta ? [...ATTRIBUTION, ALS_ATTRIBUTION] : ATTRIBUTION,
   };
   writeFileSync(join(outDir, 'route.json'), JSON.stringify(meta, null, 2) + '\n');
-  writeFileSync(join(outDir, 'path.bin'), Buffer.from(path.buffer));
-  writeFileSync(join(outDir, 'terrain.bin'), Buffer.from(terrain.buffer));
-  writeFileSync(join(outDir, 'water.bin'), Buffer.concat([Buffer.from(water.buffer), Buffer.from(indices.buffer)]));
 
   // 13. Debug output and checks.
   writeDebugGeoJson(join(debugDir, 'debug.geojson'), samples, clipped, def, proj.toLonLat);
@@ -493,6 +607,32 @@ async function main(): Promise<void> {
   const bridgeOrderOk = voestAt !== undefined && voestAt < 600 && nibelungenAt !== undefined && nibelungenAt >= 1800 && nibelungenAt <= 2200;
   const formatAt = (d: number | undefined) => (d === undefined ? 'missing' : `${d.toFixed(0)} m`);
 
+  // Trees (add-realistic-vegetation V4): plausible heights, and OSM forest within the canopy radius is dense.
+  const treeChecks: Array<[string, boolean, string]> = [];
+  if (treesMeta) {
+    const all = treeChunks.flatMap((c) => c.trees);
+    const sorted = all.map((t) => t.height).sort((a, b) => a - b);
+    const median = sorted[Math.floor(sorted.length / 2)] ?? 0;
+    const tallest = sorted[sorted.length - 1] ?? 0;
+    const vegIndex = (x: number, z: number) => {
+      const c = Math.round((x - minX) / VEGETATION_CELL);
+      const r = Math.round((z - minZ) / VEGETATION_CELL);
+      return c < 0 || r < 0 || c >= vegGrid.width || r >= vegGrid.height ? -1 : r * vegGrid.width + c;
+    };
+    // Wooded forest: OSM forest cells under canopy of 3 m or more (clearings and young stands excluded).
+    const wooded = (i: number) => i >= 0 && vegMask[i] === 1 && underCanopy[i] === 1;
+    let forestCells = 0;
+    for (let i = 0; i < vegMask.length; i++) if (wooded(i)) forestCells++;
+    const inForest = all.filter((t) => wooded(vegIndex(t.x, t.z))).length;
+    const hectares = (forestCells * VEGETATION_CELL ** 2) / 1e4;
+    const density = hectares ? inForest / hectares : 0;
+    treeChecks.push(
+      ['tree height median', median >= 10 && median <= 30, `${median.toFixed(1)} m of ${all.length} trees (expected 10-30 m)`],
+      ['tree height max', tallest <= 50, `${tallest.toFixed(1)} m (expected <= 50 m)`],
+      ['forest density', density >= 100, `${density.toFixed(0)} trees/ha in ${hectares.toFixed(0)} ha of wooded OSM forest (expected >= 100)`],
+    );
+  }
+
   const budget = checkBudget(listAssetFiles(outDir));
   const checks: Array<[string, boolean, string]> = [
     ['route length', length >= def.expectedLength[0] && length <= def.expectedLength[1], `${(length / 1000).toFixed(2)} km`],
@@ -510,6 +650,7 @@ async function main(): Promise<void> {
       pitchedShare >= 0.1 && pitchedShare <= 0.8,
       `${Math.round(pitchedShare * 100)} % of buildings (expected 10-80 %)`,
     ],
+    ...treeChecks,
     ['water mesh', mesh.indices.length > 0, `${mesh.vertices.length} vertices, ${mesh.indices.length / 3} triangles`],
     ['startup size', budget.startupOk, formatMB(budget.startup)],
     ['total size', budget.totalOk, formatMB(budget.total)],
@@ -540,14 +681,14 @@ function clearOfDams(samples: PathSample[], crossings: Crossing[]): boolean {
   );
 }
 
-/** All files of a route asset; detail imagery is loaded during the ride, everything else at start-up. */
+/** All files of a route asset; detail imagery and tree chunks are loaded during the ride, everything else at start-up. */
 function listAssetFiles(dir: string, prefix = ''): AssetFile[] {
   return readdirSync(dir).flatMap((name) => {
     const rel = prefix + name;
     const full = join(dir, name);
     const st = statSync(full);
     if (st.isDirectory()) return listAssetFiles(full, rel + '/');
-    return [{ name: rel, bytes: st.size, startup: !rel.startsWith('ortho/detail/') }];
+    return [{ name: rel, bytes: st.size, startup: !rel.startsWith('ortho/detail/') && !rel.startsWith('trees/') }];
   });
 }
 
@@ -612,6 +753,49 @@ function writeDebugGeoJson(
     { type: 'Feature', properties: { kind: 'end', name: def.end.label }, geometry: { type: 'Point', coordinates: [def.end.lon, def.end.lat] } },
   ];
   writeFileSync(file, JSON.stringify({ type: 'FeatureCollection', features }));
+}
+
+function pairsToRing(flat: Float32Array): Vec2[] {
+  const out: Vec2[] = [];
+  for (let i = 0; i + 1 < flat.length; i += 2) out.push({ x: flat[i], z: flat[i + 1] });
+  return out;
+}
+
+/**
+ * Draws one chunk of the canopy model into the debug image: height as green (0-35 m), no data grey,
+ * masked water blue and masked footprints red (both 0 in the model).
+ */
+function drawCanopyDebug(png: PNG, chm: Float32Array, mask: Uint8Array, grid: CanopyGrid, margin: number, x0: number, y0: number, mpp: number): void {
+  const inner = grid.size - 1 - 2 * margin;
+  for (let j = 0; j < inner / mpp; j++) {
+    for (let i = 0; i < inner / mpp; i++) {
+      let h = -1;
+      let kind = 0;
+      let missing = false;
+      for (let dj = 0; dj < mpp; dj++) {
+        for (let di = 0; di < mpp; di++) {
+          const k = (margin + j * mpp + dj) * grid.size + margin + i * mpp + di;
+          if (Number.isNaN(chm[k])) missing = true;
+          else h = Math.max(h, chm[k]);
+          kind = Math.max(kind, mask[k]);
+        }
+      }
+      let rgb: [number, number, number];
+      if (h < 0 && missing) rgb = [90, 90, 90];
+      else if (kind === MASK_WATER) rgb = [20, 40, 110];
+      else if (kind === MASK_FOOTPRINT) rgb = [120, 30, 30];
+      else if (kind) rgb = [120, 90, 30];
+      else {
+        const t = Math.min(1, Math.max(0, h) / 35);
+        rgb = h < 0.5 ? [15, 15, 15] : [Math.round(30 + 60 * t), Math.round(80 + 175 * t), Math.round(30 + 40 * t)];
+      }
+      const o = ((y0 + j) * png.width + x0 + i) * 4;
+      png.data[o] = rgb[0];
+      png.data[o + 1] = rgb[1];
+      png.data[o + 2] = rgb[2];
+      png.data[o + 3] = 255;
+    }
+  }
 }
 
 function round(v: number, digits: number): number {

@@ -56,7 +56,7 @@ npm run build:route -- linz-ottensheim
 ```
 
 - **Definition:** [tools/build-route/routes/linz-ottensheim.json](tools/build-route/routes/linz-ottensheim.json) holds the start and end points, search area, corridor width, grid size and expected length.
-- **Output:** `public/routes/linz-ottensheim/`, containing `route.json` (metadata and attribution, format version 4), `path.bin`, `terrain.bin`, `water.bin`, `buildings.bin`, `vegetation.bin`, `crossings.json`, `landmarks.json` and `ortho/` (`base.jpg` for the whole terrain at 8 m per pixel, `detail/<row>_<col>.jpg` at 0.8 m per pixel for 1,280 m chunks within 1.5 km of the river). The app loads the detail images while rowing.
+- **Output:** `public/routes/linz-ottensheim/`, containing `route.json` (metadata and attribution, format version 5), `path.bin`, `terrain.bin`, `water.bin`, `buildings.bin`, `vegetation.bin`, `crossings.json`, `landmarks.json`, `ortho/` (`base.jpg` for the whole terrain at 8 m per pixel, `detail/<row>_<col>.jpg` at 0.8 m per pixel for 1,280 m chunks within 1.5 km of the river) and `trees/<row>_<col>.bin` (trees and shrubs per 1,280 m chunk). The app loads the detail images and tree files while rowing.
 - **Checks:** the script prints checks (length, start/end, path on water, water level, heights, size budget: at most 10 MB loaded at start-up and 60 MB in total) and exits with an error if one fails.
 - **Debug output:** `tools/build-route/cache/<id>/preview.png` is a top-down view with terrain, water and route. `debug.geojson` can be opened in geojson.io. `ortho-base.jpg` shows the OSM river outline (red) and the route (yellow) over the photo, `ortho-check.jpg` the outline over the detail image at the start, to check the alignment.
 - **Building appearance:** for each OSM building the build stores kind, storeys, roof shape, roof height and wall colour (`tools/build-route/lib/buildings.ts`):
@@ -84,6 +84,13 @@ npm run build:route -- linz-ottensheim
     - `weir`: gate houses on the weir (Kraftwerk Ottensheim-Wilhering).
 
   No pier or pylon stands within 25 m of the rowing path. A typo in the list stops the build; an element that is not found prints a warning.
+- **Trees and shrubs:** from the BEV airborne laser scan (`als` in the route definition), within 1 km of the path:
+  - **Canopy height:** surface model minus terrain model on a 1 m grid, median-filtered, and 0 on water, building and landmark footprints (grown by 2 m) and bridge decks. The build reads only the 512 m blocks it needs from the 7 GB files and caches them (about 330 MB for this route).
+  - **Trees:** local maxima of at least 3 m, in a window that grows with height; crown radius from where the canopy drops below 55 % of the top; colour from the orthophoto. Narrow, dark crowns are conifers. Flat tops (unmapped roofs) and anything over 45 m (pylons, chimneys) are not trees.
+  - **Shrubs:** canopy of 0.8–3 m outside crowns, one per 3 m cell.
+  - **Checks:** median tree height 10–30 m, no tree over 50 m, at least 100 trees per hectare in OSM forest. If the files would exceed the total budget, shrubs and then short trees beyond 600 m from the path are dropped.
+  - **Debug:** `canopy.png` shows the canopy height in green, masked water in blue, footprints in red and decks in brown.
+  - **Fallback:** routes without laser scan data place trees in the OSM forest mask (`vegetation.bin`).
 - **Cache:** downloads are cached in `tools/build-route/cache/` (not committed), so rebuilds run offline. Delete the folder to fetch fresh data.
 
 Data sources:
@@ -92,6 +99,7 @@ Data sources:
 |---|---|---|
 | River centreline (`waterway=river`) and water areas (`natural=water` + `water=river`) | OpenStreetMap via the Overpass API (with mirror fallback) | © OpenStreetMap contributors, ODbL |
 | Orthophoto | [basemap.at](https://basemap.at) `bmaporthofoto30cm`, WMTS tiles at zoom 14 (base) and 17 (detail), at most 4 requests at once | © basemap.at, CC BY 4.0 |
+| Trees (laser scan) | [BEV](https://data.bev.gv.at) airborne laser scan, surface (DSM) and terrain (DTM) models at 1 m, Cloud Optimized GeoTIFF in EPSG:3035, read by byte range | © BEV – Bundesamt für Eich- und Vermessungswesen, CC BY 4.0 |
 | Elevation | [Terrain Tiles on AWS](https://registry.opendata.aws/terrain-tiles/) (Mapzen), Terrarium tiles at zoom 13. In Austria they are based on the DGM Österreich (10 m). | © offene Daten Österreichs – Digitales Geländemodell (DGM) Österreich, CC BY 3.0 AT |
 
 The attribution is stored in `route.json` and shown in the app.

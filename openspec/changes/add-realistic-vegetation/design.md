@@ -108,6 +108,16 @@ In the terrain material's fragment shader:
   - Power lines and cranes can give false trees. Mitigation: the median filter and the minimum crown radius drop thin objects.
 - **Instance count:** many more trees near the boat than today. Mitigation: capacity limit, thinning by height rank, shrubs only within 300 m; measure fps against the previous build.
 
+## Implementation Notes
+
+- **Laser scan blocks:** 892 blocks (DSM and DTM), about 330 MB in `cache/als/`. The first build took about 3.5 min for the canopy step; rebuilds about 2.7 min.
+- **Transform:** the exact EPSG:3035 transform runs on a 40 m lattice per chunk; cells in between interpolate it (error far below 1 cm).
+- **Margin:** each chunk samples 12 m around it, so crowns at the chunk edge are measured whole; a tree belongs to the chunk its top lies in.
+- **Flat tops:** a maximum whose connected top (cells less than 0.2 m below it) covers more than 20 m² is not a tree. This drops unmapped flat roofs and wall tops.
+- **Structures:** maxima above 45 m are dropped (69 on this route: pylons, chimneys, cranes).
+- **Forest density check:** it counts trees per hectare of OSM forest that stands under canopy of 3 m or more. Over all OSM forest the density was 88 per hectare, because the polygons include clearings and young stands. Under canopy it is 102 per hectare. Overlays of detected crowns on `canopy.png` show bank tree rows and closed forest segmented into single crowns.
+- **Result for Linz–Ottensheim:** 130,967 trees with a median height of 14.8 m and 522,059 shrubs. The tree files hold 4.8 MB, and the total asset is 24 MB, so no thinning was needed.
+
 ## Open Questions
 
 - **Building heights:** use the same canopy model for buildings later (median nDSM over the footprint as the real height)? Out of scope here; worth a follow-up change.

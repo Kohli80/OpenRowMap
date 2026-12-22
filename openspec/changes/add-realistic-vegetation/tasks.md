@@ -2,14 +2,14 @@
 
 ## 1. Laser scan data in the build
 
-- [ ] 1.1 Add `lib/laea.ts` (EPSG:3035 forward and inverse). Verify: unit test against known points (Linz start: E 4,640,072, N 2,810,159) to within 1 m, and the round trip.
-- [ ] 1.2 Add `lib/cog.ts`: BigTIFF IFD reader, block range fetch with disk cache, LZW and floating-point predictor decoding (V1). Verify: unit tests with a small LZW-encoded float block made in the test; a live read of one block of the BEV DSM gives heights between 235 and 1,141 m.
-- [ ] 1.3 Sample DSM and DTM onto the 1 m local grid within 1 km of the path, and build the canopy height model with the masks (V2, V3). Verify: the debug image `canopy.png` shows the bank woods; building footprints and water are 0.
+- [x] 1.1 Add `lib/laea.ts` (EPSG:3035 forward and inverse). Verify: unit test against known points (Linz start: E 4,640,072, N 2,810,159) to within 1 m, and the round trip.
+- [x] 1.2 Add `lib/cog.ts`: BigTIFF IFD reader, block range fetch with disk cache, LZW and floating-point predictor decoding (V1). Verify: unit tests with a small LZW-encoded float block made in the test; a live read of one block of the BEV DSM gives heights between 235 and 1,141 m.
+- [x] 1.3 Sample DSM and DTM onto the 1 m local grid within 1 km of the path, and build the canopy height model with the masks (V2, V3). Verify: the debug image `canopy.png` shows the bank woods; building footprints and water are 0.
 
 ## 2. Trees and shrubs in the route asset
 
-- [ ] 2.1 Detect trees and shrubs (V4). Verify: unit tests on synthetic canopy (two cones give two trees with the right heights and radii; a box-shaped building gives none; a low hedge gives shrubs).
-- [ ] 2.2 Write the tree chunks, route format version 5, attribution, checks for median height, maximum height and forest density, and the budget thinning (V5). Verify: the route build passes; route tests decode version 5 and reject version 4.
+- [x] 2.1 Detect trees and shrubs (V4). Verify: unit tests on synthetic canopy (two cones give two trees with the right heights and radii; a box-shaped building gives none; a low hedge gives shrubs).
+- [x] 2.2 Write the tree chunks, route format version 5, attribution, checks for median height, maximum height and forest density, and the budget thinning (V5). Verify: the route build passes; route tests decode version 5 and reject version 4.
 
 ## 3. Trees at runtime
 

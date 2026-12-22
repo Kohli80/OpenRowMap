@@ -1,7 +1,30 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { RoutePath, parseRoute } from '../src/route/route';
-import { PATH_STRIDE, detailFile, type Crossing, type Landmark, type RouteMeta } from '../src/route/routeFormat';
+import { PATH_STRIDE, decodeTreeChunk, detailFile, encodeTreeChunk, treeFile, type Crossing, type Landmark, type RouteMeta } from '../src/route/routeFormat';
+
+describe('tree chunk codec (add-realistic-vegetation 2.2)', () => {
+  it('round-trips trees and shrubs within the quantisation', () => {
+    const trees = [
+      { x: 1000.37, z: -499.89, height: 23.4, crownRadius: 4.33, r: 60, g: 90, b: 40, conifer: false },
+      { x: 2279.9, z: 779.98, height: 31.1, crownRadius: 2.1, r: 30, g: 45, b: 30, conifer: true },
+    ];
+    const shrubs = [{ x: 1500.5, z: 0.25, height: 1.73, radius: 1.6, shade: 88 }];
+    const data = encodeTreeChunk(trees, shrubs, 1000, -500);
+    expect(data.byteLength).toBe(8 + 2 * 10 + 7);
+    const out = decodeTreeChunk(data, 1000, -500);
+    out.trees.forEach((t, i) => {
+      expect(Math.abs(t.x - trees[i].x)).toBeLessThanOrEqual(0.01);
+      expect(Math.abs(t.z - trees[i].z)).toBeLessThanOrEqual(0.01);
+      expect(Math.abs(t.height - trees[i].height)).toBeLessThanOrEqual(0.125);
+      expect(Math.abs(t.crownRadius - trees[i].crownRadius)).toBeLessThanOrEqual(0.025);
+      expect([t.r, t.g, t.b, t.conifer]).toEqual([trees[i].r, trees[i].g, trees[i].b, trees[i].conifer]);
+    });
+    expect(out.shrubs[0].height).toBeCloseTo(1.75, 5);
+    expect(out.shrubs[0].shade).toBe(88);
+    expect(() => decodeTreeChunk(data.slice(0, 20), 0, 0)).toThrow(/size/);
+  });
+});
 
 /** Path along +x for 100 m, then along +z for 100 m, sampled every 5 m. */
 function lPath(): RoutePath {
@@ -110,9 +133,29 @@ describe('parseRoute with the Linz-Ottensheim asset', () => {
     expect(() => parseRoute(meta, { ...files(), path: new ArrayBuffer(16) })).toThrow(/path.bin/);
   });
 
-  it('rejects route format versions 1 to 3 and accepts version 4 (1.2; add-realistic-buildings 1.1; add-linz-landmarks 2.3)', () => {
-    expect(meta.version).toBe(4);
-    for (const v of [1, 2, 3]) expect(() => parseRoute({ ...meta, version: v }, files())).toThrow(new RegExp(`version ${v} is not supported`));
+  it('rejects route format versions 1 to 4 and accepts version 5 (1.2; add-realistic-buildings 1.1; add-linz-landmarks 2.3; add-realistic-vegetation 2.2)', () => {
+    expect(meta.version).toBe(5);
+    for (const v of [1, 2, 3, 4]) expect(() => parseRoute({ ...meta, version: v }, files())).toThrow(new RegExp(`version ${v} is not supported`));
+  });
+
+  it('carries laser scan trees per chunk (add-realistic-vegetation 2.2)', () => {
+    const trees = meta.trees!;
+    expect(trees.chunks.length).toBeGreaterThan(10);
+    expect(meta.attribution.join(' ')).toMatch(/BEV.*CC BY 4\.0/);
+    let count = 0;
+    let shrubs = 0;
+    for (const [row, col] of trees.chunks) {
+      const x0 = meta.terrain.minX + col * trees.size;
+      const z0 = meta.terrain.minZ + row * trees.size;
+      const chunk = decodeTreeChunk(new Uint8Array(file(treeFile(trees, row, col))), x0, z0);
+      count += chunk.trees.length;
+      shrubs += chunk.shrubs.length;
+      const outside = chunk.trees.filter((t) => t.x < x0 || t.x >= x0 + trees.size || t.z < z0 || t.z >= z0 + trees.size);
+      const implausible = chunk.trees.filter((t) => t.height < 2.75 || t.height > 50);
+      expect(outside.length + implausible.length).toBe(0);
+    }
+    expect(count).toBe(trees.count);
+    expect(shrubs).toBe(trees.shrubs);
   });
 
   it('carries landmarks and bridge styles (add-linz-landmarks 2.3)', () => {
