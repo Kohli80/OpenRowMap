@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { LoadedRoute } from '../route/route';
-import { REED_CELL } from './treeAtlas';
+import { CROWN_FILL, REED_CELL } from './treeAtlas';
 import { createLeafMaterial, leafQuads } from './trees';
 import { shoreEdges } from './water';
 
@@ -10,9 +10,9 @@ export const BANK_RANGE = 400;
 const TILE = 100;
 /** Metres of shore per stone and per reed tuft. */
 const STONE_STEP = 0.7;
-const REED_STEP = 1.1;
+const REED_STEP = 0.42;
 const STONE_CAPACITY = 6000;
-const REED_CAPACITY = 4000;
+const REED_CAPACITY = 6000;
 
 export interface BankItem {
   x: number;
@@ -84,11 +84,13 @@ export function placeBank(
     run(REED_STEP, 11, (x, z, s, i) => {
       // Patches some tens of metres long, with bare stretches between.
       const patch = Math.sin(x * 0.031 + z * 0.017) + Math.sin(x * 0.011 - z * 0.043 + 2);
-      if (patch < 0.15 + s * 0.6) return;
-      const d = hash(key + i, 13) * 2.2 - 0.3;
+      // Within a stand: clumps a few metres long, thinner and lower between them.
+      const clump = 0.5 + 0.5 * Math.sin(x * 0.61 + z * 0.47) * Math.sin(x * 0.23 - z * 0.37 + 1);
+      if (patch < 0.15 + s * 0.6 || hash(key + i, 16) > 0.25 + clump) return;
+      const d = hash(key + i, 13) * 2.4 - 0.7;
       const px = x + nx * d;
       const pz = z + nz * d;
-      reeds.push({ x: px, y: Math.max(heightAt(px, pz), level) - 0.15, z: pz, size: 1.1 + 1.2 * hash(key + i, 14), seed: hash(key + i, 15) });
+      reeds.push({ x: px, y: Math.max(heightAt(px, pz), level) - 0.15, z: pz, size: (1.1 + 1.3 * clump) * (0.75 + 0.5 * hash(key + i, 14)), seed: hash(key + i, 15) });
     });
   }
   return { stones, reeds };
@@ -151,11 +153,11 @@ export function buildBank(route: LoadedRoute, heightAt: (x: number, z: number) =
       const cells = reeds.geometry.getAttribute('treeCell') as THREE.InstancedBufferAttribute;
       for (let i = 0; i < reeds.count; i++) {
         const r = items.reeds[i];
-        matrix.compose(pos.set(r.x, r.y, r.z), none, scale.set(r.size * 0.75, r.size, 1));
+        matrix.compose(pos.set(r.x, r.y, r.z), none, scale.set((r.size * 0.32) / CROWN_FILL, r.size, 1));
         reeds.setMatrixAt(i, matrix);
         cells.setX(i, REED_CELL + (r.seed < 0.5 ? 0.5 : 0));
         const dry = (r.seed * 23) % 1;
-        reeds.setColorAt(i, color.setRGB(0.29 + 0.1 * dry, 0.4, 0.2, THREE.SRGBColorSpace));
+        reeds.setColorAt(i, color.setRGB(0.4 + 0.1 * dry, 0.52, 0.27 + 0.06 * dry, THREE.SRGBColorSpace));
       }
       cells.needsUpdate = true;
       reeds.instanceMatrix.needsUpdate = true;

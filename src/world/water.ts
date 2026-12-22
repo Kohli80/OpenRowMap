@@ -103,6 +103,31 @@ const fragmentShader = /* glsl */ `
                 du * (vec2(b - a, c - a) + (a - b - c + d) * u.yx));
   }
 
+  // Ship waves of a point moving along dir (Kelvin wake), as slope: u metres behind it, v to the side.
+  // At every place inside the 19.5 degree wedge two waves stand still relative to the boat: a long
+  // transverse one and a short diverging one, with crests at angle theta and k = g / (V cos theta)^2.
+  vec2 kelvin(float u, float v, vec2 dir, vec2 perp) {
+    if (u < 0.3) return vec2(0.0);
+    float side = v < 0.0 ? -1.0 : 1.0;
+    float r = max(abs(v), 0.02) / u;
+    float edge = smoothstep(0.39, 0.31, r); // soft outer edge of the wedge
+    if (edge <= 0.0) return vec2(0.0);
+    float root = sqrt(max(0.0, 1.0 - 8.0 * r * r));
+    float k0 = 9.81 / max(boatSpeed * boatSpeed, 2.0);
+    float decay = exp(-u / 35.0) * smoothstep(0.3, 2.5, u) / sqrt(1.0 + 0.25 * u);
+    vec2 slope = vec2(0.0);
+    for (int i = 0; i < 2; i++) {
+      float tn = (1.0 + (i == 0 ? root : -root)) / (4.0 * r);
+      float sec = sqrt(1.0 + tn * tn);
+      float k = k0 * sec * sec;
+      float phase = k0 * sec * (u + abs(v) * tn);
+      // A slim shell makes hardly any long waves; very short ones die out at once.
+      float amp = i == 0 ? 1.1 * exp(-k * k / 160.0) * smoothstep(0.05, 0.15, r) * mix(1.0, 0.7, smoothstep(0.24, 0.34, r)) : 0.08;
+      slope += (side * perp * tn - dir) / sec * (amp * cos(phase));
+    }
+    return slope * (decay * edge);
+  }
+
   void main() {
     vec3 toEye = cameraPosition - vWorld;
     float dist = length(toEye);
@@ -141,19 +166,17 @@ const fragmentShader = /* glsl */ `
       float across = dot(rel, perp);
       float speedF = clamp(boatSpeed / 4.5, 0.0, 1.0);
       if (u > 0.0 && speedF > 0.0) {
-        // Kelvin wedge: arms at 19.5 degrees, short divergent waves just inside each arm.
-        float s = abs(across) - 0.354 * u; // distance to the arm, negative inside the wedge
-        if (s > -7.0 && s < 0.8) {
-          float packet = exp(s / 2.2) * smoothstep(0.8, 0.0, s);
-          float env = exp(-u / 60.0) * smoothstep(0.0, 2.0, u);
-          float slope = 0.9 * speedF * env * packet * cos(6.2831853 * s / 1.4);
-          g += (sign(across) * perp + 0.354 * dir) * slope;
-        }
-        // Foam trail behind the stern, widening and fading.
-        float us = u - 7.5;
-        if (us > -1.0 && us < 40.0 && abs(across) < 2.5) {
-          float w = 0.12 + 0.03 * max(us, 0.0);
-          foam += 0.15 * speedF * exp(-across * across / w) * exp(-max(us, 0.0) / 10.0) * smoothstep(-1.0, 0.0, us);
+        // Irregular water breaks the pattern up a little.
+        float ragged = (0.6 + 0.8 * noised(q * 0.45).x) * (0.6 + 0.8 * noised(q * 1.3 + 3.0).x);
+        g += (kelvin(u, across, dir, perp) + 0.6 * kelvin(u - 7.6, across, dir, perp)) * (speedF * ragged);
+        // Disturbed water behind the stern: a narrow band of small eddies with broken foam.
+        float us = u - 7.8;
+        if (us > -0.5 && us < 45.0 && abs(across) < 3.0) {
+          float w = 0.05 + 0.035 * max(us, 0.0);
+          float band = exp(-across * across / w) * exp(-max(us, 0.0) / 16.0) * smoothstep(-0.5, 0.3, us) * speedF;
+          vec3 eddy = noised(q * 5.0 + 7.0);
+          g += eddy.yz * 0.1 * band;
+          foam += 0.3 * band * smoothstep(0.45, 0.85, eddy.x) * exp(-max(us, 0.0) / 6.0);
         }
       }
       // Splashes where the blades entered and puddles where they left the water (R12).
@@ -193,7 +216,9 @@ const fragmentShader = /* glsl */ `
           foam += strength * 0.4 * exp(-r * r / 0.3) * exp(-age * 3.0);
         }
       }
-    }    vec3 N = normalize(vec3(-g.x, 1.0, -g.y));
+    }
+
+    vec3 N = normalize(vec3(-g.x, 1.0, -g.y));
 
     float cosTheta = max(dot(N, V), 0.0);
     float fresnel = 0.02 + 0.98 * pow(1.0 - cosTheta, 5.0);

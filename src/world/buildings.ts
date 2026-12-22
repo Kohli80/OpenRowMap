@@ -300,6 +300,8 @@ export function buildBuildings(route: LoadedRoute, terrain: Terrain): THREE.Grou
     roofs.setAttribute('position', new THREE.Float32BufferAttribute(a.roofPositions, 3));
     roofs.setAttribute('normal', new THREE.Float32BufferAttribute(a.roofNormals, 3));
     roofs.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    // Tells the shared terrain material apart: no bank stones or rock on roofs (missing on terrain = 0).
+    roofs.setAttribute('roof', new THREE.BufferAttribute(new Uint8Array(n).fill(1), 1));
     roofs.setAttribute('uv1', new THREE.BufferAttribute(uv1, 2));
     roofs.setIndex(a.roofIndices);
     roofs.computeBoundingSphere();

@@ -99,10 +99,10 @@ export function addMeadowDetail(material: THREE.MeshLambertMaterial): void {
     shader.uniforms.bankStones = { value: bankStoneTexture() };
     shader.uniforms.bankWater = waterLevel;
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vMeadowPos;')
-      .replace('#include <project_vertex>', '#include <project_vertex>\nvMeadowPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+      .replace('#include <common>', '#include <common>\nattribute float roof;\nvarying vec3 vMeadowPos;\nvarying vec3 vMeadowNormal;\nvarying float vRoof;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvMeadowPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvMeadowNormal = normal;\nvRoof = roof;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vMeadowPos;\nuniform sampler2D meadowNoise;\nuniform sampler2D bankStones;\nuniform float bankWater;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vMeadowPos;\nvarying vec3 vMeadowNormal;\nvarying float vRoof;\nuniform sampler2D meadowNoise;\nuniform sampler2D bankStones;\nuniform float bankWater;')
       .replace(
         '#include <map_fragment>',
         [
@@ -120,18 +120,41 @@ export function addMeadowDetail(material: THREE.MeshLambertMaterial): void {
           `    + texture2D(meadowNoise, vMeadowPos.xz / ${(MEADOW.coarse * NOISE_SIZE).toFixed(2)} + 0.37).r * 0.45;`,
           `  diffuseColor.rgb *= 1.0 + (n - 0.5) * 2.0 * ${MEADOW.strength.toFixed(3)} * green * meadowFade;`,
           '}',
+          // Steep ground: the photo, taken from above, is stretched there. Rock with grass and earth
+          // instead, projected from the side (one lookup per axis, blended by the normal). Not on roofs.
+          'vec3 groundN = normalize(vMeadowNormal);',
+          'float steep = smoothstep(0.95, 0.83, groundN.y) * (1.0 - smoothstep(700.0, 1200.0, distance(vMeadowPos, cameraPosition)));',
+          'float overWater = vMeadowPos.y - bankWater;',
+          // Low embankments are gentler, but bare in the photo as well; flat towpaths and roads stay.
+          'steep = max(steep, 0.9 * smoothstep(0.996, 0.975, groundN.y) * (1.0 - smoothstep(12.0, 20.0, overWater)) * (1.0 - smoothstep(700.0, 1200.0, distance(vMeadowPos, cameraPosition))));',
+          'if (steep > 0.0 && vRoof < 0.5) {',
+          '  vec3 w3 = groundN * groundN;',
+          '  vec3 p3 = vMeadowPos / 19.0;',
+          '  float rough = texture2D(bankStones, p3.xz).r * w3.y + texture2D(bankStones, p3.xy).r * w3.z + texture2D(bankStones, p3.zy).r * w3.x;',
+          '  vec3 m3 = vMeadowPos / 420.0;',
+          '  float cover = texture2D(meadowNoise, m3.xz).r * w3.y + texture2D(meadowNoise, m3.xy).r * w3.z + texture2D(meadowNoise, m3.zy).r * w3.x;',
+          '  cover = cover * 0.6 + 0.4 * texture2D(meadowNoise, (vMeadowPos.xz + vMeadowPos.y) / 110.0).r;',
+          '  vec3 sq = sqrt(max(diffuseColor.rgb, 0.0));',
+          '  float pale = 1.0 - clamp((sq.g - max(sq.r, sq.b)) * 14.0, 0.0, 1.0);',
+          '  vec3 cliff = mix(vec3(0.21, 0.19, 0.155), diffuseColor.rgb, 0.15) * (0.3 + 1.1 * rough);',
+          // Grass and herbs: soft noise at two scales, no stone pattern.
+          '  vec2 gp = vMeadowPos.xz + vMeadowPos.y * vec2(0.7, 0.9);',
+          '  float tufts = texture2D(meadowNoise, gp / 23.0).r * 0.5 + texture2D(meadowNoise, gp / 97.0 + 0.21).r * 0.5;',
+          '  vec3 grown = mix(vec3(0.075, 0.115, 0.033), vec3(0.13, 0.14, 0.05), cover * 0.6) * (0.55 + 0.9 * tufts);',
+          '  vec3 ground = mix(cliff, grown, smoothstep(0.36, 0.56, cover + 0.1 * groundN.y));',
+          '  diffuseColor.rgb = mix(diffuseColor.rgb, ground, steep * mix(0.35, 0.95, pale));',
+          '}',
           // Banks: up to a few metres above the water the bare photo becomes riprap; stones lie in the
           // slope, so the height is part of the texture coordinate. Wet and dark at the waterline.
-          'float overWater = vMeadowPos.y - bankWater;',
-          'float bank = (1.0 - smoothstep(4.0, 8.0, overWater)) * (1.0 - smoothstep(350.0, 700.0, distance(vMeadowPos, cameraPosition)));',
-          'if (bank > 0.0 && overWater > -3.0) {',
+          'float bank = (1.0 - smoothstep(2.5, 5.0, overWater)) * (1.0 - smoothstep(350.0, 700.0, distance(vMeadowPos, cameraPosition)));',
+          'if (bank > 0.0 && overWater > -3.0 && vRoof < 0.5) {',
           '  vec3 p2 = sqrt(max(diffuseColor.rgb, 0.0));',
           '  float bare = 1.0 - clamp((p2.g - max(p2.r, p2.b)) * 14.0, 0.0, 1.0);',
           `  vec2 st = (vMeadowPos.xz + vMeadowPos.y * vec2(0.9, 0.7)) / ${STONE_TILE.toFixed(1)};`,
           '  float stones = texture2D(bankStones, st).r * 0.65 + texture2D(bankStones, st * 0.23 + 0.4).r * 0.35;',
           // Moss and grass in patches, so long banks are not one even strip.
           '  float moss = smoothstep(0.42, 0.62, texture2D(meadowNoise, vMeadowPos.xz / 700.0).r * 0.6 + texture2D(meadowNoise, vMeadowPos.xz / 170.0).r * 0.4) * smoothstep(0.6, 1.8, overWater);',
-          '  vec3 rock = mix(vec3(0.36, 0.35, 0.32), diffuseColor.rgb, 0.35) * (0.25 + 1.25 * stones);',
+          '  vec3 rock = mix(vec3(0.27, 0.26, 0.235), diffuseColor.rgb, 0.25) * (0.25 + 1.25 * stones);',
           '  rock = mix(rock, vec3(0.10, 0.15, 0.045) * (0.6 + 0.8 * stones), moss * 0.85);',
           '  diffuseColor.rgb = mix(diffuseColor.rgb, rock, bank * mix(0.25, 0.9, bare));',
           '  diffuseColor.rgb *= mix(0.42, 1.0, smoothstep(0.1, 0.7, overWater));',

@@ -211,23 +211,33 @@ function shrub(cell: Cell, seed: number): void {
   leafyCrown(cell, rnd, { cy: 0.85, rx: 1.4, ry: 1.12, taper: 0.1 }, 60, 0.42, 200, 0.07);
 }
 
-/** A tuft of reeds and tall grass, 2 m wide and high. */
+/** A stand of reeds, 1 m wide and 2 m high: upright stems with hanging leaves and a few plumes. */
 function reeds(cell: Cell, seed: number): void {
   const rnd = random(seed);
-  for (let b = 0; b < 480; b++) {
-    const x0 = (rnd() + rnd() - 1) * 0.8;
-    const z = rnd() - 0.5;
-    const h = (0.9 + rnd() * 1.0) * (1 - 0.35 * Math.abs(x0));
-    const lean = (rnd() - 0.5) * 0.5 + x0 * 0.25;
-    const light = 0.45 + rnd() * 0.45;
-    const steps = 40;
+  const stem = (x0: number, z: number, h: number, lean: number, radius: number, light: number) => {
+    const steps = Math.ceil(h * 45);
     for (let i = 0; i <= steps; i++) {
       const t = i / steps;
-      const p: V3 = [x0 + lean * t * t, h * t, z];
-      cell.splat(p, 0.028 * (1 - t * 0.7) + 0.008, 1, 0, [lean * 0.5, 0.45, 0.8], light * (0.4 + 0.6 * t));
+      cell.splat([x0 + lean * t * t, h * t, z], radius * (1.15 - t * 0.8), 1, 0, [lean, 0.35, 0.85], light * (0.3 + 0.7 * t));
     }
-    // Some carry a plume.
-    if (rnd() < 0.05) for (let i = 0; i < 6; i++) cell.splat([x0 + lean, h - 0.03 * i, z + 0.01], 0.03, 0.6, rnd() * 3, [0, 0.5, 0.8], 0.85);
+  };
+  for (let b = 0; b < 95; b++) {
+    const x0 = (rnd() * 2 - 1) * 0.46;
+    const z = rnd() - 0.5;
+    const h = 0.75 + 1.1 * rnd() ** 1.2;
+    const light = 0.5 + rnd() * 0.5;
+    stem(x0, z, h, (rnd() - 0.5) * 0.16, 0.011, light);
+    // Long leaves leaving the stem upwards and bending over.
+    for (let k = 0; k < 3; k++) {
+      const y0 = h * (0.25 + rnd() * 0.6);
+      const s = rnd() < 0.5 ? -1 : 1;
+      const l = 0.22 + rnd() * 0.25;
+      for (let i = 0; i <= 14; i++) {
+        const t = i / 14;
+        cell.splat([x0 + s * l * 0.55 * t, y0 + l * (1.1 * t - 0.65 * t * t), z + 0.01], 0.013 * (1.2 - t), 1, 0, [s * 0.4, 0.5, 0.75], light * (0.75 + 0.4 * t));
+      }
+    }
+    if (rnd() < 0.14) for (let i = 0; i < 9; i++) cell.splat([x0 + 0.02 * i * (rnd() - 0.5), h + 0.018 * i - 0.05, z + 0.02], 0.022 - i * 0.0015, 0.7, 1.4, [0, 0.4, 0.9], 0.95);
   }
 }
 
@@ -238,6 +248,6 @@ export function buildTreeAtlas(): TreeAtlas {
   for (let i = 0; i < BROADLEAF_CELLS; i++) broadleaf(new Cell(atlas, i, 4, 16), 100 + i);
   for (let i = 0; i < CONIFER_CELLS; i++) conifer(new Cell(atlas, BROADLEAF_CELLS + i, 4, 16), 200 + i);
   shrub(new Cell(atlas, SHRUB_CELL, 1.4, 2), 300);
-  reeds(new Cell(atlas, REED_CELL, 1, 2), 400);
+  reeds(new Cell(atlas, REED_CELL, 0.5, 2), 400);
   return atlas;
 }
