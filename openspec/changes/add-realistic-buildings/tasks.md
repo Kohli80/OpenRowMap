@@ -24,7 +24,7 @@
 
 ## 4. Integration
 
-- [ ] 4.1 Final run. Verify: `npx tsc --noEmit`, `npx vitest run`, `npm run build` and `openspec validate add-realistic-buildings --strict` succeed, and the rebuilt asset is committed with the app.
+- [x] 4.1 Final run. Verify: `npx tsc --noEmit`, `npx vitest run`, `npm run build` and `openspec validate add-realistic-buildings --strict` succeed, and the rebuilt asset is committed with the app.
 - [ ] 4.2 Ride on the tablet. Verify: the frame rate stays at or above 30 fps with automatic quality, and the level it settles on is noted. (Needs the tablet.)
 
 ## Workflow follow-up
