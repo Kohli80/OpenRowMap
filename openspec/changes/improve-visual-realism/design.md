@@ -61,6 +61,12 @@ The build already reads the BEV laser scan surface model (DSM) and terrain model
 - **Height:** the 90th percentile, if at least 4 points were sampled.
 - **Use:** the measured height replaces the estimate from levels or building type. A tagged `height` still wins. Values below 2 m (demolished, or not built yet at the scan) or above 200 m are ignored.
 
+## Implementation Notes
+
+- **Tone mapping (changes G5):** ACES crushed the dark forest slopes of the photo to black, so the app uses Khronos neutral tone mapping. Dark terrain is also lifted in the shader.
+- **Trees (added after user feedback):** the low-poly crowns of add-realistic-vegetation looked artificial and floated without trunks in the distance. They are replaced by camera-facing quads with a picture atlas computed at start-up (`src/world/treeAtlas.ts`, about 0.4 s on a desktop). Two triangles per tree instead of 20-320, so the tree range grew to 1,600 m (high) and 1,100 m (medium), and trees up to 1,000 m show in the reflection.
+- **Frame rate:** not measured reliably yet; the measurements varied from 12 to 230 fps for the same scene.
+
 ## Risks / Trade-offs
 
 - **More data:** DTM and DSM blocks out to 1.5 km add about 150 MB to the cache on the first build.

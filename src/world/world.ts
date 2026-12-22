@@ -18,7 +18,7 @@ import { buildWater } from './water';
 const FOG_DENSITY = 0.0003;
 const FAR = 9000;
 /** Trees drawn in the water reflection, metres from the camera (design R7). */
-const REFLECTED_TREES = 300;
+const REFLECTED_TREES = 1000;
 
 export interface World {
   /** Advance and draw one frame. `distance` is the smoothed session distance in metres. */
@@ -50,9 +50,10 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
   const sky = buildSky();
   scene.add(sky);
 
-  // Filmic light (design G5): ACES tone mapping; exposure 1 keeps the terrain's mean brightness.
+  // Filmic light (design G5): Neutral tone mapping, which keeps the photo colours
+  // (ACES crushed the dark slopes to black); exposure 1 keeps the terrain's mean brightness.
   // Sky and haze stay un-tonemapped (fog is applied after tone mapping), so the horizon still matches.
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMapping = THREE.NeutralToneMapping;
   renderer.toneMappingExposure = 1;
   // Light from the sky's sun (design R8): less sky light, more sun, so sunlit and shaded sides
   // differ by about 2 : 1 instead of 1.4 : 1.

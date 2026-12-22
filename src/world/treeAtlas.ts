@@ -1,0 +1,221 @@
+/**
+ * Tree pictures for the camera-facing tree quads, computed once at start-up: thousands of leaves are
+ * splatted with a depth test into one cell per tree shape. No three.js here, so it can be tested.
+ * Channels: R, G = normal x, y (0.5 = 0) in the quad's plane, B = brightness, A = coverage.
+ * Row 0 is the bottom of the trees.
+ */
+export const CELL_WIDTH = 256;
+export const CELL_HEIGHT = 512;
+/** Cells from left to right. */
+export const BROADLEAF_CELLS = 5;
+export const CONIFER_CELLS = 2;
+export const SHRUB_CELL = BROADLEAF_CELLS + CONIFER_CELLS;
+export const CELLS = SHRUB_CELL + 1;
+/** Part of the cell's half width the crown radius fills; the rest is room for stray leaves. */
+export const CROWN_FILL = 0.88;
+
+export interface TreeAtlas {
+  data: Uint8Array;
+  width: number;
+  height: number;
+}
+
+type V3 = [number, number, number];
+
+function random(seed: number): () => number {
+  let s = seed >>> 0;
+  return () => {
+    s = (s + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function normalize([x, y, z]: V3): V3 {
+  const l = Math.hypot(x, y, z) || 1;
+  return [x / l, y / l, z / l];
+}
+
+function onSphere(rnd: () => number): V3 {
+  const y = rnd() * 2 - 1;
+  const a = rnd() * Math.PI * 2;
+  const r = Math.sqrt(1 - y * y);
+  return [Math.cos(a) * r, y, Math.sin(a) * r];
+}
+
+/** One cell being drawn; positions are metres: x from the trunk, y from the ground, z towards the viewer. */
+class Cell {
+  private readonly depth = new Float32Array(CELL_WIDTH * CELL_HEIGHT).fill(-Infinity);
+  private readonly px: number;
+  private readonly py: number;
+  private readonly atlas: TreeAtlas;
+  private readonly index: number;
+
+  constructor(
+    atlas: TreeAtlas,
+    index: number,
+    radius: number,
+    height: number,
+  ) {
+    this.atlas = atlas;
+    this.index = index;
+    this.px = (CELL_WIDTH / 2) * (CROWN_FILL / radius);
+    this.py = (CELL_HEIGHT * 0.98) / height;
+    // Empty texels carry a neutral normal and brightness, so mipmaps do not bleed dark rims into the crowns.
+    for (let r = 0; r < CELL_HEIGHT; r++) {
+      for (let c = 0; c < CELL_WIDTH; c++) {
+        const o = this.offset(c, r);
+        atlas.data[o] = Math.round(64 + (c / CELL_WIDTH) * 127);
+        atlas.data[o + 1] = 150;
+        atlas.data[o + 2] = 130;
+        atlas.data[o + 3] = 0;
+      }
+    }
+  }
+
+  private offset(c: number, r: number): number {
+    return (r * this.atlas.width + this.index * CELL_WIDTH + c) * 4;
+  }
+
+  /** An elliptic leaf (or tuft) of half length `size` and half width `size * slim`, turned by `angle`. */
+  splat(p: V3, size: number, slim: number, angle: number, n: V3, light: number): void {
+    const cx = CELL_WIDTH / 2 + p[0] * this.px;
+    const cy = p[1] * this.py;
+    const rx = size * this.px;
+    const ry = size * this.py;
+    const ca = Math.cos(angle);
+    const sa = Math.sin(angle);
+    // A 2-texel border stays empty, so neighbouring cells do not bleed into each other.
+    const c0 = Math.max(2, Math.floor(cx - rx));
+    const c1 = Math.min(CELL_WIDTH - 3, Math.ceil(cx + rx));
+    const r0 = Math.max(0, Math.floor(cy - ry));
+    const r1 = Math.min(CELL_HEIGHT - 3, Math.ceil(cy + ry));
+    for (let r = r0; r <= r1; r++) {
+      for (let c = c0; c <= c1; c++) {
+        const dx = (c + 0.5 - cx) / this.px;
+        const dy = (r + 0.5 - cy) / this.py;
+        const u = (dx * ca + dy * sa) / size;
+        const v = (dy * ca - dx * sa) / (size * slim);
+        if (u * u + v * v > 1) continue;
+        const i = r * CELL_WIDTH + c;
+        if (p[2] <= this.depth[i]) continue;
+        this.depth[i] = p[2];
+        const o = this.offset(c, r);
+        const { data } = this.atlas;
+        data[o] = Math.round((n[0] * 0.5 + 0.5) * 255);
+        data[o + 1] = Math.round((n[1] * 0.5 + 0.5) * 255);
+        data[o + 2] = Math.round(Math.min(1, Math.max(0, light)) * 255);
+        data[o + 3] = 255;
+      }
+    }
+  }
+
+  /** A tapering branch or trunk. */
+  branch(a: V3, b: V3, ra: number, rb: number, light: number): void {
+    const steps = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) / 0.05);
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      const p: V3 = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+      this.splat(p, ra + (rb - ra) * t, 1, 0, [0, 0.1, 1], light);
+    }
+  }
+}
+
+/** A crown of leaf clusters around an ellipsoid; brighter outside and on top, dark inside and below. */
+function leafyCrown(
+  cell: Cell,
+  rnd: () => number,
+  crown: { cy: number; rx: number; ry: number; taper: number },
+  clusters: number,
+  clusterRadius: number,
+  leaves: number,
+  leaf: number,
+): void {
+  const { cy, rx, ry, taper } = crown;
+  for (let k = 0; k < clusters; k++) {
+    const d = onSphere(rnd);
+    const cr = clusterRadius * (0.65 + rnd() * 0.7);
+    const reach = 0.55 + 0.45 * Math.sqrt(rnd());
+    // Taper: narrower towards the top (positive) or the bottom (negative).
+    const wide = 1 - taper * d[1];
+    const c: V3 = [d[0] * (rx - cr) * reach * wide, cy + d[1] * (ry - cr) * reach, d[2] * (rx - cr) * reach * wide];
+    const tone = 0.88 + rnd() * 0.24;
+    for (let i = 0; i < leaves; i++) {
+      const e = onSphere(rnd);
+      const s = cr * (0.55 + 0.5 * Math.sqrt(rnd()));
+      const p: V3 = [c[0] + e[0] * s, c[1] + e[1] * s * 0.8, c[2] + e[2] * s];
+      const out: V3 = [p[0] / rx, (p[1] - cy) / ry, p[2] / rx];
+      const outer = Math.min(1, Math.hypot(...out));
+      const n = normalize([
+        out[0] * 0.6 + e[0] * 0.6 + (rnd() - 0.5) * 0.5,
+        out[1] * 0.6 + e[1] * 0.6 + 0.15 + (rnd() - 0.5) * 0.5,
+        Math.abs(out[2] * 0.6 + e[2] * 0.6) + 0.15,
+      ]);
+      const up = (out[1] + 1) / 2;
+      const light = (0.35 + 0.65 * outer * outer) * (0.68 + 0.32 * up) * (0.76 + 0.24 * e[1]) * tone * (0.82 + rnd() * 0.36);
+      cell.splat(p, leaf * (0.7 + rnd() * 0.7), 0.6, rnd() * Math.PI, n, light);
+    }
+  }
+}
+
+function broadleaf(cell: Cell, seed: number): void {
+  const rnd = random(seed);
+  // Shapes from round to tall; the foliage reaches low, as on trees along a river or forest edge.
+  const low = [0.12, 0.2, 0.08, 0.26, 0.15][seed % 5];
+  const taper = [0.12, -0.08, 0.25, 0, 0.18][seed % 5];
+  const top = 15.9;
+  const cy = (top + low * 16) / 2;
+  const ry = (top - low * 16) / 2;
+  cell.branch([0, 0, 0], [(rnd() - 0.5) * 0.6, cy, 0], 0.26, 0.12, 0.32);
+  for (let i = 0; i < 9; i++) {
+    const y = low * 16 + rnd() * ry;
+    const a = rnd() * Math.PI * 2;
+    cell.branch([0, y, 0], [Math.cos(a) * 2.6, y + 1.5 + rnd() * 2, Math.sin(a) * 2.6], 0.1, 0.03, 0.28);
+  }
+  leafyCrown(cell, rnd, { cy, rx: 4, ry, taper }, 95, 1.15, 260, 0.13);
+}
+
+function conifer(cell: Cell, seed: number): void {
+  const rnd = random(seed);
+  cell.branch([0, 0, 0], [0, 15.6, 0], 0.22, 0.03, 0.28);
+  const whorls = 34;
+  for (let w = 0; w < whorls; w++) {
+    const t = w / (whorls - 1);
+    const y = 1.2 + t * 14.2;
+    const reach = 4 * (1 - t) ** 0.85 + 0.15;
+    for (let b = 0; b < 13; b++) {
+      const a = rnd() * Math.PI * 2;
+      const len = reach * (0.72 + rnd() * 0.28);
+      const dir: V3 = [Math.cos(a), 0, Math.sin(a)];
+      const tufts = Math.ceil(len * 16) + 3;
+      for (let i = 0; i < tufts; i++) {
+        const s = (i + rnd()) / tufts;
+        const side = (rnd() - 0.5) * 0.7 * (1 - s * 0.6);
+        const p: V3 = [
+          dir[0] * len * s - dir[2] * side,
+          y - 0.28 * len * s + (rnd() - 0.5) * 0.18,
+          dir[2] * len * s + dir[0] * side,
+        ];
+        const n = normalize([dir[0] * 0.8 + (rnd() - 0.5) * 0.4, 0.45 + (rnd() - 0.5) * 0.4, Math.abs(dir[2]) * 0.8 + 0.2]);
+        const light = (0.3 + 0.6 * s) * (0.75 + 0.25 * t) * (0.8 + rnd() * 0.4);
+        cell.splat(p, 0.12 + rnd() * 0.08, 0.45, -0.4 * Math.sign(dir[0]) + (rnd() - 0.5), n, light);
+      }
+    }
+  }
+}
+
+function shrub(cell: Cell, seed: number): void {
+  const rnd = random(seed);
+  leafyCrown(cell, rnd, { cy: 0.85, rx: 1.4, ry: 1.12, taper: 0.1 }, 60, 0.42, 200, 0.07);
+}
+
+/** Draws all cells. */
+export function buildTreeAtlas(): TreeAtlas {
+  const width = CELL_WIDTH * CELLS;
+  const atlas = { data: new Uint8Array(width * CELL_HEIGHT * 4), width, height: CELL_HEIGHT };
+  for (let i = 0; i < BROADLEAF_CELLS; i++) broadleaf(new Cell(atlas, i, 4, 16), 100 + i);
+  for (let i = 0; i < CONIFER_CELLS; i++) conifer(new Cell(atlas, BROADLEAF_CELLS + i, 4, 16), 200 + i);
+  shrub(new Cell(atlas, SHRUB_CELL, 1.4, 2), 300);
+  return atlas;
+}

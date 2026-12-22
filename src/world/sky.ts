@@ -69,7 +69,7 @@ export function buildSky(): THREE.Mesh {
           float n = texture2D(noise, p / 26000.0).r * 0.55
                   + texture2D(noise, p / 9500.0 + vec2(0.37, 0.71)).r * 0.3
                   + texture2D(noise, p / 3500.0 + vec2(0.13, 0.29)).r * 0.15;
-          float cover = smoothstep(0.56, 0.74, n);
+          float cover = smoothstep(0.52, 0.8, n);
           // Thin out towards the horizon, where the layer would crowd into a band.
           cover *= smoothstep(0.02, 0.2, dir.y);
           // Bright tops towards the sun, grey bases where the cloud is thick.

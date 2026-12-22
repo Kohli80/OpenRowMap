@@ -45,6 +45,9 @@ export function addMeadowDetail(material: THREE.MeshLambertMaterial): void {
         '#include <map_fragment>',
         [
           '#include <map_fragment>',
+          // Shaded slopes are almost black in the photo; lift them to a dark forest green.
+          'float photoLum = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));',
+          'diffuseColor.rgb += vec3(0.045, 0.062, 0.02) * exp(-photoLum * 16.0);',
           `float meadowFade = 1.0 - smoothstep(${MEADOW.fadeStart.toFixed(1)}, ${MEADOW.fadeEnd.toFixed(1)}, distance(vMeadowPos, cameraPosition));`,
           'if (meadowFade > 0.0) {',
           // Greenness of the photo colour, judged in (approximate) sRGB.
@@ -54,6 +57,10 @@ export function addMeadowDetail(material: THREE.MeshLambertMaterial): void {
           `  float n = texture2D(meadowNoise, vMeadowPos.xz / ${(MEADOW.fine * NOISE_SIZE).toFixed(2)}).r * 0.55`,
           `    + texture2D(meadowNoise, vMeadowPos.xz / ${(MEADOW.coarse * NOISE_SIZE).toFixed(2)} + 0.37).r * 0.45;`,
           `  diffuseColor.rgb *= 1.0 + (n - 0.5) * 2.0 * ${MEADOW.strength.toFixed(3)} * green * meadowFade;`,
+          // Stones and gravel on the bare banks; the height is mixed in, so steep banks are not streaky.
+          '  vec2 stone = vMeadowPos.xz + vMeadowPos.y * vec2(1.3, 0.9);',
+          `  float s = texture2D(meadowNoise, stone / ${(0.45 * NOISE_SIZE).toFixed(2)}).r * 0.6 + texture2D(meadowNoise, stone / ${(1.7 * NOISE_SIZE).toFixed(2)} + 0.61).r * 0.4;`,
+          '  diffuseColor.rgb *= 1.0 + (s - 0.55) * 1.1 * (1.0 - green) * meadowFade;',
           '}',
         ].join('\n'),
       );

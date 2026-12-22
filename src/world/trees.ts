@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { LoadedRoute } from '../route/route';
+import { BROADLEAF_CELLS, CELLS, CONIFER_CELLS, CROWN_FILL, SHRUB_CELL, buildTreeAtlas } from './treeAtlas';
 import { decodeTreeChunk, isVegetation, treeFile, type ShrubRecord, type TreeRecord, type TreesMeta, type VegetationMeta } from '../route/routeFormat';
 
 /** Trees are placed per tile; the set is rebuilt when the boat enters another tile (design R5). */
@@ -8,13 +9,10 @@ export const TILE = 200;
 const DENSE_RANGE = 250;
 /** Trees shrink to nothing over the outer part of the range, so they do not pop in. */
 const FADE = 0.15;
-/** Level of detail: the finest crowns within NEAR, medium within MID, coarse beyond. */
-const NEAR = 50;
-const MID = 150;
-/** Icosahedron detail of broadleaf crowns per level (near, mid, far). */
-const CROWN_DETAIL = [2, 1, 0];
 /** Beyond this distance every third tree is left out: far crowns overlap, and the count drives the cost. */
 const THIN_BEYOND = 350;
+/** Beyond this distance only every third tree is drawn, wider, so the hillsides stay covered. */
+const SPARSE_BEYOND = 800;
 /**
  * The measured crown radius is where the canopy drops below 55 % of the top; the visible crown
  * reaches a little further, so models are drawn this much wider.
@@ -139,10 +137,10 @@ export function selectVegetation(
   return { trees, shrubs };
 }
 
-/** The photo colour lifted towards a mid-green by 25 % and brightened by 15 % (V6), as sRGB 0..1. */
+/** The photo colour lifted towards a warm mid-green by 45 % and brightened by 15 %: the photo shows crowns dark and bluish, as sRGB 0..1. */
 export function crownColour(r: number, g: number, b: number): [number, number, number] {
-  const mid = [85, 115, 55];
-  const lift = (v: number, m: number) => Math.min(1, ((v * 0.75 + m * 0.25) * 1.15) / 255);
+  const mid = [112, 128, 58];
+  const lift = (v: number, m: number) => Math.min(1, ((v * 0.55 + m * 0.45) * 1.15) / 255);
   return [lift(r, mid[0]), lift(g, mid[1]), lift(b, mid[2])];
 }
 
@@ -199,91 +197,25 @@ export class TreeChunkLoader {
   }
 }
 
-/** A position on the unit sphere displaced by a fixed smooth noise, so crowns are not perfect balls. */
-function lumpy(x: number, y: number, z: number, amount: number): number {
-  return 1 + amount * (Math.sin(4.1 * x + 1.3) * Math.sin(3.7 * y + 0.4) + 0.6 * Math.sin(5.3 * z + 2.1) * Math.sin(4.7 * x - 0.8));
+/** The tree pictures as a texture (see treeAtlas.ts). */
+function atlasTexture(): THREE.DataTexture {
+  const { data, width, height } = buildTreeAtlas();
+  const texture = new THREE.DataTexture(data, width, height, THREE.RGBAFormat);
+  texture.magFilter = THREE.LinearFilter;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.generateMipmaps = true;
+  texture.anisotropy = 2;
+  texture.needsUpdate = true;
+  return texture;
 }
 
-/**
- * Broadleaf crown: an ellipsoid (radius 1, from y = 0.2 to 1) with spherical normals, so it shades softly
- * without facets, on a trunk. Unit model: the instance scale is (crown radius, height, crown radius).
- * Level 0 is near, 2 far: the far model has no trunk.
- */
-function broadleafGeometry(level: number): THREE.BufferGeometry {
-  const detail = CROWN_DETAIL[level];
-  const crown = new THREE.IcosahedronGeometry(1, detail);
-  const p = crown.getAttribute('position');
-  // Spherical normals: the undisplaced unit directions.
-  crown.setAttribute('normal', p.clone());
-  for (let i = 0; i < p.count; i++) {
-    const f = lumpy(p.getX(i), p.getY(i), p.getZ(i), 0.07);
-    p.setXYZ(i, p.getX(i) * f, p.getY(i) * f, p.getZ(i) * f);
-  }
-  crown.scale(1, 0.4, 1).translate(0, 0.6, 0);
-  if (level === 2) return merged([[crown, [1, 1, 1], true]]);
-  return merged([
-    [new THREE.CylinderGeometry(0.05, 0.08, 0.4, level === 0 ? 6 : 4, 1, true).translate(0, 0.2, 0), [0.45, 0.38, 0.3], false],
-    [crown, [1, 1, 1], true],
-  ]);
-}
-
-/**
- * Conifer: two stacked cones with smooth normals on a short trunk; widest (radius 1) at the lower cone's base.
- * The far model (level 2) is a single cone without trunk.
- */
-function coniferGeometry(level: number): THREE.BufferGeometry {
-  if (level === 2) return merged([[new THREE.ConeGeometry(0.85, 0.85, 5, 1, true).translate(0, 0.15 + 0.425, 0), [1, 1, 1], true]]);
-  const segments = level === 0 ? 10 : 7;
-  return merged([
-    [new THREE.CylinderGeometry(0.05, 0.08, 0.2, 4, 1, true).translate(0, 0.1, 0), [0.4, 0.33, 0.27], false],
-    [new THREE.ConeGeometry(1, 0.66, segments, 1, true).translate(0, 0.15 + 0.33, 0), [1, 1, 1], true],
-    [new THREE.ConeGeometry(0.62, 0.5, segments, 1, true).translate(0, 0.5 + 0.25, 0), [1, 1, 1], true],
-  ]);
-}
-
-/** Shrub: a flattened lumpy ball from y = 0 to 1, radius 1. */
-function shrubGeometry(): THREE.BufferGeometry {
-  const g = new THREE.IcosahedronGeometry(1, 0);
-  const p = g.getAttribute('position');
-  g.setAttribute('normal', p.clone());
-  for (let i = 0; i < p.count; i++) {
-    const f = lumpy(p.getX(i), p.getY(i), p.getZ(i), 0.12);
-    p.setXYZ(i, p.getX(i) * f, p.getY(i) * f, p.getZ(i) * f);
-  }
-  g.scale(1, 0.5, 1).translate(0, 0.5, 0);
-  return merged([[g, [1, 1, 1], true]]);
-}
-
-/**
- * Merges geometries, keeping their normals, with a vertex colour per part. Shaded parts get a little
- * darkening towards their bottom, as crowns are darker inside and below.
- */
-function merged(parts: Array<[THREE.BufferGeometry, [number, number, number], boolean]>): THREE.BufferGeometry {
-  const positions: number[] = [];
-  const normals: number[] = [];
-  const colors: number[] = [];
-  for (const [g, rgb, shaded] of parts) {
-    const geo = g.index ? g.toNonIndexed() : g;
-    const pos = geo.getAttribute('position');
-    const nor = geo.getAttribute('normal');
-    let lo = Infinity;
-    let hi = -Infinity;
-    for (let i = 0; i < pos.count; i++) {
-      lo = Math.min(lo, pos.getY(i));
-      hi = Math.max(hi, pos.getY(i));
-    }
-    for (let i = 0; i < pos.count; i++) {
-      positions.push(pos.getX(i), pos.getY(i), pos.getZ(i));
-      normals.push(nor.getX(i), nor.getY(i), nor.getZ(i));
-      const ao = shaded ? 0.72 + 0.28 * ((pos.getY(i) - lo) / (hi - lo || 1)) : 1;
-      colors.push(rgb[0] * ao, rgb[1] * ao, rgb[2] * ao);
-    }
-  }
-  const out = new THREE.BufferGeometry();
-  out.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  out.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
-  out.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-  return out;
+/** An upright quad, x from -1 to 1 and y from 0 to 1; the shader turns it to the camera. */
+function quadGeometry(): THREE.BufferGeometry {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0], 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1], 3));
+  g.setIndex([0, 1, 2, 0, 2, 3]);
+  return g;
 }
 
 export interface Trees {
@@ -310,7 +242,9 @@ export function buildTrees(
 ): Trees {
   const group = new THREE.Group();
   group.name = 'trees';
-  const material = new THREE.MeshLambertMaterial({ vertexColors: true });
+  // Coverage from the picture, smoothed by the multisampling (alpha to coverage).
+  const material = new THREE.MeshLambertMaterial({ alphaTest: 0.4, alphaToCoverage: true, side: THREE.DoubleSide });
+  const atlas = { value: atlasTexture() };
   // Trees further than maxDistance from the camera are dropped in the vertex shader;
   // the water reflection pass uses this to draw only nearby trees (design R7).
   const maxDistance = { value: 1e9 };
@@ -318,24 +252,67 @@ export function buildTrees(
   material.onBeforeCompile = (shader) => {
     shader.uniforms.maxDistance = maxDistance;
     shader.uniforms.windTime = windTime;
+    shader.uniforms.treeAtlas = atlas;
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform float maxDistance;\nuniform float windTime;')
+      .replace(
+        '#include <common>',
+        [
+          '#include <common>',
+          'uniform float maxDistance;',
+          'uniform float windTime;',
+          'attribute float treeCell;', // cell number, plus 0.5 for a mirrored picture
+          'varying vec2 vTreeUv;',
+          'varying vec3 vTreeRight;',
+          'varying vec3 vTreeUp;',
+          'varying vec3 vTreeFront;',
+        ].join('\n'),
+      )
       .replace(
         '#include <project_vertex>',
         [
-          // Wind (V6): the crown sways with the square of the relative height, phase from the position.
-          'vec4 mvPosition = instanceMatrix * vec4(transformed, 1.0);',
-          'float treeHeight = length(instanceMatrix[1].xyz);',
-          'float phase = instanceMatrix[3].x * 0.37 + instanceMatrix[3].z * 0.23;',
-          'float sway = sin(windTime * 1.1 + phase) * 0.015 * treeHeight * position.y * position.y;',
-          'mvPosition.xz += vec2(1.0, 0.6) * sway;',
-          'mvPosition = modelViewMatrix * mvPosition;',
+          'vec3 treeBase = instanceMatrix[3].xyz;',
+          'float treeHeight = instanceMatrix[1].y;',
+          'vec2 toCamera = normalize(cameraPosition.xz - treeBase.xz + 1e-4);',
+          'vec3 right = vec3(toCamera.y, 0.0, -toCamera.x);',
+          'vec3 treeWorld = treeBase + right * (position.x * instanceMatrix[0].x) + vec3(0.0, position.y * treeHeight, 0.0);',
+          // Wind (V6): the top sways, phase from the position.
+          'float phase = treeBase.x * 0.37 + treeBase.z * 0.23;',
+          'treeWorld.xz += vec2(1.0, 0.6) * (sin(windTime * 1.1 + phase) * 0.012 * treeHeight * position.y);',
+          'float cell = floor(treeCell);',
+          'float flip = fract(treeCell) > 0.25 ? -1.0 : 1.0;',
+          `vTreeUv = vec2((cell + 0.5 + 0.5 * position.x * flip) / ${CELLS.toFixed(1)}, position.y);`,
+          'vTreeRight = (viewMatrix * vec4(right * flip, 0.0)).xyz;',
+          'vTreeUp = (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz;',
+          'vTreeFront = (viewMatrix * vec4(toCamera.x, 0.0, toCamera.y, 0.0)).xyz;',
+          'vec4 mvPosition = viewMatrix * vec4(treeWorld, 1.0);',
           'gl_Position = projectionMatrix * mvPosition;',
-          'if (length((modelViewMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz) > maxDistance) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);',
+          'if (distance(treeBase, cameraPosition) > maxDistance) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);',
+        ].join('\n'),
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        '#include <common>\nuniform sampler2D treeAtlas;\nvarying vec2 vTreeUv;\nvarying vec3 vTreeRight;\nvarying vec3 vTreeUp;\nvarying vec3 vTreeFront;',
+      )
+      .replace(
+        '#include <map_fragment>',
+        'vec4 leaf = texture2D(treeAtlas, vTreeUv);\ndiffuseColor.rgb *= 0.12 + 1.5 * leaf.b;\ndiffuseColor.a = leaf.a;',
+      )
+      .replace(
+        '#include <normal_fragment_begin>',
+        [
+          'float faceDirection = 1.0;',
+          'vec2 leafN = leaf.rg * 2.0 - 1.0;',
+          'vec3 normal = normalize(vTreeRight * leafN.x + vTreeUp * leafN.y + vTreeFront * sqrt(max(0.05, 1.0 - dot(leafN, leafN))));',
+          'vec3 nonPerturbedNormal = normal;',
         ].join('\n'),
       );
   };
-  const instanced = (g: THREE.BufferGeometry) => {
+  const instanced = () => {
+    const g = quadGeometry();
+    const cells = new THREE.InstancedBufferAttribute(new Float32Array(CAPACITY), 1);
+    cells.setUsage(THREE.DynamicDrawUsage);
+    g.setAttribute('treeCell', cells);
     const m = new THREE.InstancedMesh(g, material, CAPACITY);
     m.count = 0;
     m.frustumCulled = false; // instances spread over the whole range around the boat
@@ -344,17 +321,15 @@ export function buildTrees(
     group.add(m);
     return m;
   };
-  // Meshes per level of detail (near, mid, far): broadleaf, conifer; then shrubs.
-  const lods = [0, 1, 2].map((level) => [instanced(broadleafGeometry(level)), instanced(coniferGeometry(level))]);
-  const shrubMesh = instanced(shrubGeometry());
+  const treeMesh = instanced();
+  const shrubMesh = instanced();
 
   let currentRange = range;
   let tileKey = '';
   let dirty = false;
   let total = 0;
   const matrix = new THREE.Matrix4();
-  const quat = new THREE.Quaternion();
-  const up = new THREE.Vector3(0, 1, 0);
+  const quat = new THREE.Quaternion(); // no rotation: the shader turns the quads
   const scale = new THREE.Vector3();
   const pos = new THREE.Vector3();
   const color = new THREE.Color();
@@ -363,7 +338,7 @@ export function buildTrees(
     meta && fetchChunk
       ? new TreeChunkLoader(meta, { minX: route.meta.terrain.minX, minZ: route.meta.terrain.minZ }, fetchChunk, () => (dirty = true))
       : undefined;
-  const all = [...lods.flat(), shrubMesh];
+  const all = [treeMesh, shrubMesh];
 
   const finish = (counts: Map<THREE.InstancedMesh, number>) => {
     total = 0;
@@ -371,43 +346,57 @@ export function buildTrees(
       m.count = counts.get(m) ?? 0;
       total += m.count;
       m.instanceMatrix.needsUpdate = true;
+      m.geometry.getAttribute('treeCell').needsUpdate = true;
       if (m.instanceColor) m.instanceColor.needsUpdate = true;
     }
   };
-  const put = (counts: Map<THREE.InstancedMesh, number>, mesh: THREE.InstancedMesh, angle: number) => {
+  const put = (counts: Map<THREE.InstancedMesh, number>, mesh: THREE.InstancedMesh, cell: number) => {
     const n = counts.get(mesh) ?? 0;
     if (n >= CAPACITY) return;
-    quat.setFromAxisAngle(up, angle);
+    scale.x /= CROWN_FILL;
+    mesh.geometry.getAttribute('treeCell').setX(n, cell);
     mesh.setMatrixAt(n, matrix.compose(pos, quat, scale));
     mesh.setColorAt(n, color);
     counts.set(mesh, n + 1);
   };
-  const lodOf = (d: number) => (d < NEAR ? 0 : d < MID ? 1 : 2);
+  /** Picture for a tree: a variant of its kind, half of them mirrored. */
+  const cellOf = (conifer: boolean, seed: number) => {
+    const s = (seed * 97) % 1;
+    const n = conifer ? BROADLEAF_CELLS + Math.floor(s * CONIFER_CELLS) : Math.floor(s * BROADLEAF_CELLS);
+    return n + ((seed * 1009) % 1 < 0.5 ? 0.5 : 0);
+  };
 
   const rebuildScanned = (cx: number, cz: number) => {
     const { trees, shrubs } = selectVegetation(loader!.chunks, cx, cz, currentRange, SHRUB_RANGE, CAPACITY);
+    // Nearest first, so hidden far trees fail the depth test early.
+    trees.sort((a, b) => a.distance - b.distance);
     const counts = new Map<THREE.InstancedMesh, number>();
     for (const { item: t, distance, fade } of trees) {
       const h = t.height * fade;
       if (h < 0.5) continue;
       const seed = hash(Math.round(t.x * 10), Math.round(t.z * 10), 1);
-      if (distance > THIN_BEYOND && seed < 1 / 3) continue;
-      const mesh = lods[lodOf(distance)][t.conifer ? 1 : 0];
+      const sparse = distance > SPARSE_BEYOND;
+      if (distance > THIN_BEYOND && seed < (sparse ? 2 / 3 : 1 / 3)) continue;
       // Sink the base a little, so trees on slopes do not show a gap under the trunk.
       pos.set(t.x, heightAt(t.x, t.z) - 0.5, t.z);
       // Low wide canopy (hedges, bush groups) would become flat discs: the crown is at most about half as wide as tall.
       const w = Math.min(t.crownRadius * (t.conifer ? 1 : CROWN_SCALE), 1 + 0.5 * t.height) * fade;
-      scale.set(w, h, w);
+      scale.set(sparse ? w * 1.5 : w, h, w);
       const [r, g, b] = crownColour(t.r, t.g, t.b);
-      color.setRGB(r, g, b, THREE.SRGBColorSpace);
-      put(counts, mesh, seed * Math.PI * 2);
+      // Neighbouring trees differ a little in brightness and warmth.
+      const k = 0.88 + ((seed * 13) % 1) * 0.24;
+      const warm = 0.94 + ((seed * 29) % 1) * 0.12;
+      color.setRGB(Math.min(1, r * k * warm), Math.min(1, g * k), Math.min(1, (b * k) / warm), THREE.SRGBColorSpace);
+      // Low wide trees use the bush picture; a tall tree squashed to their shape looks wrong.
+      const bushy = !t.conifer && t.height < 3 * w;
+      put(counts, treeMesh, bushy ? SHRUB_CELL + (seed < 0.5 ? 0.5 : 0) : cellOf(t.conifer, seed));
     }
     for (const { item: s, fade } of shrubs) {
       pos.set(s.x, heightAt(s.x, s.z) - 0.2, s.z);
       scale.set(s.radius * fade, s.height * fade + 0.2, s.radius * fade);
       const k = 0.55 + (s.shade / 255) * 0.9;
       color.setRGB(Math.min(1, 0.3 * k), Math.min(1, 0.4 * k), Math.min(1, 0.2 * k), THREE.SRGBColorSpace);
-      put(counts, shrubMesh, hash(Math.round(s.x * 10), Math.round(s.z * 10), 2) * Math.PI * 2);
+      put(counts, shrubMesh, SHRUB_CELL + (hash(Math.round(s.x * 10), Math.round(s.z * 10), 2) < 0.5 ? 0.5 : 0));
     }
     finish(counts);
   };
@@ -422,7 +411,7 @@ export function buildTrees(
       pos.set(t.x, t.y - 0.5, t.z);
       scale.set(t.height * width, t.height, t.height * width);
       color.setRGB(0.3 + t.shade * 0.1, 0.42 + t.shade * 0.08, 0.22, THREE.SRGBColorSpace);
-      put(counts, lods[lodOf(t.distance)][t.kind], t.shade * Math.PI * 2);
+      put(counts, treeMesh, cellOf(t.kind === 1, t.shade));
     }
     finish(counts);
   };

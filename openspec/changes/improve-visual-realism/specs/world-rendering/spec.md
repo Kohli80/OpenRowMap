@@ -8,7 +8,7 @@ The system SHALL draw terrain chunks near the camera at the full 10 m resolution
 - **THEN** the dam is visible in the terrain near the boat, and no gaps open between chunks of different resolution
 
 ### Requirement: Filmic light
-The system SHALL use filmic tone mapping, and SHALL light the world mainly from the sun, so that slopes, crowns and building walls show their form while the photo colours keep their overall brightness.
+The system SHALL use tone mapping that rolls off highlights without crushing dark areas, and SHALL light the world mainly from the sun, so that slopes, crowns and building walls show their form while the photo colours keep their overall brightness.
 
 #### Scenario: Wooded slope
 - **WHEN** the camera looks at a wooded slope

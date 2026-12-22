@@ -16,8 +16,8 @@ export interface QualitySettings {
 
 export const QUALITY_SETTINGS: Record<QualityLevel, QualitySettings> = {
   low: { detailTextures: 5, treeRange: 400, reflection: false, maxPixelRatio: 1 },
-  medium: { detailTextures: 8, treeRange: 650, reflection: false, maxPixelRatio: 1.25 },
-  high: { detailTextures: 12, treeRange: 900, reflection: true, maxPixelRatio: 1.5 },
+  medium: { detailTextures: 8, treeRange: 1100, reflection: false, maxPixelRatio: 1.25 },
+  high: { detailTextures: 12, treeRange: 1600, reflection: true, maxPixelRatio: 1.5 },
 };
 
 export function isQualityLevel(v: unknown): v is QualityLevel {
