@@ -39,9 +39,12 @@ Web Bluetooth needs a secure context. The tablet opens the PC's dev server as `l
 
 `adb reverse` is lost when the cable is unplugged. Run it again after reconnecting.
 
-### GitHub Pages
+### Cloudflare Pages
 
-Every push to `main` runs the tests, builds the app and publishes `dist/` to GitHub Pages ([.github/workflows/pages.yml](.github/workflows/pages.yml)). Pages serves over HTTPS, so Bluetooth and the screen wake lock work there without a cable. Set it up once in the repository under *Settings > Pages > Build and deployment > Source: GitHub Actions*. For a private repository this needs a paid GitHub plan.
+The app is published at <https://openrowmap.pages.dev>. It is served over HTTPS, so Bluetooth and the screen wake lock work there without a cable. The site is public.
+
+- **By hand:** `npm run build`, then `npx wrangler@latest pages deploy dist --project-name openrowmap --branch main` (needs `npx wrangler@latest login` once).
+- **On every push to `main`:** [.github/workflows/deploy.yml](.github/workflows/deploy.yml) runs the tests and the build. It also deploys once the repository secrets `CLOUDFLARE_API_TOKEN` (permission *Cloudflare Pages: Edit*) and `CLOUDFLARE_ACCOUNT_ID` are set.
 
 ### Simulated rower
 
