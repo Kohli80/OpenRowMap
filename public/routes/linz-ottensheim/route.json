@@ -276,6 +276,10 @@
     "file": "landmarks.json",
     "count": 59
   },
+  "cyclePaths": {
+    "file": "paths.json",
+    "count": 13
+  },
   "trees": {
     "pattern": "trees/{row}_{col}.bin",
     "size": 1280,

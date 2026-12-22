@@ -16,6 +16,7 @@ import { toLaea } from './lib/laea.ts';
 import { gridSample, groundLight } from './lib/occlusion.ts';
 import { detectVegetation, thinToBudget, type DetectedShrub, type DetectedTree } from './lib/treeDetect.ts';
 import { buildingHeight, buildingKind, chooseRoof, fetchBuildings, parseColour, parseMetres, placeOnTerrain, storeyCount, wallColour, withinCorridor } from './lib/buildings.ts';
+import { fetchCyclePaths, selectPaths } from './lib/cyclePaths.ts';
 import { clipToWater, crossesWater, crossingHeights, crossingWidth, fetchCrossings, pathDistanceAt } from './lib/crossings.ts';
 import { loadTerrarium } from './lib/dem.ts';
 import { CHURCH_BUILDINGS, churchWallHeight, hexColour, placeTower, styleCrossings, validateLandmarkList, type LandmarkList } from './lib/landmarks.ts';
@@ -88,6 +89,8 @@ const CANOPY_PHOTO_MPP = 0.8;
 const TREE_MAX_HEIGHT = 45;
 /** Budget thinning keeps every tree within this distance of the path (V5). */
 const THIN_KEEP_RADIUS = 600;
+/** Cycle paths up to this far from the rowing path are kept, metres. */
+const CYCLE_PATH_RANGE = 300;
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, '..', '..');
@@ -548,6 +551,14 @@ async function main(): Promise<void> {
   const crossingNames = [...new Set(crossings.map((c) => `${c.kind} ${c.name ?? '(unnamed)'}`))];
   console.log(`  crossings: ${crossings.length} ways: ${crossingNames.join(', ')}`);
 
+  // 11a. Cycle paths on land near the river, for the cyclists (improve-water-sky-and-life).
+  const cyclePaths = selectPaths(
+    (await fetchCyclePaths(join(cache, 'osm'), corridorBox)).map((l) => l.map(proj.toLocal)),
+    (p) => insideGrid(p) && distanceToPath(p) <= CYCLE_PATH_RANGE && !local.some((w) => inPolygon(p, w)),
+  );
+  writeFileSync(join(outDir, 'paths.json'), JSON.stringify(cyclePaths.map((l) => l.map((p) => [round(p.x, 1), round(p.z, 1)]))) + '\n');
+  console.log(`  cycle paths: ${cyclePaths.length} lines`);
+
   // 11b. Canopy height model from the laser scan, per detail chunk near the path (add-realistic-vegetation V2, V3),
   // and the trees and shrubs in it (V4).
   const treeChunks: Array<{ row: number; col: number; trees: DetectedTree[]; shrubs: DetectedShrub[] }> = [];
@@ -714,6 +725,7 @@ async function main(): Promise<void> {
     vegetation: { file: 'vegetation.bin', ...vegGrid },
     crossings: { file: 'crossings.json' },
     landmarks: { file: 'landmarks.json', count: landmarks.length },
+    ...(cyclePaths.length ? { cyclePaths: { file: 'paths.json', count: cyclePaths.length } } : {}),
     ...(treesMeta ? { trees: treesMeta } : {}),
     attribution: treesMeta ? [...ATTRIBUTION, ALS_ATTRIBUTION] : ATTRIBUTION,
   };
@@ -792,6 +804,7 @@ async function main(): Promise<void> {
     ['path clear of dams', clearOfDams(samples, crossings), 'no dam or weir within 8 m of the path'],
     ['bridge order', bridgeOrderOk, `VOEST-Brücke at ${formatAt(voestAt)}, Nibelungenbrücke at ${formatAt(nibelungenAt)} (expected < 600 m and 1800-2200 m)`],
     ['vegetation', vegCells > 10000, `${vegCells} cells`],
+    ['cycle paths', cyclePaths.length > 0, `${cyclePaths.length} lines`],
     ['buildings', buildings.length > 1000, `${buildings.length}`],
     [
       'pitched roofs',

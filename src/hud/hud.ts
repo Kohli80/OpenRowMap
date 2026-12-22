@@ -22,6 +22,8 @@ export interface StartOptions {
   onSimulation(): void;
   /** Shown under the buttons, e.g. after a failed connection attempt. */
   message?: string;
+  /** Choice of the light mood. */
+  light?: { options: Array<{ id: string; label: string }>; selected: string; onSelect(id: string): void };
 }
 
 const CONNECTION_TEXT: Record<HudConnection, string> = {
@@ -131,6 +133,24 @@ export class Hud {
     bt.disabled = !o.bluetooth.ok;
     actions.append(bt, button('Simulation starten', o.onSimulation, true));
     card.append(actions);
+    if (o.light) {
+      const { options, selected, onSelect } = o.light;
+      const row = el('div', 'hud-choice');
+      row.setAttribute('role', 'group');
+      row.setAttribute('aria-label', 'Licht');
+      row.append(el('span', undefined, 'Licht'));
+      const buttons = options.map((option) => {
+        const b = button(option.label, () => {
+          for (const other of buttons) other.setAttribute('aria-pressed', String(other === b));
+          onSelect(option.id);
+        }, true);
+        b.dataset.light = option.id;
+        b.setAttribute('aria-pressed', String(option.id === selected));
+        return b;
+      });
+      row.append(...buttons);
+      card.append(row);
+    }
     if (!o.bluetooth.ok) {
       const p = el('p', 'warn', BLUETOOTH_PROBLEM[o.bluetooth.reason]);
       p.dataset.notice = 'unsupported';

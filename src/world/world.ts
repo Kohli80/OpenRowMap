@@ -11,13 +11,15 @@ import { ChaseCamera } from './chaseCamera';
 import { StrokeAnimator } from './strokeAnimator';
 import { OrthoStreamer, loadImageTexture } from './orthoStreamer';
 import { QUALITY_SETTINGS, type QualityLevel } from './quality';
-import { HORIZON_COLOR, SUN_COLOR, SUN_DIRECTION, buildSky, setSkyTime } from './sky';
+import { BASE_FOG, HORIZON_COLOR, MOODS, SUN_COLOR, SUN_DIRECTION, installMist, setMoodColours, type LightMood } from './atmosphere';
+import { buildBirds } from './birds';
+import { buildCyclists } from './cyclists';
+import { buildSky, setSkyTime } from './sky';
 import { buildTerrain } from './terrain';
+import { buildShips } from './traffic';
 import { buildTrees } from './trees';
 import { buildWater } from './water';
 
-/** Exponential haze: about 9 % at 1 km, 43 % at 2.5 km, 76 % at 4 km, hiding the terrain edge. */
-const FOG_DENSITY = 0.0003;
 const FAR = 9000;
 /** Trees drawn in the water reflection, metres from the camera (design R7). */
 const REFLECTED_TREES = 1000;
@@ -30,12 +32,15 @@ export interface World {
   stats(): string;
   /** Switch the quality level at runtime (design R9). */
   setQuality(level: QualityLevel): void;
+  /** Switch the light mood at runtime. */
+  setMood(mood: LightMood): void;
 }
 
 export interface WorldOptions {
   /** URL of the route directory, ending in a slash. */
   dir: string;
   quality: QualityLevel;
+  mood: LightMood;
   /** Debug: fixed camera at the boat position plus (x, y, z), looking at the boat plus (tx, ty, tz). */
   view?: [number, number, number, number, number, number];
 }
@@ -48,7 +53,9 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
 
   const scene = new THREE.Scene();
   scene.background = HORIZON_COLOR;
-  scene.fog = new THREE.FogExp2(HORIZON_COLOR, FOG_DENSITY);
+  installMist();
+  const fog = new THREE.FogExp2(HORIZON_COLOR, BASE_FOG);
+  scene.fog = fog;
   const sky = buildSky();
   scene.add(sky);
 
@@ -59,10 +66,24 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
   renderer.toneMappingExposure = 1;
   // Light from the sky's sun (design R8): less sky light, more sun, so sunlit and shaded sides
   // differ by about 2 : 1 instead of 1.4 : 1.
-  scene.add(new THREE.HemisphereLight(0xd6e4f0, 0x6a6a50, 1.5));
-  const sun = new THREE.DirectionalLight(SUN_COLOR, 2.1);
+  const skyLight = new THREE.HemisphereLight();
+  scene.add(skyLight);
+  const sun = new THREE.DirectionalLight();
   sun.position.copy(SUN_DIRECTION);
   scene.add(sun);
+  // Colours of sky, haze and light; the direction stays, because the shadows in the photo fit only this one.
+  const setMood = (mood: LightMood) => {
+    const m = MOODS[mood];
+    setMoodColours(mood);
+    fog.color.copy(HORIZON_COLOR);
+    fog.density = m.fog;
+    skyLight.color.set(m.skyLight);
+    skyLight.groundColor.set(m.groundLight);
+    skyLight.intensity = m.skyIntensity;
+    sun.color.copy(SUN_COLOR);
+    sun.intensity = m.sunIntensity;
+  };
+  setMood(options.mood);
 
   const baseTexture = await loadImageTexture(options.dir + route.meta.ortho.base.file, renderer).catch((err: unknown) => {
     console.warn(err);
@@ -87,6 +108,10 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
   scene.add(bank.group);
   const boat = buildBoat();
   scene.add(boat.group);
+  const ships = buildShips(route);
+  const birds = buildBirds(route);
+  const cyclists = buildCyclists(route.cyclePaths, terrain.heightAt);
+  scene.add(ships.group, birds.group, cyclists.group);
 
   const camera = new THREE.PerspectiveCamera(55, 1, 0.5, FAR);
   const chase = new ChaseCamera(camera);
@@ -111,6 +136,7 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
   const ripples = new RippleField();
   return {
     renderer,
+    setMood,
     setQuality(next) {
       if (next === level) return;
       level = next;
@@ -129,6 +155,7 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
       // Speed through the water: the boat rows against the current (R12).
       const events = strokes.update(dt, strokeRate, speed + CURRENT);
       boat.setOars(strokes.pose);
+      water.setOars(strokes.pose.sweep);
       if (dt > 0) {
         const raw = lastDistance === undefined ? 0 : Math.max(0, (distance - lastDistance) / dt);
         speed += (Math.min(raw, 8) - speed) * Math.min(1, dt * 2);
@@ -163,6 +190,9 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
         }
       }
       water.setRipples(ripples.live(time), time);
+      water.setShips(ships.update(dt, distance, time));
+      birds.update(pose.x, pose.z, pose.y, pose.dirX, pose.dirZ, dt, time);
+      cyclists.update(pose.x, pose.z, time);
       landmarks.update(time);
       bank.update(pose.x, pose.z, time);
       setBankWaterLevel(pose.y);

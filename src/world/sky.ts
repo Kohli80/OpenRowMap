@@ -1,20 +1,9 @@
 import * as THREE from 'three';
+import { CLOUD_LIT_COLOR, CLOUD_SHADE_COLOR, HORIZON_COLOR, SUN_COLOR, SUN_DIRECTION, SUN_HAZE_COLOR, ZENITH_COLOR } from './atmosphere';
 import { meadowNoiseTexture } from './meadow';
-import { sunDirection } from './sun';
-
-/** Sun position (design R8, G1): shared with the route build through `sun.ts`. */
-const sun = sunDirection();
-export const SUN_DIRECTION = new THREE.Vector3(sun.x, sun.y, sun.z).normalize();
-
-/** Sky colours; the haze uses the horizon colour so distant hills fade into the sky. */
-export const HORIZON_COLOR = new THREE.Color(0xc6d8e6);
-export const ZENITH_COLOR = new THREE.Color(0x3f78c2);
-export const SUN_COLOR = new THREE.Color(0xfff2dc);
-/** Warm haze above the horizon towards the sun (G7). */
-const SUN_HAZE_COLOR = new THREE.Color(0xf4e6cc);
 
 const RADIUS = 8000;
-/** Cloud layer (G7): height of the plane above the camera, metres, and how fast it drifts, m/s. */
+/** Cloud layer (G7): height above the camera, metres, and how fast it drifts, m/s. */
 export const CLOUD_HEIGHT = 1500;
 const CLOUD_DRIFT = new THREE.Vector2(6, -2.5);
 
@@ -29,6 +18,8 @@ export function buildSky(): THREE.Mesh {
       zenith: { value: ZENITH_COLOR },
       sunColor: { value: SUN_COLOR },
       sunHaze: { value: SUN_HAZE_COLOR },
+      cloudLit: { value: CLOUD_LIT_COLOR },
+      cloudShade: { value: CLOUD_SHADE_COLOR },
       sunDirection: { value: SUN_DIRECTION },
       noise: { value: meadowNoiseTexture() },
       cloudOffset: { value: new THREE.Vector2() },
@@ -46,10 +37,26 @@ export function buildSky(): THREE.Mesh {
       uniform vec3 zenith;
       uniform vec3 sunColor;
       uniform vec3 sunHaze;
+      uniform vec3 cloudLit;
+      uniform vec3 cloudShade;
       uniform vec3 sunDirection;
       uniform sampler2D noise;
       uniform vec2 cloudOffset;
       varying vec3 vDir;
+
+      // The noise texture with rounded instead of linear steps between its texels, one per unit of p.
+      float smoothNoise(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = p - i;
+        f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+        return texture2D(noise, (i + f + 0.5) / 64.0, -8.0).r;
+      }
+
+      // Cloud density at p (metres on the layer), without the finest detail.
+      float billow(vec2 p) {
+        return smoothNoise(p / 1150.0) * 0.52 + smoothNoise(p / 470.0 + 17.3) * 0.27 + smoothNoise(p / 200.0 + 5.1) * 0.13;
+      }
+
       void main() {
         vec3 dir = normalize(vDir);
         float h = max(dir.y, 0.0);
@@ -62,21 +69,30 @@ export function buildSky(): THREE.Mesh {
         float s = max(dot(dir, sunDirection), 0.0);
         color += sunColor * (pow(s, 1200.0) * 3.0 + pow(s, 60.0) * 0.35 + pow(s, 6.0) * 0.12);
 
-        // Clouds on a plane CLOUD_HEIGHT above the camera, along the view ray.
+        // Clouds on a layer CLOUD_HEIGHT above the camera. The layer bends down a little with distance, so
+        // clouds low in the sky are not squeezed into streaks.
         if (dir.y > 0.01) {
-          vec2 p = cameraPosition.xz + dir.xz * (CLOUD_HEIGHT / dir.y) + cloudOffset;
-          // Texels of about 400, 150 and 55 m: cumulus of a few hundred metres to a kilometre.
-          float n = texture2D(noise, p / 26000.0).r * 0.55
-                  + texture2D(noise, p / 9500.0 + vec2(0.37, 0.71)).r * 0.3
-                  + texture2D(noise, p / 3500.0 + vec2(0.13, 0.29)).r * 0.15;
-          float cover = smoothstep(0.52, 0.8, n);
-          // Thin out towards the horizon, where the layer would crowd into a band.
-          cover *= smoothstep(0.02, 0.2, dir.y);
-          // Bright tops towards the sun, grey bases where the cloud is thick.
-          float thick = smoothstep(0.64, 0.85, n);
-          vec3 cloud = mix(vec3(1.0, 0.99, 0.97), vec3(0.72, 0.76, 0.82), thick * 0.7);
-          cloud += sunColor * pow(s, 8.0) * 0.25;
-          color = mix(color, cloud, cover * 0.9);
+          vec2 p = cameraPosition.xz + dir.xz * (CLOUD_HEIGHT / (dir.y + 0.09)) + cloudOffset;
+          // Curl the outlines.
+          p += (vec2(smoothNoise(p / 330.0), smoothNoise(p / 330.0 + 31.7)) - 0.5) * 210.0;
+          float base = billow(p);
+          // Clear sky needs no fine detail.
+          float fine = base > 0.43 ? smoothNoise(p / 88.0) * 0.6 + smoothNoise(p / 37.0 + 9.0) * 0.4 : 0.0;
+          float n = base + fine * 0.11;
+          float cover = smoothstep(0.545, 0.70, n);
+          // Fade out towards the horizon, where the layer would crowd into a band.
+          cover *= smoothstep(0.015, 0.14, dir.y);
+          if (cover > 0.0) {
+            // Shade where more cloud lies towards the sun, and in the thick middle seen from below.
+            float ahead = billow(p + normalize(sunDirection.xz) * 150.0);
+            float lit = clamp(0.62 + (base - ahead) * 4.5 - smoothstep(0.62, 0.84, n) * 0.5 + (fine - 0.5) * 0.35, 0.0, 1.0);
+            vec3 cloud = mix(cloudShade, cloudLit, lit);
+            // Thin edges glow towards the sun.
+            cloud += sunColor * pow(s, 8.0) * 0.3 * (1.0 - cover * 0.6);
+            // Far clouds take on the haze.
+            cloud = mix(horizon, cloud, smoothstep(0.0, 0.3, dir.y) * 0.75 + 0.25);
+            color = mix(color, cloud, cover * 0.94);
+          }
         }
         gl_FragColor = vec4(color, 1.0);
         #include <colorspace_fragment>

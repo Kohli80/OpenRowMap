@@ -10,17 +10,40 @@ import { Session } from './session/session';
 import { TabletMode } from './tabletMode';
 import { DistanceSmoother } from './world/distanceSmoother';
 import { QualityController, defaultQuality } from './world/qualityController';
+import { LIGHT_MOODS, isLightMood, type LightMood } from './world/atmosphere';
 import { createWorld } from './world/world';
 
 const ROUTE_ID = 'linz-ottensheim';
 const HUD_INTERVAL_MS = 250;
+const LIGHT_KEY = 'openrowmap.light';
+const LIGHT_LABELS: Record<LightMood, string> = { morning: 'Morgen', noon: 'Mittag', evening: 'Abend' };
+
+/** The light mood chosen last on this device; storage may be blocked. */
+function storedLight(): LightMood {
+  try {
+    const v = localStorage.getItem(LIGHT_KEY);
+    return isLightMood(v) ? v : 'noon';
+  } catch {
+    return 'noon';
+  }
+}
 
 /** Wires rower source, session, smoothing, 3D world and HUD together. */
 export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, params: AppParams): Promise<void> {
   const hud = new Hud(hudRoot);
   const route = await loadRoute(ROUTE_ID);
   const startQuality = params.quality ?? defaultQuality();
-  const world = await createWorld(canvas, route, { dir: routeDir(ROUTE_ID), quality: startQuality, view: params.view });
+  let light = params.light ?? storedLight();
+  const world = await createWorld(canvas, route, { dir: routeDir(ROUTE_ID), quality: startQuality, mood: light, view: params.view });
+  const setLight = (next: LightMood) => {
+    light = next;
+    world.setMood(next);
+    try {
+      localStorage.setItem(LIGHT_KEY, next);
+    } catch {
+      // Not remembered; the choice still applies now.
+    }
+  };
   // Automatic quality (design R9): drops a level after 5 s below 30 fps; ?quality= forces a level.
   const quality = new QualityController(startQuality, params.quality !== undefined, performance.now(), (level) => world.setQuality(level));
   document.addEventListener('visibilitychange', () => quality.reset(performance.now()));
@@ -136,6 +159,9 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
       changeSimSpeed(e.key === 'ArrowUp' ? 1 : -1);
     } else if (e.key === 'Escape') {
       backToStart();
+    } else if ((e.key === 'l' || e.key === 'L') && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      setLight(LIGHT_MOODS[(LIGHT_MOODS.indexOf(light) + 1) % LIGHT_MOODS.length]);
+      if (startShown) void showStart();
     }
   });
 
@@ -148,6 +174,13 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
     hud.showStart({
       bluetooth,
       message,
+      light: {
+        options: (['morning', 'noon', 'evening'] as const).map((id) => ({ id, label: LIGHT_LABELS[id] })),
+        selected: light,
+        onSelect: (id) => {
+          if (isLightMood(id)) setLight(id);
+        },
+      },
       onBluetooth: () => {
         ble ??= new BleRowerSource();
         // requestDevice must run first, synchronously inside the tap, to get the user gesture.

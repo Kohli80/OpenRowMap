@@ -49,14 +49,14 @@ The simulator rows at about 24 strokes/min and a pace of about 2:10 /500m with s
 
 The app loads a prepared route from `public/routes/<id>/` and needs no map or elevation service at runtime. The files are committed, so a normal checkout works without building them.
 
-To rebuild a route (needs internet on the first run; about 1 minute from the cache):
+To rebuild a route (needs internet on the first run; several minutes from the cache):
 
 ```powershell
 npm run build:route -- linz-ottensheim
 ```
 
 - **Definition:** [tools/build-route/routes/linz-ottensheim.json](tools/build-route/routes/linz-ottensheim.json) holds the start and end points, search area, corridor width, grid size and expected length.
-- **Output:** `public/routes/linz-ottensheim/`, containing `route.json` (metadata and attribution, format version 5), `path.bin`, `terrain.bin`, `water.bin`, `buildings.bin`, `vegetation.bin`, `crossings.json`, `landmarks.json`, `ortho/` (`base.jpg` for the whole terrain at 8 m per pixel, `detail/<row>_<col>.jpg` at 0.8 m per pixel for 1,280 m chunks within 1.5 km of the river) and `trees/<row>_<col>.bin` (trees and shrubs per 1,280 m chunk). The app loads the detail images and tree files while rowing.
+- **Output:** `public/routes/linz-ottensheim/`, containing `route.json` (metadata and attribution, format version 5), `path.bin`, `terrain.bin`, `water.bin`, `buildings.bin`, `vegetation.bin`, `crossings.json`, `landmarks.json`, `paths.json`, `ortho/` (`base.jpg` for the whole terrain at 8 m per pixel, `detail/<row>_<col>.jpg` at 0.8 m per pixel for 1,280 m chunks within 1.5 km of the river) and `trees/<row>_<col>.bin` (trees and shrubs per 1,280 m chunk). The app loads the detail images and tree files while rowing.
 - **Checks:** the script prints checks (length, start/end, path on water, water level, heights, size budget: at most 10 MB loaded at start-up and 60 MB in total) and exits with an error if one fails.
 - **Debug output:** `tools/build-route/cache/<id>/preview.png` is a top-down view with terrain, water and route. `debug.geojson` can be opened in geojson.io. `ortho-base.jpg` shows the OSM river outline (red) and the route (yellow) over the photo, `ortho-check.jpg` the outline over the detail image at the start, to check the alignment.
 - **Building appearance:** for each OSM building the build stores kind, storeys, roof shape, roof height and wall colour (`tools/build-route/lib/buildings.ts`):
@@ -92,8 +92,9 @@ npm run build:route -- linz-ottensheim
   - **Shrubs:** canopy of 0.8–3 m outside crowns, one per 3 m cell.
   - **Checks:** median tree height 10–30 m, no tree over 50 m, at least 100 trees per hectare in OSM forest. If the files would exceed the total budget, shrubs and then short trees beyond 600 m from the path are dropped.
   - **Debug:** `canopy.png` shows the canopy height in green, masked water in blue, footprints in red and decks in brown.
-  - **In the app:** tree files load in the background near the boat (2 at a time). Trees and shrubs (within 150 m) are quads that turn to the camera, with pictures of five broadleaf shapes, two conifers and a bush. The app computes these pictures at start-up from thousands of leaves (`src/world/treeAtlas.ts`), with normals and self-shading, so they are lit by the sun. Colours come from the photo, lifted towards a warm green. Beyond 800 m only every third tree is drawn, wider. Trees sway in the wind. Close meadows get fine brightness variation that fades out by 160 m.
+  - **In the app:** tree files load in the background near the boat (2 at a time). Trees and shrubs (within 150 m) are quads that turn to the camera, with pictures of eight broadleaf shapes, two conifers and two bushes. The app computes these pictures at start-up from thousands of leaves (`src/world/treeAtlas.ts`), with normals and self-shading, so they are lit by the sun. Colours come from the photo, lifted towards a warm green. Beyond 800 m only every third tree is drawn, wider. Trees sway in the wind. Close meadows get fine brightness variation that fades out by 160 m.
   - **Fallback:** routes without laser scan data place trees in the OSM forest mask (`vegetation.bin`).
+- **Cycle paths:** OSM cycleways and ways with `bicycle=designated`, on land within 300 m of the rowing path, without bridges and tunnels, joined into lines of at least 300 m (`paths.json`). The app lets cyclists ride on them.
 - **Cache:** downloads are cached in `tools/build-route/cache/` (not committed), so rebuilds run offline. Delete the folder to fetch fresh data.
 
 Data sources:
@@ -111,6 +112,10 @@ The attribution is stored in `route.json` and shown in the app.
 
 Opening the app shows a start screen with **Rudergerät verbinden** (Web Bluetooth, FTMS) and **Simulation starten**. Starting a session switches to fullscreen and landscape and keeps the screen awake, where the browser allows it. The HUD shows pace /500m, stroke rate, distance, time and the distance remaining. The values sit in the corners, so the water behind the boat stays visible. At the end of the route a summary appears with **Neue Fahrt**. If the Bluetooth connection drops, the session pauses and offers **Neu verbinden**.
 
+The start screen also offers the light: **Morgen** (mist over the water), **Mittag** and **Abend**. The choice is remembered on the device. Only colours, haze and brightness change; the sun direction stays, because the shadows in the orthophoto fit only that one.
+
+On the river the boat meets a barge and is overtaken by an excursion ship and a motorboat. Ships keep to their own lanes at least 8 m from the boat's centre line, and under bridges they stay inside the 25 m that are free of piers. Swans, gulls and cyclists are decoration as well; nothing of this affects the session.
+
 If the browser cannot use Bluetooth (no Web Bluetooth, not HTTPS/localhost, Bluetooth off), the connect button is disabled with an explanation, and the simulation is still available.
 
 Keyboard:
@@ -118,6 +123,7 @@ Keyboard:
 | Key | Effect |
 |---|---|
 | Arrow Up / Arrow Down | Simulation faster / slower, in the steps 1×, 2×, 5×, 10×, 20×, 50×, 100×. The connection label shows the factor (e.g. "Simulation ×10"). Session time and distance continue without a jump. No effect with a real rower. |
+| L | Next light: Mittag, Morgen, Abend |
 | Esc | Ends the session, stops the simulation or the Bluetooth connection and shows the start screen. In fullscreen the first Esc only leaves fullscreen. |
 
 ### Debug parameters
@@ -127,6 +133,7 @@ Keyboard:
 | `?sim=1` | Start the simulated rower right away, without the start screen |
 | `&speed=N` | Simulation N times faster (1-100) |
 | `?at=3500` | Show the world standing at 3500 m along the route, without a rower, to check views |
+| `?light=morning` | Light mood for this visit: `morning`, `noon` or `evening` |
 | `?debug=1` | Overlay with frames per second, quality level, detail textures held, draw calls, triangles, trees, session state and raw rower data |
 | `?quality=low\|medium\|high` | Force a quality level and turn off the automatic adjustment |
 | `?view=x,y,z,tx,ty,tz` | Fixed camera at the boat position plus (x, y, z) metres (east, up, south), looking at the boat plus (tx, ty, tz); combine with `?at=` to look at the banks |

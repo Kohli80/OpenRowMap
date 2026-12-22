@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { GLASS_SKY_GLSL, glassSkyUniforms } from './atmosphere';
 
 // Wall material with windows, shaded bases and inside corners (add-realistic-buildings D4, D5).
 // A Lambert material with vertex colours, extended in its shaders, so lighting and fog stay
@@ -12,19 +13,25 @@ attribute vec2 wallCorner;
 varying vec2 vWallUV;
 varying vec4 vFacade;
 varying vec2 vCorner;
+varying vec3 vGlassPos;
+varying vec3 vGlassNormal;
 `;
 
 const vertexBody = /* glsl */ `
 vWallUV = wallUV;
 vFacade = wallFacade;
 vCorner = wallCorner;
+vGlassPos = position;
+vGlassNormal = normal;
 `;
 
 const fragmentHead = /* glsl */ `
 varying vec2 vWallUV;
 varying vec4 vFacade;
 varying vec2 vCorner;
-
+varying vec3 vGlassPos;
+varying vec3 vGlassNormal;
+${GLASS_SKY_GLSL}
 // 1 inside [a, b], 0 outside, with an edge about one pixel wide.
 float band(float x, float a, float b, float aa) {
   return smoothstep(a - aa, a + aa, x) * (1.0 - smoothstep(b - aa, b + aa, x));
@@ -32,6 +39,8 @@ float band(float x, float a, float b, float aa) {
 `;
 
 const fragmentBody = /* glsl */ `
+float glassPart = 0.0;
+float glassTone = 0.0;
 {
   float storeyH = vFacade.x;
   float kind = floor(vFacade.y + 0.001);
@@ -110,6 +119,9 @@ const fragmentBody = /* glsl */ `
   vec3 detail = mix(mix(wall, frame, opening), mix(glass, frame, bar), win);
   vec3 average = mix(wall, glass, winW * winH * 0.8 * has);
   diffuseColor.rgb = mix(average, detail, vis);
+  // Curtained panes mirror less.
+  glassPart = mix(winW * winH * 0.6 * has, win * (1.0 - bar) * (0.45 + 0.55 * step(0.16, pane)), vis);
+  glassTone = pane * vis;
 
   // Darker towards the ground and into inside corners.
   float shade = 1.0 - 0.35 * (1.0 - smoothstep(0.0, 1.5, uv.y));
@@ -120,6 +132,19 @@ const fragmentBody = /* glsl */ `
 }
 `;
 
+/**
+ * Adds what the glass mirrors after the lighting: `part` is the share of glass, `tone` (0 to 1) tilts each pane a
+ * little, `f0` the share mirrored at a right angle. The geometry must be in world coordinates.
+ */
+const mirrorBody = (part: string, tone: string, f0: number, pos: string, normal: string) => /* glsl */ `
+if (${part} > 0.01) {
+  vec3 toEye = normalize(cameraPosition - ${pos});
+  vec3 paneN = normalize(${normal} + vec3(${tone} - 0.5, fract(${tone} * 7.3) - 0.5, fract(${tone} * 3.7) - 0.5) * 0.012);
+  float fresnel = ${f0.toFixed(2)} + ${(1 - f0).toFixed(2)} * pow(1.0 - clamp(dot(toEye, paneN), 0.0, 1.0), 5.0);
+  outgoingLight = mix(outgoingLight, glassSky(reflect(-toEye, paneN)), fresnel * ${part});
+}
+#include <opaque_fragment>`;
+
 /** Wall material for buildings; the geometry must carry wallUV, wallFacade and wallCorner. */
 export function createFacadeMaterial(): THREE.MeshLambertMaterial {
   const material = new THREE.MeshLambertMaterial({ vertexColors: true });
@@ -129,9 +154,11 @@ export function createFacadeMaterial(): THREE.MeshLambertMaterial {
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n${vertexBody}`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${fragmentHead}`)
-      .replace('#include <color_fragment>', `#include <color_fragment>\n${fragmentBody}`);
+      .replace('#include <color_fragment>', `#include <color_fragment>\n${fragmentBody}`)
+      .replace('#include <opaque_fragment>', mirrorBody('glassPart', 'glassTone', 0.12, 'vGlassPos', 'vGlassNormal'));
+    Object.assign(shader.uniforms, glassSkyUniforms());
   };
-  material.customProgramCacheKey = () => 'facade-v2';
+  material.customProgramCacheKey = () => 'facade-v3';
   return material;
 }
 
@@ -151,7 +178,9 @@ export function addWallGrid(material: THREE.MeshPhongMaterial | THREE.MeshLamber
   // Panes tilt a little differently, so each mirrors another part of the sky.
   vec3 pane = mix(diffuseColor.rgb * 0.45, vec3(0.42, 0.52, 0.62), 0.15 + 0.5 * tone);
   float line = 1.0 - band(f.x, 0.035, 0.965, fw.x / size.x) * band(f.y, 0.03, 0.97, fw.y / size.y);
-  diffuseColor.rgb = mix(mix(diffuseColor.rgb * 0.45, vec3(0.42, 0.52, 0.62), 0.4), mix(pane, vec3(0.6, 0.62, 0.62), line), vis);`
+  diffuseColor.rgb = mix(mix(diffuseColor.rgb * 0.45, vec3(0.42, 0.52, 0.62), 0.4), mix(pane, vec3(0.6, 0.62, 0.62), line), vis);
+  glassPart = 1.0 - 0.75 * line * vis;
+  glassTone = tone * vis;`
       : `
   vec2 size = vec2(3.2, 3.6);
   vec2 id = floor(q / size);
@@ -162,23 +191,29 @@ export function addWallGrid(material: THREE.MeshPhongMaterial | THREE.MeshLamber
   float opening = band(f.x, 0.27, 0.73, fw.x / size.x) * band(f.y, 0.25, 0.83, fw.y / size.y);
   vec3 glass = mix(vec3(0.05, 0.06, 0.08), vec3(0.30, 0.38, 0.46), 0.6 * tone);
   vec3 detail = mix(mix(diffuseColor.rgb, vec3(0.7, 0.68, 0.64), opening * 0.6), glass, win);
-  diffuseColor.rgb = mix(mix(diffuseColor.rgb, glass, 0.18), detail, vis);`;
+  diffuseColor.rgb = mix(mix(diffuseColor.rgb, glass, 0.18), detail, vis);
+  glassPart = mix(0.15, win, vis);
+  glassTone = tone * vis;`;
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vGridPos;\nvarying vec3 vGridNormal;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGridPos = position;\nvGridNormal = normal;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vGridPos;\nvarying vec3 vGridNormal;\nfloat band(float x, float a, float b, float aa) {\n  return smoothstep(a - aa, a + aa, x) * (1.0 - smoothstep(b - aa, b + aa, x));\n}`)
+      .replace('#include <common>', `#include <common>\nvarying vec3 vGridPos;\nvarying vec3 vGridNormal;\n${GLASS_SKY_GLSL}\nfloat band(float x, float a, float b, float aa) {\n  return smoothstep(a - aa, a + aa, x) * (1.0 - smoothstep(b - aa, b + aa, x));\n}`)
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
+float glassPart = 0.0;
+float glassTone = 0.0;
 if (abs(vGridNormal.y) < 0.5) {
   vec2 along = normalize(vec2(-vGridNormal.z, vGridNormal.x) + 1e-6);
   vec2 q = vec2(dot(vGridPos.xz, along), vGridPos.y);
   vec2 fw = max(fwidth(q), vec2(1e-4));
 ${body}
 }`,
-      );
+      )
+      .replace('#include <opaque_fragment>', mirrorBody('glassPart', 'glassTone', kind === 'glass' ? 0.32 : 0.12, 'vGridPos', 'vGridNormal'));
+    Object.assign(shader.uniforms, glassSkyUniforms());
   };
-  material.customProgramCacheKey = () => `wall-grid-${kind}`;
+  material.customProgramCacheKey = () => `wall-grid-v2-${kind}`;
 }

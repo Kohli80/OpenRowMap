@@ -80,6 +80,8 @@ export interface LoadedRoute {
   vegetation: Uint8Array;
   crossings: Crossing[];
   landmarks: Landmark[];
+  /** Cycle paths near the river, for the cyclists. */
+  cyclePaths: Array<Array<[number, number]>>;
 }
 
 export interface RouteFiles {
@@ -90,6 +92,7 @@ export interface RouteFiles {
   vegetation?: ArrayBuffer;
   crossings?: Crossing[];
   landmarks?: Landmark[];
+  cyclePaths?: Array<Array<[number, number]>>;
 }
 
 /** Builds a LoadedRoute from route.json and its data files. */
@@ -138,6 +141,7 @@ export function parseRoute(meta: RouteMeta, files: RouteFiles): LoadedRoute {
     vegetation,
     crossings: files.crossings ?? [],
     landmarks: files.landmarks ?? [],
+    cyclePaths: files.cyclePaths ?? [],
   };
 }
 
@@ -160,7 +164,7 @@ export async function loadRoute(id: string, baseUrl = import.meta.env.BASE_URL):
   }
   const bin = async (file: string | undefined) => (file ? (await get(file)).arrayBuffer() : undefined);
   const json = async <T>(file: string | undefined) => (file ? ((await (await get(file)).json()) as T) : undefined);
-  const [path, terrain, water, buildings, vegetation, crossings, landmarks] = await Promise.all([
+  const [path, terrain, water, buildings, vegetation, crossings, landmarks, cyclePaths] = await Promise.all([
     bin(meta.path.file),
     bin(meta.terrain.file),
     bin(meta.water.file),
@@ -168,6 +172,7 @@ export async function loadRoute(id: string, baseUrl = import.meta.env.BASE_URL):
     bin(meta.vegetation?.file),
     json<Crossing[]>(meta.crossings?.file),
     json<Landmark[]>(meta.landmarks?.file),
+    json<Array<Array<[number, number]>>>(meta.cyclePaths?.file),
   ]);
-  return parseRoute(meta, { path: path!, terrain: terrain!, water: water!, buildings, vegetation, crossings, landmarks });
+  return parseRoute(meta, { path: path!, terrain: terrain!, water: water!, buildings, vegetation, crossings, landmarks, cyclePaths });
 }

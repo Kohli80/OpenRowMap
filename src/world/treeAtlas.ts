@@ -7,10 +7,11 @@
 export const CELL_WIDTH = 256;
 export const CELL_HEIGHT = 512;
 /** Cells from left to right. */
-export const BROADLEAF_CELLS = 5;
+export const BROADLEAF_CELLS = 8;
 export const CONIFER_CELLS = 2;
 export const SHRUB_CELL = BROADLEAF_CELLS + CONIFER_CELLS;
-export const REED_CELL = SHRUB_CELL + 1;
+export const SHRUB_CELLS = 2;
+export const REED_CELL = SHRUB_CELL + SHRUB_CELLS;
 export const CELLS = REED_CELL + 1;
 /** Part of the cell's half width the crown radius fills; the rest is room for stray leaves. */
 export const CROWN_FILL = 0.88;
@@ -123,58 +124,113 @@ class Cell {
   }
 }
 
-/** A crown of leaf clusters around an ellipsoid; brighter outside and on top, dark inside and below. */
+/** A part of a crown, as shares of its half width and half height; the centre is relative to the crown's centre. */
+interface Lobe {
+  x: number;
+  y: number;
+  z: number;
+  rx: number;
+  ry: number;
+}
+
+/** A crown of leaf clusters around an ellipsoid, or around several overlapping lobes for an uneven outline; brighter outside and on top, dark inside and below. */
 function leafyCrown(
   cell: Cell,
   rnd: () => number,
-  crown: { cy: number; rx: number; ry: number; taper: number },
+  crown: { cy: number; rx: number; ry: number; taper: number; lobes?: Lobe[] },
   clusters: number,
   clusterRadius: number,
   leaves: number,
   leaf: number,
 ): void {
   const { cy, rx, ry, taper } = crown;
+  const lobes = crown.lobes ?? [{ x: 0, y: 0, z: 0, rx: 1, ry: 1 }];
+  const sizes = lobes.map((l) => l.rx * Math.sqrt(l.rx * l.ry));
+  const total = sizes.reduce((a, b) => a + b, 0);
   for (let k = 0; k < clusters; k++) {
+    // Larger lobes get more clusters.
+    let pick = rnd() * total;
+    let li = 0;
+    while (li < lobes.length - 1 && pick > sizes[li]) pick -= sizes[li++];
+    const lobe = lobes[li];
+    const [lx, ly] = [lobe.rx * rx, lobe.ry * ry];
     const d = onSphere(rnd);
-    const cr = clusterRadius * (0.65 + rnd() * 0.7);
+    const cr = Math.min(clusterRadius * (0.65 + rnd() * 0.7), 0.7 * Math.min(lx, ly));
     const reach = 0.55 + 0.45 * Math.sqrt(rnd());
     // Taper: narrower towards the top (positive) or the bottom (negative).
     const wide = 1 - taper * d[1];
-    const c: V3 = [d[0] * (rx - cr) * reach * wide, cy + d[1] * (ry - cr) * reach, d[2] * (rx - cr) * reach * wide];
+    const c: V3 = [lobe.x * rx + d[0] * (lx - cr) * reach * wide, cy + lobe.y * ry + d[1] * (ly - cr) * reach, lobe.z * rx + d[2] * (lx - cr) * reach * wide];
     const tone = 0.88 + rnd() * 0.24;
     for (let i = 0; i < leaves; i++) {
       const e = onSphere(rnd);
       const s = cr * (0.55 + 0.5 * Math.sqrt(rnd()));
       const p: V3 = [c[0] + e[0] * s, c[1] + e[1] * s * 0.8, c[2] + e[2] * s];
       const out: V3 = [p[0] / rx, (p[1] - cy) / ry, p[2] / rx];
-      const outer = Math.min(1, Math.hypot(...out));
+      // Depth inside its own lobe, so the gaps between the lobes stay dark.
+      const own: V3 = [(p[0] - lobe.x * rx) / lx, (p[1] - cy - lobe.y * ry) / ly, (p[2] - lobe.z * rx) / lx];
+      const outer = Math.min(1, Math.hypot(...own));
       const n = normalize([
-        out[0] * 0.6 + e[0] * 0.6 + (rnd() - 0.5) * 0.5,
-        out[1] * 0.6 + e[1] * 0.6 + 0.15 + (rnd() - 0.5) * 0.5,
-        Math.abs(out[2] * 0.6 + e[2] * 0.6) + 0.15,
+        (out[0] + own[0]) * 0.3 + e[0] * 0.6 + (rnd() - 0.5) * 0.5,
+        (out[1] + own[1]) * 0.3 + e[1] * 0.6 + 0.15 + (rnd() - 0.5) * 0.5,
+        Math.abs((out[2] + own[2]) * 0.3 + e[2] * 0.6) + 0.15,
       ]);
       const up = (out[1] + 1) / 2;
-      const light = (0.35 + 0.65 * outer * outer) * (0.68 + 0.32 * up) * (0.76 + 0.24 * e[1]) * tone * (0.82 + rnd() * 0.36);
+      const light = (0.35 + 0.65 * outer * outer) * (0.56 + 0.46 * up) * (0.82 + 0.18 * Math.max(-1, Math.min(1, own[1]))) * (0.76 + 0.24 * e[1]) * tone * (0.82 + rnd() * 0.36);
       cell.splat(p, leaf * (0.7 + rnd() * 0.7), 0.6, rnd() * Math.PI, n, light);
     }
   }
 }
 
+/** Broadleaf shapes: where the foliage starts (share of the height), taper, side lobes, their size and lean to one side. */
+const BROADLEAF_SHAPES = [
+  { low: 0.12, taper: 0.12, lobes: 5, size: 0.52, lean: 0 }, // round, lumpy
+  { low: 0.22, taper: -0.05, lobes: 6, size: 0.46, lean: 0.12 }, // spreading
+  { low: 0.06, taper: 0.28, lobes: 4, size: 0.5, lean: 0 }, // broad at the foot
+  { low: 0.28, taper: 0, lobes: 7, size: 0.42, lean: -0.15 }, // open, on a visible trunk
+  { low: 0.14, taper: 0.2, lobes: 5, size: 0.48, lean: 0.18 }, // leaning over
+  { low: 0.05, taper: 0.05, lobes: 4, size: 0.55, lean: 0, hanging: true }, // willow
+  { low: 0.18, taper: 0.1, lobes: 8, size: 0.38, lean: -0.08 }, // ragged
+  { low: 0.1, taper: 0.35, lobes: 6, size: 0.42, lean: 0.05 }, // pointed
+];
+
 function broadleaf(cell: Cell, seed: number): void {
   const rnd = random(seed);
-  // Shapes from round to tall; the foliage reaches low, as on trees along a river or forest edge.
-  const low = [0.12, 0.2, 0.08, 0.26, 0.15][seed % 5];
-  const taper = [0.12, -0.08, 0.25, 0, 0.18][seed % 5];
+  // The foliage reaches low, as on trees along a river or forest edge.
+  const shape = BROADLEAF_SHAPES[seed % BROADLEAF_SHAPES.length];
+  const { low, taper } = shape;
   const top = 15.9;
   const cy = (top + low * 16) / 2;
   const ry = (top - low * 16) / 2;
-  cell.branch([0, 0, 0], [(rnd() - 0.5) * 0.6, cy, 0], 0.26, 0.12, 0.32);
-  for (let i = 0; i < 9; i++) {
-    const y = low * 16 + rnd() * ry;
-    const a = rnd() * Math.PI * 2;
-    cell.branch([0, y, 0], [Math.cos(a) * 2.6, y + 1.5 + rnd() * 2, Math.sin(a) * 2.6], 0.1, 0.03, 0.28);
+  // A core and lobes around it, spread evenly over angle and height with some disorder.
+  const lobes: Lobe[] = [{ x: shape.lean * 0.4, y: 0, z: 0, rx: 0.68, ry: 0.86 }];
+  const turn = rnd() * Math.PI * 2;
+  for (let i = 0; i < shape.lobes; i++) {
+    const a = turn + i * 2.4 + (rnd() - 0.5) * 0.7;
+    const y = -0.62 + (1.3 * (i + rnd() * 0.6)) / shape.lobes;
+    const size = shape.size * (0.8 + rnd() * 0.4);
+    // Lobes stay inside the crown's half width and height.
+    const out = Math.max(0.1, (1 - size) * (1 - Math.max(0, y) * (0.35 + taper)) * (0.75 + rnd() * 0.25));
+    lobes.push({ x: Math.cos(a) * out + shape.lean * y * 0.5, y: Math.max(size * 0.85 - 1, Math.min(1 - size * 0.85, y)), z: Math.sin(a) * out, rx: size, ry: size * 0.8 });
   }
-  leafyCrown(cell, rnd, { cy, rx: 4, ry, taper }, 95, 1.15, 260, 0.13);
+  cell.branch([0, 0, 0], [(rnd() - 0.5) * 0.6 + shape.lean * 2, cy, 0], 0.26, 0.12, 0.32);
+  for (const l of lobes.slice(1)) {
+    const y = cy + l.y * ry;
+    cell.branch([shape.lean, Math.max(low * 14, y - 3), 0], [l.x * 4, y, l.z * 4], 0.12, 0.03, 0.28);
+  }
+  leafyCrown(cell, rnd, { cy, rx: 4, ry, taper, lobes }, 110, 0.95, 180, 0.13);
+  if (!shape.hanging) return;
+  // Willow: long shoots hanging from the outside of the crown.
+  for (let i = 0; i < 260; i++) {
+    const a = rnd() * Math.PI * 2;
+    const r = 1.2 + 2.6 * Math.sqrt(rnd());
+    const y0 = cy + ry * (0.75 - (r / 4) ** 2 * 0.9) * (0.6 + rnd() * 0.4);
+    const len = Math.min(y0 - 0.4, 2 + rnd() * 4.5);
+    const tone = 0.6 + rnd() * 0.35;
+    for (let s = 0; s < len; s += 0.11) {
+      const p: V3 = [Math.cos(a) * r + (rnd() - 0.5) * 0.1, y0 - s, Math.sin(a) * r];
+      cell.splat(p, 0.12, 0.4, Math.PI / 2 + (rnd() - 0.5) * 0.9, normalize([Math.cos(a) * 0.7, 0.2, Math.abs(Math.sin(a)) + 0.2]), tone * (1 - (0.35 * s) / len) * (0.85 + rnd() * 0.3));
+    }
+  }
 }
 
 function conifer(cell: Cell, seed: number): void {
@@ -208,7 +264,12 @@ function conifer(cell: Cell, seed: number): void {
 
 function shrub(cell: Cell, seed: number): void {
   const rnd = random(seed);
-  leafyCrown(cell, rnd, { cy: 0.85, rx: 1.4, ry: 1.12, taper: 0.1 }, 60, 0.42, 200, 0.07);
+  const lobes: Lobe[] = [{ x: 0, y: -0.15, z: 0, rx: 0.75, ry: 0.8 }];
+  for (let i = 0; i < 5; i++) {
+    const size = 0.34 + rnd() * 0.2;
+    lobes.push({ x: (i / 4 - 0.5) * 2 * (1 - size), y: (1 - size) * (rnd() * 1.1 - 0.35), z: (rnd() - 0.5) * 0.6, rx: size, ry: size });
+  }
+  leafyCrown(cell, rnd, { cy: 0.85, rx: 1.4, ry: 1.12, taper: 0.1, lobes }, 66, 0.36, 180, 0.07);
 }
 
 /** A stand of reeds, 1 m wide and 2 m high: upright stems with hanging leaves and a few plumes. */
@@ -245,9 +306,9 @@ function reeds(cell: Cell, seed: number): void {
 export function buildTreeAtlas(): TreeAtlas {
   const width = CELL_WIDTH * CELLS;
   const atlas = { data: new Uint8Array(width * CELL_HEIGHT * 4), width, height: CELL_HEIGHT };
-  for (let i = 0; i < BROADLEAF_CELLS; i++) broadleaf(new Cell(atlas, i, 4, 16), 100 + i);
+  for (let i = 0; i < BROADLEAF_CELLS; i++) broadleaf(new Cell(atlas, i, 4, 16), 104 + i);
   for (let i = 0; i < CONIFER_CELLS; i++) conifer(new Cell(atlas, BROADLEAF_CELLS + i, 4, 16), 200 + i);
-  shrub(new Cell(atlas, SHRUB_CELL, 1.4, 2), 300);
+  for (let i = 0; i < SHRUB_CELLS; i++) shrub(new Cell(atlas, SHRUB_CELL + i, 1.4, 2), 300 + i);
   reeds(new Cell(atlas, REED_CELL, 0.5, 2), 400);
   return atlas;
 }

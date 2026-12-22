@@ -60,6 +60,8 @@ export interface RouteMeta {
   crossings?: { file: string };
   /** Landmark buildings and churches (add-linz-landmarks L4); absent if the route has none. */
   landmarks?: { file: string; count: number };
+  /** Cycle paths near the river as lines of [x, z] points; absent if the route has none. */
+  cyclePaths?: { file: string; count: number };
   /** Trees and shrubs from laser scan data, one file per chunk (add-realistic-vegetation V5); absent if the route has none. */
   trees?: TreesMeta;
   attribution: string[];

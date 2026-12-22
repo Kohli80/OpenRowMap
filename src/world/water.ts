@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import type { LoadedRoute } from '../route/route';
 import { RIPPLE_COUNT, type RippleSource } from './ripples';
-import { HORIZON_COLOR, SUN_COLOR, SUN_DIRECTION, ZENITH_COLOR } from './sky';
+import { HORIZON_COLOR, SUN_COLOR, SUN_DIRECTION, ZENITH_COLOR } from './atmosphere';
+import { SHIP_COUNT, type ShipPose } from './traffic';
 
 /** River colour seen straight down: dark green-brown, like the Danube (linear RGB). */
 const RIVER_COLOR = new THREE.Color(0x2b3f38);
@@ -29,6 +30,10 @@ export interface Water {
   setReflection(on: boolean): void;
   /** Boat position, unit direction of travel and speed through the water in m/s, for the wake. */
   setBoat(x: number, z: number, dirX: number, dirZ: number, speed: number): void;
+  /** Oar sweep in radians (0 = square to the boat), for the shadow of the oars. */
+  setOars(sweep: number): void;
+  /** Ships under way, at most SHIP_COUNT, for their wakes. */
+  setShips(ships: readonly ShipPose[]): void;
   /** How far the water has flowed so far (metres on the local plane), for waves and noise (R12). */
   setFlowOffset(x: number, z: number): void;
   /** The live splash and puddle sources, at most RIPPLE_COUNT, at world time `time`. */
@@ -74,6 +79,10 @@ const fragmentShader = /* glsl */ `
   uniform vec4 ripples[RIPPLES];      // centre x, z, age, strength
   uniform vec4 rippleShapes[RIPPLES]; // shaft x, z, seed, 1 for a puddle (finish) or 0 for a splash (catch)
   uniform int rippleCount;
+  uniform vec4 ships[SHIPS];      // x, z, direction of travel x, z
+  uniform vec4 shipShapes[SHIPS]; // length, beam, speed in m/s, unused
+  uniform int shipCount;
+  uniform float oarSweep;
   varying vec3 vWorld;
   varying vec4 vReflectCoord;
   varying float vShore;
@@ -86,16 +95,20 @@ const fragmentShader = /* glsl */ `
   }
 
   // Value noise with analytic derivatives (after Inigo Quilez); returns (value, d/dx, d/dy).
+  // Integer hash of a cell: a float hash gives neighbouring cells slightly different values for their shared
+  // corner kilometres from the origin, which shows as straight creases in the water.
   float hash12(vec2 p) {
-    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
-    p3 += dot(p3, p3.yzx + 33.33);
-    return fract((p3.x + p3.y) * p3.z);
+    uvec2 c = uvec2(ivec2(p)) * uvec2(1597334673u, 3812015801u);
+    uint n = (c.x ^ c.y) * 1597334673u;
+    n ^= n >> 15;
+    return float((n * 2246822519u) >> 8) / 16777216.0;
   }
   vec3 noised(vec2 x) {
     vec2 i = floor(x);
     vec2 f = fract(x);
-    vec2 u = f * f * (3.0 - 2.0 * f);
-    vec2 du = 6.0 * f * (1.0 - f);
+    // Fifth order, so the slope has no kink at the cell borders.
+    vec2 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+    vec2 du = 30.0 * f * f * (f * (f - 2.0) + 1.0);
     float a = hash12(i);
     float b = hash12(i + vec2(1.0, 0.0));
     float c = hash12(i + vec2(0.0, 1.0));
@@ -125,6 +138,22 @@ const fragmentShader = /* glsl */ `
     float inside = smoothstep(-0.2, 0.5, s) * 0.05;
     slope -= dir * (inside * cos(0.35 * k0 * (u + 0.5 * v * v / u)));
     return slope * decay;
+  }
+
+  float segmentDistance(vec2 p, vec2 a, vec2 b) {
+    vec2 ab = b - a;
+    return length(p - a - ab * clamp(dot(p - a, ab) / max(dot(ab, ab), 1e-6), 0.0, 1.0));
+  }
+
+  // Shadow of the boat on the water, 0 to 1; b is across and along the boat, sun the shift per metre of height.
+  float boatShadow(vec2 b, vec2 sun) {
+    float hull = 1.0 - smoothstep(0.75, 1.5, length((b - sun * 0.1) / vec2(0.3, 4.0)));
+    float rower = 1.0 - smoothstep(0.12, 0.36, segmentDistance(b, vec2(0.0, 0.2) + sun * 0.3, vec2(0.0, 0.2) + sun * 1.15));
+    vec2 side = vec2(abs(b.x - sun.x * 0.35), b.y - sun.y * 0.35);
+    vec2 blade = vec2(0.8 + 1.85 * cos(oarSweep), -1.85 * sin(oarSweep));
+    float oar = 1.0 - smoothstep(0.03, 0.11, segmentDistance(side, vec2(0.3, 0.0), blade));
+    oar = max(oar, 1.0 - smoothstep(0.08, 0.2, segmentDistance(side, blade * 0.93, blade * 1.06)));
+    return max(max(hull, rower), oar * 0.7);
   }
 
   void main() {
@@ -225,6 +254,38 @@ const fragmentShader = /* glsl */ `
       }
     }
 
+    // Wakes of ships: long crests along the arms of the wedge, churned water behind the stern.
+    for (int i = 0; i < SHIPS; i++) {
+      if (i >= shipCount) break;
+      vec2 sr = p - ships[i].xy;
+      vec4 shape = shipShapes[i];
+      if (dot(sr, sr) > 200.0 * 200.0) continue;
+      vec2 dir = ships[i].zw;
+      vec2 perp = vec2(-dir.y, dir.x);
+      float u = 0.5 * shape.x - dot(sr, dir); // metres behind the bow
+      float v = dot(sr, perp);
+      float av = abs(v);
+      float power = clamp(shape.z / 5.0, 0.0, 1.0) * clamp(shape.y / 8.0, 0.3, 1.0);
+      if (u > 0.0) {
+        float k = 6.2831853 / clamp(0.4 * shape.z * shape.z, 3.0, 12.0);
+        float s = 0.32 * u + 0.35 * shape.y - av;
+        float w = 1.2 + 0.07 * u;
+        float arm = exp(-s * s / (w * w)) * exp(-u / 90.0) * smoothstep(0.0, 6.0, u);
+        vec2 out2 = (v < 0.0 ? -perp : perp) * 0.5774 - dir * 0.8165;
+        g += out2 * (0.2 * power * arm * cos(k * (0.8165 * u + 0.5774 * av)));
+        float us = u - shape.x;
+        float bandW = 0.4 * shape.y + 0.05 * max(us, 0.0);
+        float churned = us > -1.0 ? exp(-v * v / (bandW * bandW)) * exp(-max(us, 0.0) / 45.0) * power : 0.0;
+        // Foam along the bow and the hull.
+        float edge = exp(-pow((av - 0.5 * shape.y - 0.3) / 0.5, 2.0)) * exp(-u / (0.25 * shape.x)) * power;
+        if (churned + edge > 0.01) {
+          vec3 eddy = 0.5 * noised(q * 1.6) + 0.5 * noised(q * 4.7);
+          g += eddy.yz * 0.12 * churned;
+          foam += (0.55 * churned * exp(-max(us, 0.0) / 18.0) + 0.5 * edge) * smoothstep(0.35, 0.7, eddy.x);
+        }
+      }
+    }
+
     vec3 N = normalize(vec3(-g.x, 1.0, -g.y));
 
     float cosTheta = max(dot(N, V), 0.0);
@@ -235,11 +296,18 @@ const fragmentShader = /* glsl */ `
     vec3 reflected = skyColor;
     if (useReflection > 0.5) {
       vec2 uv = vReflectCoord.xy / vReflectCoord.w + N.xz * 0.03;
-      reflected = texture2D(reflection, uv).rgb;
+      // Rough water smears the picture along the line of sight, the more the further away it is.
+      float far = smoothstep(15.0, 350.0, dist);
+      vec2 smear = vec2(0.0, mix(0.002, 0.009, far));
+      float soft = mix(-0.3, 1.0, far);
+      reflected = 0.5 * texture2D(reflection, uv, soft).rgb + 0.25 * (texture2D(reflection, uv + smear, soft).rgb + texture2D(reflection, uv - smear, soft).rgb);
       // The picture is made for flat water. A wave tilted away mirrors the bright horizon, one tilted
       // towards the viewer the darker sky above: add that difference.
       vec3 flatSky = mix(horizon, zenith, pow(max(V.y, 0.0), 0.55));
-      reflected = max(reflected + (skyColor - flatSky) * 0.7, 0.0);
+      // Mostly as brightness: with a warm horizon the plain difference would streak dark reflections yellow.
+      vec3 change = skyColor - flatSky;
+      change = mix(vec3(dot(change, vec3(0.2126, 0.7152, 0.0722))) * horizon * 1.3, change, 0.25);
+      reflected = max(reflected + change * 0.7, 0.0);
     }
 
     // Shallow, murky water near the banks, reflecting a little less (G6).
@@ -248,7 +316,14 @@ const fragmentShader = /* glsl */ `
     vec3 color = mix(body, reflected, fresnel * (1.0 - 0.25 * shallow));
     float glint = pow(max(dot(R, sunDirection), 0.0), 400.0);
     color += sunColor * glint * 2.5;
-    color = mix(color, vec3(0.78, 0.82, 0.82), clamp(foam, 0.0, 0.35));
+    color = mix(color, vec3(0.78, 0.82, 0.82), clamp(foam, 0.0, 0.45));
+    if (boatDist2 < 49.0) {
+      vec2 perp = vec2(-boat.w, boat.z);
+      vec2 shift = -sunDirection.xz / sunDirection.y;
+      // Waves bend the outline a little.
+      vec2 b = vec2(dot(rel, perp), dot(rel, boat.zw)) + g * 0.35;
+      color *= 1.0 - 0.5 * boatShadow(b, vec2(dot(shift, perp), dot(shift, boat.zw)));
+    }
 
     gl_FragColor = vec4(color, 1.0);
     #include <tonemapping_fragment>
@@ -264,7 +339,12 @@ export function buildWater(route: LoadedRoute, reflectionOn: boolean): Water {
   geometry.setAttribute('shore', new THREE.BufferAttribute(shoreDistance(route.water.positions, route.water.indices), 1));
   geometry.computeBoundingSphere();
 
-  const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType });
+  const target = new THREE.WebGLRenderTarget(1, 1, {
+    type: THREE.HalfFloatType,
+    samples: 4, // thin cables and roof edges would fall apart into dots
+    generateMipmaps: true,
+    minFilter: THREE.LinearMipmapLinearFilter,
+  });
   target.texture.colorSpace = THREE.LinearSRGBColorSpace;
   const textureMatrix = new THREE.Matrix4();
 
@@ -289,9 +369,13 @@ export function buildWater(route: LoadedRoute, reflectionOn: boolean): Water {
         ripples: { value: [] },
         rippleShapes: { value: [] },
         rippleCount: { value: 0 },
+        ships: { value: [] },
+        shipShapes: { value: [] },
+        shipCount: { value: 0 },
+        oarSweep: { value: 0 },
       },
     ]),
-    defines: { RIPPLES: RIPPLE_COUNT, SHORE_TINT: SHORE_TINT.toFixed(1), SHORE_CALM: SHORE_CALM.toFixed(1) },
+    defines: { RIPPLES: RIPPLE_COUNT, SHIPS: SHIP_COUNT, SHORE_TINT: SHORE_TINT.toFixed(1), SHORE_CALM: SHORE_CALM.toFixed(1) },
     vertexShader,
     fragmentShader,
     fog: true,
@@ -301,6 +385,13 @@ export function buildWater(route: LoadedRoute, reflectionOn: boolean): Water {
     polygonOffsetUnits: -2,
   });
   // UniformsUtils.merge clones values; point the shader at the live objects.
+  material.uniforms.horizon.value = HORIZON_COLOR;
+  material.uniforms.zenith.value = ZENITH_COLOR;
+  material.uniforms.sunColor.value = SUN_COLOR;
+  const ships = Array.from({ length: SHIP_COUNT }, () => new THREE.Vector4());
+  const shipShapes = Array.from({ length: SHIP_COUNT }, () => new THREE.Vector4());
+  material.uniforms.ships.value = ships;
+  material.uniforms.shipShapes.value = shipShapes;
   material.uniforms.reflection.value = target.texture;
   material.uniforms.textureMatrix.value = textureMatrix;
   // Live splash and puddle sources, packed at the front of the uniform arrays.
@@ -327,6 +418,18 @@ export function buildWater(route: LoadedRoute, reflectionOn: boolean): Water {
     setBoat(x, z, dirX, dirZ, speed) {
       material.uniforms.boat.value.set(x, z, dirX, dirZ);
       material.uniforms.boatSpeed.value = speed;
+    },
+    setOars(sweep) {
+      material.uniforms.oarSweep.value = sweep;
+    },
+    setShips(list) {
+      const n = Math.min(list.length, SHIP_COUNT);
+      for (let i = 0; i < n; i++) {
+        const s = list[i];
+        ships[i].set(s.x, s.z, s.dirX, s.dirZ);
+        shipShapes[i].set(s.length, s.beam, s.speed, 0);
+      }
+      material.uniforms.shipCount.value = n;
     },
     setFlowOffset(x, z) {
       material.uniforms.flowOffset.value.set(x, z);

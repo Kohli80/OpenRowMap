@@ -142,7 +142,7 @@ describe('parseAppParams', () => {
   });
 
   it('reads the debug view parameters', () => {
-    expect(parseAppParams('?at=3500&debug=1')).toEqual({ sim: false, speed: 1, at: 3500, debug: true, quality: undefined, view: undefined });
+    expect(parseAppParams('?at=3500&debug=1')).toEqual({ sim: false, speed: 1, at: 3500, debug: true, quality: undefined, light: undefined, view: undefined });
     expect(parseAppParams('?at=').at).toBeUndefined();
     expect(parseAppParams('?at=-5').at).toBe(0);
   });
@@ -155,6 +155,8 @@ describe('parseAppParams', () => {
 
   it('reads a forced quality level and ignores unknown ones (8.1)', () => {
     expect(parseAppParams('?quality=low').quality).toBe('low');
+    expect(parseAppParams('?light=Evening').light).toBe('evening');
+    expect(parseAppParams('?light=night').light).toBeUndefined();
     expect(parseAppParams('?quality=HIGH').quality).toBe('high');
     expect(parseAppParams('?quality=ultra').quality).toBeUndefined();
     expect(parseAppParams('').quality).toBeUndefined();

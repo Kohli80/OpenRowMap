@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { LoadedRoute } from '../route/route';
-import { BROADLEAF_CELLS, CELLS, CONIFER_CELLS, CROWN_FILL, SHRUB_CELL, buildTreeAtlas } from './treeAtlas';
+import { BROADLEAF_CELLS, CELLS, CONIFER_CELLS, CROWN_FILL, SHRUB_CELL, SHRUB_CELLS, buildTreeAtlas } from './treeAtlas';
 import { decodeTreeChunk, isVegetation, treeFile, type ShrubRecord, type TreeRecord, type TreesMeta, type VegetationMeta } from '../route/routeFormat';
 
 /** Trees are placed per tile; the set is rebuilt when the boat enters another tile (design R5). */
@@ -277,7 +277,7 @@ export function createLeafMaterial(): { material: THREE.MeshLambertMaterial; max
       )
       .replace(
         '#include <map_fragment>',
-        'vec4 leaf = texture2D(treeAtlas, vTreeUv);\ndiffuseColor.rgb *= 0.12 + 1.5 * leaf.b;\ndiffuseColor.a = leaf.a;',
+        'vec4 leaf = texture2D(treeAtlas, vTreeUv);\ndiffuseColor.rgb *= (0.14 + 1.8 * leaf.b) * mix(0.64, 1.0, smoothstep(0.0, 0.45, vTreeUv.y));\ndiffuseColor.a = leaf.a;',
       )
       .replace(
         '#include <normal_fragment_begin>',
@@ -377,6 +377,8 @@ export function buildTrees(
     return n + ((seed * 1009) % 1 < 0.5 ? 0.5 : 0);
   };
 
+  const shrubCellOf = (seed: number) => SHRUB_CELL + Math.floor(((seed * 97) % 1) * SHRUB_CELLS) + (seed < 0.5 ? 0.5 : 0);
+
   const rebuildScanned = (cx: number, cz: number) => {
     const { trees, shrubs } = selectVegetation(loader!.chunks, cx, cz, currentRange, SHRUB_RANGE, CAPACITY);
     // Nearest first, so hidden far trees fail the depth test early.
@@ -395,19 +397,22 @@ export function buildTrees(
       scale.set(sparse ? w * 1.5 : w, h, w);
       const [r, g, b] = crownColour(t.r, t.g, t.b);
       // Neighbouring trees differ a little in brightness and warmth.
-      const k = 0.88 + ((seed * 13) % 1) * 0.24;
-      const warm = 0.94 + ((seed * 29) % 1) * 0.12;
-      color.setRGB(Math.min(1, r * k * warm), Math.min(1, g * k), Math.min(1, (b * k) / warm), THREE.SRGBColorSpace);
+      const k = 0.82 + ((seed * 13) % 1) * 0.34;
+      const warm = 0.96 + ((seed * 29) % 1) * 0.15;
+      // Some broadleaf trees are of a paler, silvery kind (willow, poplar).
+      const silver = !t.conifer && (seed * 53) % 1 > 0.86 ? 0.35 : 0;
+      const mixed = (v: number, s: number) => Math.min(1, (v + (s - v) * silver) * k);
+      color.setRGB(mixed(r * warm, 0.52), mixed(g, 0.58), mixed(b / warm, 0.42), THREE.SRGBColorSpace);
       // Low wide trees use the bush picture; a tall tree squashed to their shape looks wrong.
       const bushy = !t.conifer && t.height < 3 * w;
-      put(counts, treeMesh, bushy ? SHRUB_CELL + (seed < 0.5 ? 0.5 : 0) : cellOf(t.conifer, seed));
+      put(counts, treeMesh, bushy ? shrubCellOf(seed) : cellOf(t.conifer, seed));
     }
     for (const { item: s, fade } of shrubs) {
       pos.set(s.x, heightAt(s.x, s.z) - 0.2, s.z);
       scale.set(s.radius * fade, s.height * fade + 0.2, s.radius * fade);
       const k = 0.55 + (s.shade / 255) * 0.9;
       color.setRGB(Math.min(1, 0.3 * k), Math.min(1, 0.4 * k), Math.min(1, 0.2 * k), THREE.SRGBColorSpace);
-      put(counts, shrubMesh, SHRUB_CELL + (hash(Math.round(s.x * 10), Math.round(s.z * 10), 2) < 0.5 ? 0.5 : 0));
+      put(counts, shrubMesh, shrubCellOf(hash(Math.round(s.x * 10), Math.round(s.z * 10), 2)));
     }
     finish(counts);
   };
