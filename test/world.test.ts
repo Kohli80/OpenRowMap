@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DistanceSmoother } from '../src/world/distanceSmoother';
 import { bladePositions } from '../src/world/boat';
-import { DRIVE_FRACTION, StrokeAnimator } from '../src/world/strokeAnimator';
+import { CATCH, FINISH, MAX_DRIVE, MIN_DRIVE, StrokeAnimator, driveFraction } from '../src/world/strokeAnimator';
 
 describe('DistanceSmoother (6.4)', () => {
   /** Rower reporting `speed` m/s once per second, rendered at 60 fps. */
@@ -97,7 +97,7 @@ describe('blade entry and exit (9.1)', () => {
     let finishes = 0;
     const times: Array<{ t: number; kind: string }> = [];
     for (let t = 0; t < 60; t += 1 / 60) {
-      const e = a.update(1 / 60, 24);
+      const e = a.update(1 / 60, 24, 4);
       if (e.catch) (catches++, times.push({ t, kind: 'catch' }));
       if (e.finish) (finishes++, times.push({ t, kind: 'finish' }));
     }
@@ -105,10 +105,10 @@ describe('blade entry and exit (9.1)', () => {
     expect(catches).toBeGreaterThanOrEqual(22);
     expect(catches).toBeLessThanOrEqual(24);
     expect(Math.abs(catches - finishes)).toBeLessThanOrEqual(1);
-    // A finish follows each catch after the drive: 40 % of 2.5 s.
+    // A finish follows each catch after the drive, whose length follows the boat speed (R12).
     const firstCatch = times.find((x) => x.kind === 'catch')!;
     const nextFinish = times.find((x) => x.kind === 'finish' && x.t > firstCatch.t)!;
-    expect(nextFinish.t - firstCatch.t).toBeCloseTo(DRIVE_FRACTION * 2.5, 1);
+    expect(nextFinish.t - firstCatch.t).toBeCloseTo(driveFraction(4, 24) * 2.5, 1);
   });
 
   it('fires nothing while resting', () => {
@@ -121,12 +121,12 @@ describe('blade entry and exit (9.1)', () => {
 
   it('puts the blades about 2.6 m to each side of the boat, ahead at the catch', () => {
     // Boat at the origin, heading 0 (bow along +z).
-    const [left, right] = bladePositions(-0.85, 0, 0, 0);
+    const [left, right] = bladePositions(CATCH, 0, 0, 0);
     expect(left[0]).toBeCloseTo(-right[0]);
     expect(Math.hypot(...right)).toBeGreaterThan(2.3);
     expect(Math.hypot(...right)).toBeLessThan(2.8);
     expect(right[1]).toBeGreaterThan(1); // towards the bow at the catch
-    expect(bladePositions(0.55, 0, 0, 0)[1][1]).toBeLessThan(0); // towards the stern at the finish
+    expect(bladePositions(FINISH, 0, 0, 0)[1][1]).toBeLessThan(0); // towards the stern at the finish
   });
 
   it('turns with the boat', () => {
@@ -134,5 +134,48 @@ describe('blade entry and exit (9.1)', () => {
     const [, right] = bladePositions(0, 100, 50, Math.PI / 2);
     expect(right[0]).toBeCloseTo(100);
     expect(right[1]).toBeLessThan(50 - 2);
+  });
+});
+
+describe('blades hold in the water (R12, 9.4)', () => {
+  /** Rows for `seconds` with the boat moving along +z through still water at `speed`; returns each blade's water z from catch to finish. */
+  function drives(speed: number, rate: number, seconds: number) {
+    const a = new StrokeAnimator();
+    let z = 0;
+    let start: number | undefined;
+    const moves: number[] = [];
+    for (let t = 0; t < seconds; t += 1 / 120) {
+      z += speed / 120;
+      const e = a.update(1 / 120, rate, speed);
+      const bladeZ = bladePositions(a.pose.sweep, 0, z, 0)[1][1];
+      if (e.catch) start = bladeZ;
+      if (e.finish && start !== undefined) {
+        moves.push(bladeZ - start);
+        start = undefined;
+      }
+    }
+    return moves;
+  }
+
+  it('moves each blade less than 0.6 m through the water during the drive, towards the stern', () => {
+    const moves = drives(4.65, 24, 30);
+    expect(moves.length).toBeGreaterThan(8);
+    for (const m of moves.slice(1)) {
+      expect(m).toBeLessThan(0);
+      expect(m).toBeGreaterThan(-0.6);
+    }
+  });
+
+  it('lets the blades sweep back through the water when the boat is slow', () => {
+    const moves = drives(0.5, 20, 30);
+    for (const m of moves.slice(1)) expect(m).toBeLessThan(-1);
+  });
+
+  it('keeps the drive within 18-50 % of the stroke cycle', () => {
+    expect(driveFraction(0, 24)).toBe(MAX_DRIVE);
+    expect(driveFraction(100, 24)).toBe(MIN_DRIVE);
+    const f = driveFraction(4.65, 24);
+    expect(f).toBeGreaterThan(MIN_DRIVE);
+    expect(f).toBeLessThan(MAX_DRIVE);
   });
 });

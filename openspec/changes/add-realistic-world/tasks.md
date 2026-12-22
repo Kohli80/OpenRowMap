@@ -47,6 +47,9 @@
 
 - [x] 9.1 Blade entry and exit events from the stroke animation, with blade world positions from the oar pose and boat transform (R11). Verify: unit tests that a catch and a finish fire once per stroke, none while resting, and that the blade positions lie about 2.6 m to each side of the boat.
 - [x] 9.2 Wake and ring ripples in the water shader, driven by boat speed and a ring buffer of 16 ripple sources (R11). Verify: screenshots while rowing with `?sim=1` show the V-shaped wake and ripple pairs falling behind the boat; with the boat at rest none form; frame rate at high quality stays within 10 % of the value before.
+- [x] 9.3 River current: downstream flow of 0.8 m/s along the path at the boat, a flow offset integrated per frame for waves and noise, and the speed through the water for the wake (R12). Verify: a unit test that the flow points downstream along the path and the offset grows by flow × dt; screenshots 1 s apart at rest (`?at=`) show the surface pattern moving towards Linz.
+- [x] 9.4 Oar kinematics with blades held in the water: wider arc, drive time from the speed through the water, linear blade offset during the drive (R12). Verify: unit tests that at 24 strokes/min and 4.65 m/s through the water a blade moves less than 0.6 m relative to the water from catch to finish, towards the stern; that the drive stays within 18–50 % of the cycle; and that catch and finish still fire once per stroke.
+- [x] 9.5 Splashes at the catch and puddles at the finish: sources drifting with the current and the push, a swirl pair and irregular rings (R12). Verify: a unit test of the source drift; screenshots while rowing (`?sim=1`) and from above (`?view=`) show puddle pairs with two swirls each, falling behind and drifting downstream, with rings that are not circles; the frame rate at high quality stays within 10 % (GPU measurement as in add-realistic-buildings 3.3).
 
 ## 10. Integration
 

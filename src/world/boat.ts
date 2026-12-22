@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { OarPose } from './strokeAnimator';
+import { BLADE_LEVER, type OarPose } from './strokeAnimator';
 
 const HULL_LENGTH = 7.5;
 const HULL_WIDTH = 0.45;
@@ -8,7 +8,7 @@ const OAR_INBOARD = 0.85;
 const OAR_OUTBOARD = 2.05;
 
 /** Blade centre distance from the oarlock along the oar. */
-const BLADE_OUT = OAR_OUTBOARD - 0.2;
+const BLADE_OUT = BLADE_LEVER; // OAR_OUTBOARD - 0.2
 
 /**
  * World positions (x, z) of the left and right blade for an oar pose, with the boat at

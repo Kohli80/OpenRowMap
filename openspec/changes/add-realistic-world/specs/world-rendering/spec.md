@@ -71,16 +71,37 @@ The system SHALL render the water with moving waves, sun glints and a colour clo
 - **THEN** the banks, buildings and sky are mirrored in the water, distorted by the waves
 
 ### Requirement: Boat and oars disturb the water
-The system SHALL show a V-shaped wake behind the moving boat that grows with its speed, and SHALL show ripples spreading from where the blades enter and leave the water on each stroke. The ripples SHALL stay where they formed while the boat moves on.
+The system SHALL show a V-shaped wake behind the moving boat that grows with its speed through the water. On each stroke it SHALL show a small splash where each blade enters the water and, where it leaves, a puddle: two swirls at the blade ends with irregular ripples spreading from them. Splashes, puddles and ripples SHALL drift with the water while the boat moves on.
 
 #### Scenario: Rowing steadily
 - **WHEN** the boat moves at rowing speed
-- **THEN** a V-shaped wake trails behind it, and each stroke leaves a pair of spreading ripples on both sides that fall behind the boat and fade within seconds
+- **THEN** a V-shaped wake trails behind it, and each stroke leaves a pair of puddles on both sides that fall behind the boat, drift downstream and fade within seconds
+
+#### Scenario: Shape of a puddle
+- **WHEN** a puddle has just formed after a stroke
+- **THEN** it shows two swirls side by side across the boat's direction of travel, and its ripples are not perfect circles
 
 #### Scenario: Boat at rest
 - **WHEN** the boat stops and the oars rest
 - **THEN** no new wake or ripples form and the existing ones fade out
 
+### Requirement: River current moves the water
+The system SHALL let the water surface, ripples and puddles drift downstream along the river at a constant current. The boat's progress along the route SHALL keep following the rower's distance.
+
+#### Scenario: Watching the water at rest
+- **WHEN** the boat rests on the river
+- **THEN** the small waves and any remaining puddles drift downstream, towards Linz, at about walking pace
+
+#### Scenario: Rowing against the current
+- **WHEN** the rower covers 500 m on the machine
+- **THEN** the boat advances 500 m along the route, whatever the current
+
+### Requirement: Blades hold in the water during the drive
+The system SHALL move the oars during the drive so that each blade stays almost in place in the water, slipping back only a little while the boat moves past it, instead of moving forward with the boat.
+
+#### Scenario: Drive at rowing speed
+- **WHEN** the boat moves at rowing speed and the blades are in the water
+- **THEN** each blade moves less than 0.6 m relative to the water from catch to finish, and that movement is towards the stern
 ### Requirement: Sky with sun and haze
 The system SHALL render a sky with a visible sun position, light the scene from that sun, and fade distant scenery towards the horizon colour of the sky.
 

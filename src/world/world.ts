@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { LoadedRoute } from '../route/route';
 import { bladePositions, buildBoat } from './boat';
+import { CURRENT, PUSH_SPEED, RippleField, flowAt, wakeSpeed } from './ripples';
 import { buildBuildings } from './buildings';
 import { buildCrossings } from './crossings';
 import { ChaseCamera } from './chaseCamera';
@@ -87,6 +88,10 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
   // Boat speed for the wake, smoothed from the distance (design R11).
   let lastDistance: number | undefined;
   let speed = 0;
+  // River current (design R12): how far the water has flowed, and the splashes and puddles it carries.
+  let flowX = 0;
+  let flowZ = 0;
+  const ripples = new RippleField();
   return {
     renderer,
     setQuality(next) {
@@ -104,19 +109,43 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
     frame(dt, distance, strokeRate) {
       time += dt;
       const pose = route.path.poseAt(distance);
-      const events = strokes.update(dt, strokeRate);
+      // Speed through the water: the boat rows against the current (R12).
+      const events = strokes.update(dt, strokeRate, speed + CURRENT);
       boat.setOars(strokes.pose);
       if (dt > 0) {
         const raw = lastDistance === undefined ? 0 : Math.max(0, (distance - lastDistance) / dt);
         speed += (Math.min(raw, 8) - speed) * Math.min(1, dt * 2);
       }
       lastDistance = distance;
-      water.setBoat(pose.x, pose.z, Math.sin(pose.heading), Math.cos(pose.heading), speed);
+      const dirX = Math.sin(pose.heading);
+      const dirZ = Math.cos(pose.heading);
+      water.setBoat(pose.x, pose.z, dirX, dirZ, wakeSpeed(speed));
+      const [fx, fz] = flowAt(pose.heading);
+      flowX += fx * dt;
+      flowZ += fz * dt;
+      water.setFlowOffset(flowX, flowZ);
+      ripples.update(time, dt, fx, fz);
       if (events.catch || events.finish) {
         for (const [bx, bz] of bladePositions(strokes.pose.sweep, pose.x, pose.z, pose.heading)) {
-          water.addRipple(bx, bz, events.catch ? 1 : 0.6);
+          // The shaft runs from the boat to the blade; at the finish the blade threw the water back.
+          const sx = bx - pose.x;
+          const sz = bz - pose.z;
+          const len = Math.hypot(sx, sz) || 1;
+          const push = events.finish ? PUSH_SPEED : 0;
+          ripples.add({
+            kind: events.finish ? 'finish' : 'catch',
+            x: bx,
+            z: bz,
+            start: time,
+            strength: events.finish ? 1 : 0.6,
+            shaftX: sx / len,
+            shaftZ: sz / len,
+            pushX: -dirX * push,
+            pushZ: -dirZ * push,
+          });
         }
       }
+      water.setRipples(ripples.live(time), time);
       boat.group.position.set(pose.x, pose.y + 0.02 * Math.sin(time * 2.1), pose.z);
       boat.group.rotation.y = pose.heading;
       const view = options.view;

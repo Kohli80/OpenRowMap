@@ -97,6 +97,33 @@ See proposal.md for the motivation. Current state after `add-danube-rowing-mvp`:
 - Alternative: a simulated height field around the boat (render-to-texture wave equation). Rejected: an extra pass every frame and a moving simulation window for a modest gain at this camera distance.
 - Implementation notes: the world passes the boat position, direction and speed each frame (`setBoat`) and calls `addRipple` for both blades on each catch (strength 1, with foam) and finish (0.6). Each frame the water copies the live sources (younger than 6 s) to the front of the uniform array and passes their count, so the shader loops only over those. The wake is evaluated within 80 m, only near the wedge arms and the trail; the rings only within 40 m of the boat and 10 m of their source. With a 4× CPU throttle in SwiftShader at high quality the frame rate stayed at 22–27 fps with the wake, against 23–24 fps without. The first version, which skipped none of this, cost about 20 %.
 
+### R12. River current, oar physics and puddles
+- Added after a review of R11. It found three faults.
+  - **Blades:** at 24 strokes/min and 2:10/500 m the drive took 1.0 s and the boat travelled 3.85 m, while the blades swept only 2.36 m back relative to the boat. Each blade therefore moved about 1.5 m *forwards* through the water.
+  - **Surface:** the surface noise drifted westwards (upstream) at 0.64 m/s, while the ripples stood still.
+  - **Ripples:** they were perfect circles.
+- **Current:**
+  - The water flows downstream along the river at a constant 0.8 m/s, a plausible value for the backwater above the Ottensheim-Wilhering plant. Its direction is the path direction at the boat, reversed.
+  - The world integrates a flow offset each frame (offset += flow × dt), and the shader samples waves and noise at p − offset. When the direction turns in a bend, only the increment changes, so the pattern never jumps.
+  - The route position still follows the rower's distance; the current does not slow the rower.
+  - Speed through the water = rower speed + current. It drives the wake strength and the oar timing.
+- **Oar kinematics:**
+  - **Arc:** catch −1.05 rad and finish +0.65 rad, closer to real sculling (about −60°/+37°). The chord of the blade relative to the boat is 1.85 m × (sin 1.05 + sin 0.65) ≈ 2.72 m.
+  - **Drive time:** at each catch it is set to (chord − 0.3 m slip) ÷ speed through the water, limited to 18–50 % of the stroke cycle.
+  - **Drive motion:** the blade's offset along the boat moves linearly in time, so the blade slips steadily back through the water. The sweep angle follows from asin(offset ÷ lever).
+  - **Results:** at 4.65 m/s through the water the drive takes 0.52 s and the blade slips back 0.3 m. From rest the drive takes half the cycle, and the blade sweeps the full chord back through the water, which is what happens when a boat starts.
+  - **Recovery:** it keeps the eased sweep back to the catch.
+- **Splashes and puddles:**
+  - At the catch each blade leaves a splash: a small, short ring with brief foam.
+  - At the finish each blade leaves a puddle: two dimples with opposite swirl at the blade ends (±0.22 m along the shaft), with ripples spreading from the line between them. These are rounded-rectangle rings, made irregular by noise on their radius.
+  - **Drift:** the world computes each source's centre on the CPU every frame (start + current × age + push), where the push is the water the blade threw back, 0.4 m/s decaying with τ = 1.5 s. It passes centre, age, strength, kind and shaft direction to the shader, so the shader does no time integration.
+  - **Spacing:** consecutive puddles end up about one stroke's run through the water apart, 10–12 m at 24 strokes/min.
+- **Alternative:** a real current that slows the boat against the rower's distance. Rejected: the rower would see less route progress than on the machine.
+- **Implementation notes:**
+  - The sources live in `src/world/ripples.ts` (`RippleField`, `flowAt`, `wakeSpeed`). Splashes last 3 s and puddles 6 s, and only the live ones reach the shader.
+  - Rings are evaluated only within 35 m of the boat, 10 m of their source and near their band. The raggedness comes from two sines over the ring direction; a noise lookup per source cost too much.
+  - **Frame rate:** headless Chrome on the hardware GPU at about 3840 × 2400 pixels, `?sim=1` at high quality, frames counted over 8 s, alternating old and new builds. Over three pairs the average was 39.9 fps with this change against 40.9 fps without (−2.4 %). A first version without the culling cost about 9 %.
+
 ## Risks / Trade-offs
 
 - [The tablet cannot hold 5 detail textures or hits 30 fps only without reflections] → The low level and the reserved middle texture level (R1); measure early with a prototype of terrain plus detail textures (task group 2) before building the rest.

@@ -1,15 +1,12 @@
 import * as THREE from 'three';
 import type { LoadedRoute } from '../route/route';
+import { RIPPLE_COUNT, type RippleSource } from './ripples';
 import { HORIZON_COLOR, SUN_COLOR, SUN_DIRECTION, ZENITH_COLOR } from './sky';
 
 /** River colour seen straight down: dark green-brown, like the Danube (linear RGB). */
 const RIVER_COLOR = new THREE.Color(0x2b3f38);
 /** Reflection target size relative to the drawing buffer (design R7). */
 const REFLECTION_SCALE = 0.5;
-/** Ripple sources kept at once: 4 strokes x 2 blades x catch and finish (design R11). */
-export const RIPPLE_COUNT = 16;
-/** Seconds a ripple ring stays visible. */
-const RIPPLE_LIFE = 6;
 
 export interface Water {
   mesh: THREE.Mesh;
@@ -23,10 +20,12 @@ export interface Water {
     hooks?: { before?: () => void; after?: () => void },
   ): void;
   setReflection(on: boolean): void;
-  /** Boat position, unit direction of travel and speed in m/s, for the wake. */
+  /** Boat position, unit direction of travel and speed through the water in m/s, for the wake. */
   setBoat(x: number, z: number, dirX: number, dirZ: number, speed: number): void;
-  /** A ring ripple starting now at (x, z); strength 1 for a blade entering the water. */
-  addRipple(x: number, z: number, strength: number): void;
+  /** How far the water has flowed so far (metres on the local plane), for waves and noise (R12). */
+  setFlowOffset(x: number, z: number): void;
+  /** The live splash and puddle sources, at most RIPPLE_COUNT, at world time `time`. */
+  setRipples(sources: readonly RippleSource[], time: number): void;
   /** Render passes the water adds per frame (0 or 1), for the debug overlay. */
   readonly extraPasses: number;
 }
@@ -59,7 +58,9 @@ const fragmentShader = /* glsl */ `
   uniform float useReflection;
   uniform vec4 boat;        // x, z, direction of travel x, z
   uniform float boatSpeed;  // m/s
-  uniform vec4 ripples[RIPPLES]; // x, z, start time, strength; live ones first
+  uniform vec2 flowOffset;  // how far the water has flowed, metres
+  uniform vec4 ripples[RIPPLES];      // centre x, z, age, strength
+  uniform vec4 rippleShapes[RIPPLES]; // shaft x, z, seed, 1 for a puddle (finish) or 0 for a splash (catch)
   uniform int rippleCount;
   varying vec3 vWorld;
   varying vec4 vReflectCoord;
@@ -95,22 +96,25 @@ const fragmentShader = /* glsl */ `
     float dist = length(toEye);
     vec3 V = toEye / dist;
     vec2 p = vWorld.xz;
+    // Waves and ripples are carried by the current (R12).
+    vec2 q = p - flowOffset;
 
     // Patches of rougher and calmer water, drifting slowly.
-    float patchy = 0.55 + 0.9 * noised(p * 0.012 + vec2(time * 0.01, 0.0)).x;
+    float patchy = 0.55 + 0.9 * noised(q * 0.012).x;
 
     // Short waves fade out with distance, where they would only shimmer.
     vec2 g = vec2(0.0);
-    wave(g, p, vec2(0.96, 0.28), 11.0, 0.018, 1.0);
-    wave(g, p, vec2(-0.55, 0.83), 6.7, 0.016, clamp(1.0 - dist / 1200.0, 0.0, 1.0));
-    wave(g, p, vec2(0.62, -0.78), 3.9, 0.018, clamp(1.0 - dist / 700.0, 0.0, 1.0));
-    wave(g, p, vec2(-0.93, -0.37), 2.3, 0.02, clamp(1.0 - dist / 400.0, 0.0, 1.0));
+    wave(g, q, vec2(0.96, 0.28), 11.0, 0.018, 1.0);
+    wave(g, q, vec2(-0.55, 0.83), 6.7, 0.016, clamp(1.0 - dist / 1200.0, 0.0, 1.0));
+    wave(g, q, vec2(0.62, -0.78), 3.9, 0.018, clamp(1.0 - dist / 700.0, 0.0, 1.0));
+    wave(g, q, vec2(-0.93, -0.37), 2.3, 0.02, clamp(1.0 - dist / 400.0, 0.0, 1.0));
     g *= patchy;
     // Irregular ripples: two octaves of scrolling noise.
     float near1 = clamp(1.0 - dist / 300.0, 0.0, 1.0);
     float near2 = clamp(1.0 - dist / 120.0, 0.0, 1.0);
-    g += noised(p * 0.55 + vec2(time * 0.35, time * 0.12)).yz * 0.045 * near1 * patchy;
-    g += noised(p * 1.7 - vec2(time * 0.5, -time * 0.3)).yz * 0.03 * near2 * patchy;
+    // The noise also evolves slowly in place (a second, drifting layer), so it does not look frozen.
+    g += noised(q * 0.55 + vec2(time * 0.05, -time * 0.04)).yz * 0.045 * near1 * patchy;
+    g += noised(q * 1.7 - vec2(time * 0.08, time * 0.06)).yz * 0.03 * near2 * patchy;
 
     // Boat wake and oar ripples (design R11), only near the boat.
     float foam = 0.0;
@@ -138,24 +142,44 @@ const fragmentShader = /* glsl */ `
           foam += 0.15 * speedF * exp(-across * across / w) * exp(-max(us, 0.0) / 10.0) * smoothstep(-1.0, 0.0, us);
         }
       }
-      // Expanding rings from where the blades entered and left the water.
+      // Splashes where the blades entered and puddles where they left the water (R12).
       for (int i = 0; i < RIPPLES; i++) {
-        if (i >= rippleCount || boatDist2 > 40.0 * 40.0) break;
+        if (i >= rippleCount || boatDist2 > 35.0 * 35.0) break;
         vec4 rp = ripples[i];
-        float age = max(time - rp.z, 0.0);
+        vec4 sh = rippleShapes[i];
+        float age = rp.z;
+        float strength = rp.w;
+        float puddle = sh.w;
         vec2 d = p - rp.xy;
-        float r2 = dot(d, d);
-        if (r2 > 110.0) continue; // beyond the widest ring (about 10 m)
-        float r = sqrt(r2);
-        float x = r - (0.2 + 0.85 * age);
-        float width = 0.3 + 0.22 * age;
-        float ring = exp(-x * x / (2.0 * width * width)) * exp(-age * 0.4) * (1.0 - age / 6.0);
-        g += (d / max(r, 0.01)) * (rp.w * 0.9 * ring * cos(x * 6.2831853 / 0.6) / sqrt(1.0 + r));
-        // The puddle itself: a short bright swirl where the blade was.
-        foam += rp.w * 0.4 * exp(-r * r / 0.4) * exp(-age * 2.0);
+        if (dot(d, d) > 110.0) continue; // beyond the widest ring (about 10 m)
+        // Rings spread from the line the blade lay along (a point for a splash).
+        float halfLen = 0.25 * puddle;
+        vec2 dl = d - sh.xy * clamp(dot(d, sh.xy), -halfLen, halfLen);
+        float r = length(dl);
+        float width = 0.25 + 0.2 * age;
+        float x = r - mix(0.1 + 0.9 * age, 0.3 + 0.7 * age, puddle);
+        if (abs(x) < 3.0 * width + 0.4) {
+          // Ragged rings: the radius wobbles with direction, differently for each source.
+          vec2 n = dl / max(r, 0.01);
+          x += sin(dot(n, vec2(3.0, 2.0)) + sh.z * 6.2831853) * sin(dot(n, vec2(-2.0, 3.0)) * 1.7 + sh.z * 19.0) * (0.2 + 0.15 * age);
+          float ring = exp(-x * x / (2.0 * width * width)) * exp(-age * 0.5) * max(0.0, 1.0 - age / mix(3.0, 6.0, puddle));
+          g += n * (strength * 0.8 * ring * cos(x * 6.2831853 / 0.6) / sqrt(1.0 + r));
+        }
+        if (puddle > 0.5 && r < 1.6) {
+          // Two dimples with opposite swirl at the blade ends.
+          float sig = 0.22 + 0.06 * age;
+          float s = 0.8 * strength * exp(-age / 2.5);
+          for (int k = -1; k <= 1; k += 2) {
+            vec2 dv = d - sh.xy * (0.25 * float(k));
+            float e = exp(-dot(dv, dv) / (sig * sig));
+            g += (dv + vec2(-dv.y, dv.x) * (0.7 * float(k))) / sig * e * s;
+            foam += 0.2 * strength * e * exp(-age * 1.2);
+          }
+        } else {
+          foam += strength * 0.4 * exp(-r * r / 0.3) * exp(-age * 3.0);
+        }
       }
-    }
-    vec3 N = normalize(vec3(-g.x, 1.0, -g.y));
+    }    vec3 N = normalize(vec3(-g.x, 1.0, -g.y));
 
     float cosTheta = max(dot(N, V), 0.0);
     float fresnel = 0.02 + 0.98 * pow(1.0 - cosTheta, 5.0);
@@ -205,7 +229,9 @@ export function buildWater(route: LoadedRoute, reflectionOn: boolean): Water {
         textureMatrix: { value: textureMatrix },
         boat: { value: new THREE.Vector4(0, 0, 0, 1) },
         boatSpeed: { value: 0 },
+        flowOffset: { value: new THREE.Vector2() },
         ripples: { value: [] },
+        rippleShapes: { value: [] },
         rippleCount: { value: 0 },
       },
     ]),
@@ -221,12 +247,12 @@ export function buildWater(route: LoadedRoute, reflectionOn: boolean): Water {
   // UniformsUtils.merge clones values; point the shader at the live objects.
   material.uniforms.reflection.value = target.texture;
   material.uniforms.textureMatrix.value = textureMatrix;
-  // Ring buffer of ripple sources: x, z, start time, strength (0 = unused). Each frame the live ones are
-  // copied to the front of the uniform array, so the shader loops only over those.
-  const sources = Array.from({ length: RIPPLE_COUNT }, () => new THREE.Vector4(0, 0, -1000, 0));
-  const active = Array.from({ length: RIPPLE_COUNT }, () => new THREE.Vector4());
-  material.uniforms.ripples.value = active;
-  let nextRipple = 0;
+  // Live splash and puddle sources, packed at the front of the uniform arrays.
+  const ripples = Array.from({ length: RIPPLE_COUNT }, () => new THREE.Vector4());
+  const shapes = Array.from({ length: RIPPLE_COUNT }, () => new THREE.Vector4());
+  material.uniforms.ripples.value = ripples;
+  material.uniforms.rippleShapes.value = shapes;
+  material.uniforms.flowOffset.value = new THREE.Vector2();
 
   const mesh = new THREE.Mesh(geometry, material);
   mesh.name = 'water';
@@ -245,9 +271,17 @@ export function buildWater(route: LoadedRoute, reflectionOn: boolean): Water {
       material.uniforms.boat.value.set(x, z, dirX, dirZ);
       material.uniforms.boatSpeed.value = speed;
     },
-    addRipple(x, z, strength) {
-      sources[nextRipple].set(x, z, material.uniforms.time.value, strength);
-      nextRipple = (nextRipple + 1) % RIPPLE_COUNT;
+    setFlowOffset(x, z) {
+      material.uniforms.flowOffset.value.set(x, z);
+    },
+    setRipples(sources, time) {
+      const n = Math.min(sources.length, RIPPLE_COUNT);
+      for (let i = 0; i < n; i++) {
+        const s = sources[i];
+        ripples[i].set(s.x, s.z, time - s.start, s.strength);
+        shapes[i].set(s.shaftX, s.shaftZ, s.seed, s.kind === 'finish' ? 1 : 0);
+      }
+      material.uniforms.rippleCount.value = n;
     },
     setReflection(on) {
       reflection = on;
@@ -255,11 +289,7 @@ export function buildWater(route: LoadedRoute, reflectionOn: boolean): Water {
     },
     update(time, renderer, scene, camera, waterLevel, hooks) {
       material.uniforms.time.value = time;
-      let n = 0;
-      for (const s of sources) {
-        if (s.w > 0 && time - s.z < RIPPLE_LIFE) active[n++].copy(s);
-      }
-      material.uniforms.rippleCount.value = n;
+
       material.uniforms.useReflection.value = reflection ? 1 : 0;
       if (!reflection) return;
 

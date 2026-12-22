@@ -1,5 +1,13 @@
-/** Share of a stroke cycle spent in the drive (blades in the water). */
+/** Drive share of the stroke cycle before the first catch has set one from the boat speed. */
 export const DRIVE_FRACTION = 0.4;
+/** Limits for the drive share of the cycle (design R12). */
+export const MIN_DRIVE = 0.18;
+export const MAX_DRIVE = 0.5;
+
+/** Distance from the oarlock to the middle of the blade in metres. */
+export const BLADE_LEVER = 1.85;
+/** How far a blade slips back through the water during a drive, in metres (R12). */
+export const BLADE_SLIP = 0.3;
 
 /** Time constant (s) for oars to settle into the resting position after strokes stop. */
 const SETTLE_TIME = 0.6;
@@ -20,8 +28,21 @@ export interface StrokeEvents {
   finish: boolean;
 }
 
-const CATCH = -0.85;
-const FINISH = 0.55;
+export const CATCH = -1.05;
+export const FINISH = 0.65;
+/** How far the blade moves towards the stern relative to the boat from catch to finish. */
+export const BLADE_CHORD = BLADE_LEVER * (Math.sin(FINISH) - Math.sin(CATCH));
+
+/**
+ * Drive share of the stroke cycle (R12): the blade holds in the water while the boat moves past
+ * it, so the drive lasts as long as the boat needs to cover the chord minus the slip, at its
+ * speed through the water; limited to 18-50 % of the cycle.
+ */
+export function driveFraction(waterSpeed: number, strokeRate: number): number {
+  const cycle = 60 / strokeRate;
+  const drive = (BLADE_CHORD - BLADE_SLIP) / Math.max(waterSpeed, 0.01);
+  return Math.min(MAX_DRIVE, Math.max(MIN_DRIVE, drive / cycle));
+}
 const RECOVERY_LIFT = 0.25;
 const SLIDE = 0.35;
 const REST: OarPose = { sweep: 0, lift: 0.15, slide: 0 };
@@ -35,21 +56,28 @@ export class StrokeAnimator {
   /** Completed cycles plus the fraction of the current one. */
   private cycles = 0;
   private blend = 0; // 0 = resting, 1 = rowing
+  /** Drive share of the current stroke, set at its catch. */
+  private drive = DRIVE_FRACTION;
 
   /**
-   * Advance by `dt` seconds at `strokeRate` strokes per minute. Reports whether the blades
-   * entered the water (catch, start of the drive) or left it (finish) during this step.
+   * Advance by `dt` seconds at `strokeRate` strokes per minute, with the boat moving at
+   * `waterSpeed` m/s through the water. Reports whether the blades entered the water (catch,
+   * start of the drive) or left it (finish) during this step.
    */
-  update(dt: number, strokeRate: number | undefined): StrokeEvents {
+  update(dt: number, strokeRate: number | undefined, waterSpeed = 0): StrokeEvents {
     const rowing = strokeRate !== undefined && strokeRate > 0;
     const before = this.cycles;
     if (rowing) this.cycles += (strokeRate / 60) * dt;
     // Only strokes the oars really show: not while easing in from or out to rest.
     const visible = rowing && this.blend > 0.5;
-    const events: StrokeEvents = {
-      catch: visible && Math.floor(this.cycles) > Math.floor(before),
-      finish: visible && Math.floor(this.cycles - DRIVE_FRACTION) > Math.floor(before - DRIVE_FRACTION),
-    };
+    const newStroke = Math.floor(this.cycles) > Math.floor(before);
+    const phaseBefore = before - Math.floor(before);
+    const phase = this.cycles - Math.floor(this.cycles);
+    // A finish still due in the stroke that just ended (only on very long steps).
+    let finish = newStroke && phaseBefore < this.drive;
+    if (newStroke && rowing) this.drive = driveFraction(waterSpeed, strokeRate);
+    finish ||= phase >= this.drive && (newStroke || phaseBefore < this.drive);
+    const events: StrokeEvents = { catch: visible && newStroke, finish: visible && rowing && finish };
     const target = rowing ? 1 : 0;
     this.blend += (target - this.blend) * (1 - Math.exp(-dt / SETTLE_TIME));
     if (!rowing && this.blend < 0.01) this.blend = 0;
@@ -69,14 +97,15 @@ export class StrokeAnimator {
     const phase = this.cycles % 1;
     let sweep: number;
     let lift: number;
-    if (phase < DRIVE_FRACTION) {
-      // Drive: blades in the water, pulled from catch to finish.
-      const t = phase / DRIVE_FRACTION;
-      sweep = CATCH + (FINISH - CATCH) * ease(t);
+    if (phase < this.drive) {
+      // Drive: the blade's offset along the boat moves steadily towards the stern, so the blade
+      // holds in the water while the boat moves past it (R12).
+      const t = phase / this.drive;
+      sweep = Math.asin(Math.sin(CATCH) + (Math.sin(FINISH) - Math.sin(CATCH)) * t);
       lift = 0;
     } else {
       // Recovery: blades lifted and carried back to the catch.
-      const t = (phase - DRIVE_FRACTION) / (1 - DRIVE_FRACTION);
+      const t = (phase - this.drive) / (1 - this.drive);
       sweep = FINISH + (CATCH - FINISH) * ease(t);
       lift = RECOVERY_LIFT * Math.sin(Math.PI * t);
     }
