@@ -15,6 +15,8 @@ export const SHORE_CALM = 10;
 export const SHORE_MAX = 60;
 /** Reflection target size relative to the drawing buffer (design R7). */
 const REFLECTION_SCALE = 0.5;
+/** Cells of the wave noise before it repeats, a power of two; ripples of 1.8 m then repeat after 465 m. */
+const NOISE_SIZE = 256;
 
 export interface Water {
   mesh: THREE.Mesh;
@@ -71,6 +73,7 @@ const fragmentShader = /* glsl */ `
   uniform vec3 sunColor;
   uniform vec3 sunDirection;
   uniform sampler2D reflection;
+  uniform sampler2D cornerNoise;
   uniform float useReflection;
   uniform vec4 boat;        // x, z, direction of travel x, z
   uniform float boatSpeed;  // m/s
@@ -95,24 +98,20 @@ const fragmentShader = /* glsl */ `
   }
 
   // Value noise with analytic derivatives (after Inigo Quilez); returns (value, d/dx, d/dy).
-  // Integer hash of a cell: a float hash gives neighbouring cells slightly different values for their shared
+  // The random corner values come from a texture (cornerNoiseTexture), all four of a cell in one texel. Exact
+  // cell numbers matter: a float hash gives neighbouring cells slightly different values for their shared
   // corner kilometres from the origin, which shows as straight creases in the water.
-  float hash12(vec2 p) {
-    uvec2 c = uvec2(ivec2(p)) * uvec2(1597334673u, 3812015801u);
-    uint n = (c.x ^ c.y) * 1597334673u;
-    n ^= n >> 15;
-    return float((n * 2246822519u) >> 8) / 16777216.0;
-  }
   vec3 noised(vec2 x) {
     vec2 i = floor(x);
     vec2 f = fract(x);
     // Fifth order, so the slope has no kink at the cell borders.
     vec2 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
     vec2 du = 30.0 * f * f * (f * (f - 2.0) + 1.0);
-    float a = hash12(i);
-    float b = hash12(i + vec2(1.0, 0.0));
-    float c = hash12(i + vec2(0.0, 1.0));
-    float d = hash12(i + vec2(1.0, 1.0));
+    vec4 corners = texelFetch(cornerNoise, ivec2(i) & (NOISE_SIZE - 1), 0);
+    float a = corners.x;
+    float b = corners.y;
+    float c = corners.z;
+    float d = corners.w;
     return vec3(a + (b - a) * u.x + (c - a) * u.y + (a - b - c + d) * u.x * u.y,
                 du * (vec2(b - a, c - a) + (a - b - c + d) * u.yx));
   }
@@ -178,8 +177,8 @@ const fragmentShader = /* glsl */ `
     float near1 = clamp(1.0 - dist / 300.0, 0.0, 1.0);
     float near2 = clamp(1.0 - dist / 120.0, 0.0, 1.0);
     // The noise also evolves slowly in place (a second, drifting layer), so it does not look frozen.
-    g += noised(q * 0.55 + vec2(time * 0.05, -time * 0.04)).yz * 0.045 * near1 * patchy;
-    g += noised(q * 1.7 - vec2(time * 0.08, time * 0.06)).yz * 0.03 * near2 * patchy;
+    if (near1 > 0.0) g += noised(q * 0.55 + vec2(time * 0.05, -time * 0.04)).yz * 0.045 * near1 * patchy;
+    if (near2 > 0.0) g += noised(q * 1.7 - vec2(time * 0.08, time * 0.06)).yz * 0.03 * near2 * patchy;
     // Calmer water near the banks (G6).
     g *= mix(0.4, 1.0, smoothstep(0.0, SHORE_CALM, vShore));
 
@@ -298,9 +297,9 @@ const fragmentShader = /* glsl */ `
       vec2 uv = vReflectCoord.xy / vReflectCoord.w + N.xz * 0.03;
       // Rough water smears the picture along the line of sight, the more the further away it is.
       float far = smoothstep(15.0, 350.0, dist);
-      vec2 smear = vec2(0.0, mix(0.002, 0.009, far));
+      vec2 smear = vec2(0.0, mix(0.001, 0.005, far));
       float soft = mix(-0.3, 1.0, far);
-      reflected = 0.5 * texture2D(reflection, uv, soft).rgb + 0.25 * (texture2D(reflection, uv + smear, soft).rgb + texture2D(reflection, uv - smear, soft).rgb);
+      reflected = 0.5 * (texture2D(reflection, uv + smear, soft).rgb + texture2D(reflection, uv - smear, soft).rgb);
       // The picture is made for flat water. A wave tilted away mirrors the bright horizon, one tilted
       // towards the viewer the darker sky above: add that difference.
       vec3 flatSky = mix(horizon, zenith, pow(max(V.y, 0.0), 0.55));
@@ -331,6 +330,30 @@ const fragmentShader = /* glsl */ `
     #include <fog_fragment>
   }`;
 
+/**
+ * One random value per cell corner, repeating every NOISE_SIZE cells. A texel holds the values of all four
+ * corners of its cell: (x, y), (x + 1, y), (x, y + 1), (x + 1, y + 1).
+ */
+function cornerNoiseTexture(): THREE.DataTexture {
+  const n = NOISE_SIZE;
+  const values = new Uint8Array(n * n);
+  let s = 2024;
+  for (let i = 0; i < values.length; i++) {
+    s = (Math.imul(s, 1103515245) + 12345) >>> 0;
+    values[i] = s >>> 24;
+  }
+  const at = (x: number, y: number) => values[(y % n) * n + (x % n)];
+  const data = new Uint8Array(n * n * 4);
+  for (let y = 0; y < n; y++) {
+    for (let x = 0; x < n; x++) {
+      data.set([at(x, y), at(x + 1, y), at(x, y + 1), at(x + 1, y + 1)], (y * n + x) * 4);
+    }
+  }
+  const texture = new THREE.DataTexture(data, n, n, THREE.RGBAFormat);
+  texture.needsUpdate = true;
+  return texture;
+}
+
 /** River surface with a wave shader (design R7) on the route's triangulated water polygons. */
 export function buildWater(route: LoadedRoute, reflectionOn: boolean): Water {
   const geometry = new THREE.BufferGeometry();
@@ -341,6 +364,7 @@ export function buildWater(route: LoadedRoute, reflectionOn: boolean): Water {
 
   const target = new THREE.WebGLRenderTarget(1, 1, {
     type: THREE.HalfFloatType,
+    resolveDepthBuffer: false,
     samples: 4, // thin cables and roof edges would fall apart into dots
     generateMipmaps: true,
     minFilter: THREE.LinearMipmapLinearFilter,
@@ -360,6 +384,7 @@ export function buildWater(route: LoadedRoute, reflectionOn: boolean): Water {
         sunColor: { value: SUN_COLOR },
         sunDirection: { value: SUN_DIRECTION },
         reflection: { value: null },
+        cornerNoise: { value: null },
         useReflection: { value: 0 },
         textureMatrix: { value: textureMatrix },
         boat: { value: new THREE.Vector4(0, 0, 0, 1) },
@@ -375,7 +400,7 @@ export function buildWater(route: LoadedRoute, reflectionOn: boolean): Water {
         oarSweep: { value: 0 },
       },
     ]),
-    defines: { RIPPLES: RIPPLE_COUNT, SHIPS: SHIP_COUNT, SHORE_TINT: SHORE_TINT.toFixed(1), SHORE_CALM: SHORE_CALM.toFixed(1) },
+    defines: { NOISE_SIZE, RIPPLES: RIPPLE_COUNT, SHIPS: SHIP_COUNT, SHORE_TINT: SHORE_TINT.toFixed(1), SHORE_CALM: SHORE_CALM.toFixed(1) },
     vertexShader,
     fragmentShader,
     fog: true,
@@ -393,6 +418,7 @@ export function buildWater(route: LoadedRoute, reflectionOn: boolean): Water {
   material.uniforms.ships.value = ships;
   material.uniforms.shipShapes.value = shipShapes;
   material.uniforms.reflection.value = target.texture;
+  material.uniforms.cornerNoise.value = cornerNoiseTexture();
   material.uniforms.textureMatrix.value = textureMatrix;
   // Live splash and puddle sources, packed at the front of the uniform arrays.
   const ripples = Array.from({ length: RIPPLE_COUNT }, () => new THREE.Vector4());

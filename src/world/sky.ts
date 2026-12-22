@@ -1,11 +1,26 @@
 import * as THREE from 'three';
 import { CLOUD_LIT_COLOR, CLOUD_SHADE_COLOR, HORIZON_COLOR, SUN_COLOR, SUN_DIRECTION, SUN_HAZE_COLOR, ZENITH_COLOR } from './atmosphere';
-import { meadowNoiseTexture } from './meadow';
 
 const RADIUS = 8000;
 /** Cloud layer (G7): height above the camera, metres, and how fast it drifts, m/s. */
 export const CLOUD_HEIGHT = 1500;
 const CLOUD_DRIFT = new THREE.Vector2(6, -2.5);
+
+/** Tileable noise like the meadow's, but with independent values per channel: one lookup gives a whole vector. */
+function cloudNoiseTexture(): THREE.DataTexture {
+  const size = 64;
+  const data = new Uint8Array(size * size * 4);
+  let s = 12345;
+  for (let i = 0; i < data.length; i++) {
+    s = (Math.imul(s, 1103515245) + 12345) >>> 0;
+    data[i] = s >>> 24;
+  }
+  const texture = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.magFilter = texture.minFilter = THREE.LinearFilter;
+  texture.needsUpdate = true;
+  return texture;
+}
 
 /**
  * A sky dome with a horizon-to-zenith gradient, warmer haze towards the sun, a sun disc with glow, and
@@ -21,7 +36,7 @@ export function buildSky(): THREE.Mesh {
       cloudLit: { value: CLOUD_LIT_COLOR },
       cloudShade: { value: CLOUD_SHADE_COLOR },
       sunDirection: { value: SUN_DIRECTION },
-      noise: { value: meadowNoiseTexture() },
+      noise: { value: cloudNoiseTexture() },
       cloudOffset: { value: new THREE.Vector2() },
     },
     defines: { CLOUD_HEIGHT: CLOUD_HEIGHT.toFixed(1) },
@@ -45,11 +60,14 @@ export function buildSky(): THREE.Mesh {
       varying vec3 vDir;
 
       // The noise texture with rounded instead of linear steps between its texels, one per unit of p.
-      float smoothNoise(vec2 p) {
+      vec2 smoothNoise2(vec2 p) {
         vec2 i = floor(p);
         vec2 f = p - i;
         f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
-        return texture2D(noise, (i + f + 0.5) / 64.0, -8.0).r;
+        return texture2D(noise, (i + f + 0.5) / 64.0).rg;
+      }
+      float smoothNoise(vec2 p) {
+        return smoothNoise2(p).r;
       }
 
       // Cloud density at p (metres on the layer), without the finest detail.
@@ -74,7 +92,7 @@ export function buildSky(): THREE.Mesh {
         if (dir.y > 0.01) {
           vec2 p = cameraPosition.xz + dir.xz * (CLOUD_HEIGHT / (dir.y + 0.09)) + cloudOffset;
           // Curl the outlines.
-          p += (vec2(smoothNoise(p / 330.0), smoothNoise(p / 330.0 + 31.7)) - 0.5) * 210.0;
+          p += (smoothNoise2(p / 330.0) - 0.5) * 210.0;
           float base = billow(p);
           // Clear sky needs no fine detail.
           float fine = base > 0.43 ? smoothNoise(p / 88.0) * 0.6 + smoothNoise(p / 37.0 + 9.0) * 0.4 : 0.0;
@@ -103,7 +121,8 @@ export function buildSky(): THREE.Mesh {
   });
   const mesh = new THREE.Mesh(new THREE.SphereGeometry(RADIUS, 32, 16), material);
   mesh.name = 'sky';
-  mesh.renderOrder = -1;
+  // Drawn last: land and water cover most of the picture, and the clouds are only computed where they show.
+  mesh.renderOrder = 1;
   mesh.frustumCulled = false;
   return mesh;
 }
