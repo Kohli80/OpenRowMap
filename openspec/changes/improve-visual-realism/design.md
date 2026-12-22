@@ -65,6 +65,9 @@ The build already reads the BEV laser scan surface model (DSM) and terrain model
 
 - **Tone mapping (changes G5):** ACES crushed the dark forest slopes of the photo to black, so the app uses Khronos neutral tone mapping. Dark terrain is also lifted in the shader.
 - **Trees (added after user feedback):** the low-poly crowns of add-realistic-vegetation looked artificial and floated without trunks in the distance. They are replaced by camera-facing quads with a picture atlas computed at start-up (`src/world/treeAtlas.ts`, about 0.4 s on a desktop). Two triangles per tree instead of 20-320, so the tree range grew to 1,600 m (high) and 1,100 m (medium), and trees up to 1,000 m show in the reflection.
+- **Facades:** the measured heights (G8) no longer fitted the tagged storeys of 3,840 buildings, which gave storeys of up to 11 m. The app now derives the storeys from the height in that case. Landmark walls get a grid of panes or windows from the world position. A building across a cliff is left out.
+- **Banks:** riprap texture, wet strip, stones and reeds along the shore (`src/world/bank.ts`).
+- **Boat:** lofted hull with decks and riggers, hatchet blades that feather, and a rower whose arms and legs follow the handles and the seat (two-bone limbs).
 - **Frame rate:** not measured reliably yet; the measurements varied from 12 to 230 fps for the same scene.
 
 ## Risks / Trade-offs

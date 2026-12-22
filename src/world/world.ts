@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import type { LoadedRoute } from '../route/route';
+import { buildBank } from './bank';
 import { bladePositions, buildBoat } from './boat';
+import { setBankWaterLevel } from './meadow';
 import { CURRENT, PUSH_SPEED, RippleField, flowAt, wakeSpeed } from './ripples';
 import { buildBuildings } from './buildings';
 import { buildCrossings } from './crossings';
@@ -81,6 +83,8 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
   const streamer = new OrthoStreamer(options.dir, route.meta.ortho, terrain.chunks, renderer, baseTexture, quality.detailTextures);
   const water = buildWater(route, quality.reflection);
   scene.add(water.mesh);
+  const bank = buildBank(route, terrain.heightAt);
+  scene.add(bank.group);
   const boat = buildBoat();
   scene.add(boat.group);
 
@@ -160,6 +164,8 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
       }
       water.setRipples(ripples.live(time), time);
       landmarks.update(time);
+      bank.update(pose.x, pose.z, time);
+      setBankWaterLevel(pose.y);
       trees.setTime(time);
       boat.group.position.set(pose.x, pose.y + 0.02 * Math.sin(time * 2.1), pose.z);
       boat.group.rotation.y = pose.heading;

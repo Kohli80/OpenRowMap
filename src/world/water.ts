@@ -385,31 +385,36 @@ class Mirror {
   }
 }
 
+/** Boundary edges of the water mesh (used by one triangle only) as vertex triples: a, b, the triangle's third vertex. */
+export function shoreEdges(positions: ArrayLike<number>, indices: ArrayLike<number>): number[] {
+  const count = positions.length / 3;
+  const inner = new Map<number, number>(); // edge -> third vertex, or -1 once a second triangle uses it
+  for (let t = 0; t < indices.length; t += 3) {
+    for (let k = 0; k < 3; k++) {
+      const a = indices[t + k];
+      const b = indices[t + ((k + 1) % 3)];
+      const key = Math.min(a, b) * count + Math.max(a, b);
+      inner.set(key, inner.has(key) ? -1 : indices[t + ((k + 2) % 3)]);
+    }
+  }
+  const out: number[] = [];
+  for (const [key, c] of inner) if (c >= 0) out.push(Math.floor(key / count), key % count, c);
+  return out;
+}
+
 /**
  * Distance of each water vertex to the shore: the nearest boundary edge of the mesh (an edge used by
  * one triangle only), up to SHORE_MAX metres (G6). Positions are x, y, z triples.
  */
 export function shoreDistance(positions: ArrayLike<number>, indices: ArrayLike<number>): Float32Array {
   const count = positions.length / 3;
-  const uses = new Map<number, number>();
-  for (let t = 0; t < indices.length; t += 3) {
-    for (let k = 0; k < 3; k++) {
-      const a = indices[t + k];
-      const b = indices[t + ((k + 1) % 3)];
-      const key = Math.min(a, b) * count + Math.max(a, b);
-      uses.set(key, (uses.get(key) ?? 0) + 1);
-    }
-  }
   // Boundary edges in buckets of B metres, by their bounding box.
   const B = 30;
   const buckets = new Map<string, number[]>();
-  const edges: number[] = [];
-  for (const [key, n] of uses) {
-    if (n !== 1) continue;
-    const a = Math.floor(key / count);
-    const b = key % count;
-    const e = edges.length;
-    edges.push(a, b);
+  const edges = shoreEdges(positions, indices);
+  for (let e = 0; e < edges.length; e += 3) {
+    const a = edges[e];
+    const b = edges[e + 1];
     const x0 = Math.floor(Math.min(positions[a * 3], positions[b * 3]) / B);
     const x1 = Math.floor(Math.max(positions[a * 3], positions[b * 3]) / B);
     const z0 = Math.floor(Math.min(positions[a * 3 + 2], positions[b * 3 + 2]) / B);

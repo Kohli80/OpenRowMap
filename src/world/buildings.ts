@@ -69,7 +69,10 @@ export function concaveCorners(ring: ArrayLike<number>, isHole: boolean): boolea
 export function facadeOf(b: Building): { ground: number; storey: number; kindSeed: number; wallHeight: number } {
   const ground = b.base + 1;
   const wallHeight = Math.max(0.5, b.top - b.roofHeight - ground);
-  const storey = Math.max(2, wallHeight / Math.max(1, b.levels));
+  // The tagged storeys may not fit the measured height; storeys far from 3-4 m look wrong.
+  let levels = Math.max(1, b.levels);
+  if (wallHeight / levels > 4.4) levels = Math.max(1, Math.round(wallHeight / 3.4));
+  const storey = Math.max(2, wallHeight / levels);
   // Deterministic seed from the first corner, in [0, 1).
   const h = Math.sin(b.rings[0][0] * 12.9898 + b.rings[0][1] * 78.233) * 43758.5453;
   const seed = h - Math.floor(h);
@@ -221,6 +224,22 @@ export function appendPitchedRoof(b: Building, color: THREE.Color, out: Building
   }
 }
 
+/** Buildings whose ground rises more than this under their outline are left out. */
+export const MAX_GROUND_RANGE = 20;
+
+/** True where the outline spans a cliff: a mapping error or a cellar in the rock, not a visible building. */
+export function spansCliff(b: Building, heightAt: (x: number, z: number) => number): boolean {
+  let low = Infinity;
+  let high = -Infinity;
+  const ring = b.rings[0];
+  for (let k = 0; k < ring.length; k += 2) {
+    const h = heightAt(ring[k], ring[k + 1]);
+    low = Math.min(low, h);
+    high = Math.max(high, h);
+  }
+  return high - low > MAX_GROUND_RANGE;
+}
+
 /**
  * Builds merged wall and roof meshes per terrain chunk. Roofs use the chunk's terrain
  * material, so they show the orthophoto (and switch to detail imagery with the ground).
@@ -234,6 +253,7 @@ export function buildBuildings(route: LoadedRoute, terrain: Terrain): THREE.Grou
   const chunkSize = terrain.chunks[0].size;
   const byChunk = new Map<string, BuildingArrays>();
   route.buildings.forEach((b) => {
+    if (spansCliff(b, terrain.heightAt)) return;
     const outer = b.rings[0];
     let cx = 0;
     let cz = 0;

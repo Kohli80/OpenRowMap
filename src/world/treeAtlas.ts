@@ -10,7 +10,8 @@ export const CELL_HEIGHT = 512;
 export const BROADLEAF_CELLS = 5;
 export const CONIFER_CELLS = 2;
 export const SHRUB_CELL = BROADLEAF_CELLS + CONIFER_CELLS;
-export const CELLS = SHRUB_CELL + 1;
+export const REED_CELL = SHRUB_CELL + 1;
+export const CELLS = REED_CELL + 1;
 /** Part of the cell's half width the crown radius fills; the rest is room for stray leaves. */
 export const CROWN_FILL = 0.88;
 
@@ -210,6 +211,26 @@ function shrub(cell: Cell, seed: number): void {
   leafyCrown(cell, rnd, { cy: 0.85, rx: 1.4, ry: 1.12, taper: 0.1 }, 60, 0.42, 200, 0.07);
 }
 
+/** A tuft of reeds and tall grass, 2 m wide and high. */
+function reeds(cell: Cell, seed: number): void {
+  const rnd = random(seed);
+  for (let b = 0; b < 480; b++) {
+    const x0 = (rnd() + rnd() - 1) * 0.8;
+    const z = rnd() - 0.5;
+    const h = (0.9 + rnd() * 1.0) * (1 - 0.35 * Math.abs(x0));
+    const lean = (rnd() - 0.5) * 0.5 + x0 * 0.25;
+    const light = 0.45 + rnd() * 0.45;
+    const steps = 40;
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      const p: V3 = [x0 + lean * t * t, h * t, z];
+      cell.splat(p, 0.028 * (1 - t * 0.7) + 0.008, 1, 0, [lean * 0.5, 0.45, 0.8], light * (0.4 + 0.6 * t));
+    }
+    // Some carry a plume.
+    if (rnd() < 0.05) for (let i = 0; i < 6; i++) cell.splat([x0 + lean, h - 0.03 * i, z + 0.01], 0.03, 0.6, rnd() * 3, [0, 0.5, 0.8], 0.85);
+  }
+}
+
 /** Draws all cells. */
 export function buildTreeAtlas(): TreeAtlas {
   const width = CELL_WIDTH * CELLS;
@@ -217,5 +238,6 @@ export function buildTreeAtlas(): TreeAtlas {
   for (let i = 0; i < BROADLEAF_CELLS; i++) broadleaf(new Cell(atlas, i, 4, 16), 100 + i);
   for (let i = 0; i < CONIFER_CELLS; i++) conifer(new Cell(atlas, BROADLEAF_CELLS + i, 4, 16), 200 + i);
   shrub(new Cell(atlas, SHRUB_CELL, 1.4, 2), 300);
+  reeds(new Cell(atlas, REED_CELL, 1, 2), 400);
   return atlas;
 }

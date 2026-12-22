@@ -86,7 +86,28 @@ const fragmentBody = /* glsl */ `
   // Glass: dark, a little lighter towards the top of each pane where it reflects the sky.
   vec3 glass = mix(vec3(0.12, 0.15, 0.18), vec3(0.14, 0.17, 0.15), fract(seed * 11.7));
   glass += vec3(0.08, 0.10, 0.12) * clamp((cy - bottom) / max(winH, 0.01), 0.0, 1.0);
-  vec3 detail = mix(wall, glass, win);
+  // Each pane differs: some mirror the sky, some have curtains.
+  float pane = fract(sin(dot(vec2(floor(uv.x / cellW), kind == 3.0 ? 0.0 : storey), vec2(12.9898, 78.233)) + seed * 40.0) * 43758.5453);
+  glass = mix(glass, vec3(0.34, 0.43, 0.52), 0.6 * smoothstep(0.45, 1.0, pane));
+  glass = mix(glass, vec3(0.5, 0.47, 0.4), (1.0 - step(0.16, pane)) * 0.55);
+  // Frame around the opening and a bar down its middle, a sill below.
+  float fx = 0.09 / cellW;
+  float fy = 0.09 / rowH;
+  float opening = band(cx, 0.5 - 0.5 * winW - fx, 0.5 + 0.5 * winW + fx, aa.x) * band(cy, bottom - fy * 1.6, bottom + winH + fy, aa.y) * has;
+  float bar = band(cx, 0.5 - fx * 0.35, 0.5 + fx * 0.35, aa.x) * step(seed, 0.75);
+  vec3 frame = mix(vec3(0.78, 0.76, 0.72), wall * 0.62, step(0.7, fract(seed * 5.3)));
+  // A cornice above the ground floor on some houses, and the shadow line under the eaves on all.
+  if (kind != 3.0 && kind != 4.0) {
+    float line = band(uv.y, storeyH - 0.12, storeyH + 0.12, fw.y) * step(0.45, fract(seed * 9.1)) * step(storeyH * 1.5, wallH);
+    wall *= 1.0 + 0.12 * line;
+    wall *= 1.0 - 0.3 * smoothstep(wallH - 0.55, wallH - 0.05, uv.y) * (1.0 - smoothstep(wallH, wallH + 0.1, uv.y));
+  } else {
+    // Metal sheets: fine ribs close up and joints every 6 m.
+    float ribs = smoothstep(0.25, 0.06, fw.x);
+    wall *= 1.0 + 0.09 * sin(uv.x * 15.7) * ribs;
+    wall *= 1.0 - 0.18 * band(fract(uv.x / 6.0), 0.0, 0.012, fw.x / 6.0);
+  }
+  vec3 detail = mix(mix(wall, frame, opening), mix(glass, frame, bar), win);
   vec3 average = mix(wall, glass, winW * winH * 0.8 * has);
   diffuseColor.rgb = mix(average, detail, vis);
 
@@ -110,6 +131,54 @@ export function createFacadeMaterial(): THREE.MeshLambertMaterial {
       .replace('#include <common>', `#include <common>\n${fragmentHead}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n${fragmentBody}`);
   };
-  material.customProgramCacheKey = () => 'facade-v1';
+  material.customProgramCacheKey = () => 'facade-v2';
   return material;
+}
+
+/**
+ * Adds a facade grid to the walls of the landmark models, from the world position alone:
+ * 'glass' is a curtain wall of panes, 'windows' a masonry wall with a window every 3.2 m.
+ */
+export function addWallGrid(material: THREE.MeshPhongMaterial | THREE.MeshLambertMaterial, kind: 'glass' | 'windows'): void {
+  const body =
+    kind === 'glass'
+      ? `
+  vec2 size = vec2(1.6, 1.8);
+  vec2 id = floor(q / size);
+  vec2 f = fract(q / size);
+  float vis = smoothstep(2.0, 5.0, min(size.x / fw.x, size.y / fw.y));
+  float tone = fract(sin(dot(id, vec2(12.9898, 78.233))) * 43758.5453);
+  // Panes tilt a little differently, so each mirrors another part of the sky.
+  vec3 pane = mix(diffuseColor.rgb * 0.45, vec3(0.42, 0.52, 0.62), 0.15 + 0.5 * tone);
+  float line = 1.0 - band(f.x, 0.035, 0.965, fw.x / size.x) * band(f.y, 0.03, 0.97, fw.y / size.y);
+  diffuseColor.rgb = mix(mix(diffuseColor.rgb * 0.45, vec3(0.42, 0.52, 0.62), 0.4), mix(pane, vec3(0.6, 0.62, 0.62), line), vis);`
+      : `
+  vec2 size = vec2(3.2, 3.6);
+  vec2 id = floor(q / size);
+  vec2 f = fract(q / size);
+  float vis = smoothstep(3.0, 7.0, min(size.x / fw.x, size.y / fw.y));
+  float tone = fract(sin(dot(id, vec2(12.9898, 78.233))) * 43758.5453);
+  float win = band(f.x, 0.31, 0.69, fw.x / size.x) * band(f.y, 0.3, 0.8, fw.y / size.y);
+  float opening = band(f.x, 0.27, 0.73, fw.x / size.x) * band(f.y, 0.25, 0.83, fw.y / size.y);
+  vec3 glass = mix(vec3(0.05, 0.06, 0.08), vec3(0.30, 0.38, 0.46), 0.6 * tone);
+  vec3 detail = mix(mix(diffuseColor.rgb, vec3(0.7, 0.68, 0.64), opening * 0.6), glass, win);
+  diffuseColor.rgb = mix(mix(diffuseColor.rgb, glass, 0.18), detail, vis);`;
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vGridPos;\nvarying vec3 vGridNormal;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGridPos = position;\nvGridNormal = normal;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\nvarying vec3 vGridPos;\nvarying vec3 vGridNormal;\nfloat band(float x, float a, float b, float aa) {\n  return smoothstep(a - aa, a + aa, x) * (1.0 - smoothstep(b - aa, b + aa, x));\n}`)
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+if (abs(vGridNormal.y) < 0.5) {
+  vec2 along = normalize(vec2(-vGridNormal.z, vGridNormal.x) + 1e-6);
+  vec2 q = vec2(dot(vGridPos.xz, along), vGridPos.y);
+  vec2 fw = max(fwidth(q), vec2(1e-4));
+${body}
+}`,
+      );
+  };
+  material.customProgramCacheKey = () => `wall-grid-${kind}`;
 }

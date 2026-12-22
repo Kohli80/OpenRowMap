@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { LoadedRoute } from '../route/route';
 import { minAreaRect, type Rect } from '../route/footprint';
 import type { Landmark, Tower } from '../route/routeFormat';
+import { addWallGrid } from './facade';
 import { Mesher, type Ring, type Vec3 } from './mesher';
 
 // Colours (add-linz-landmarks L5).
@@ -133,8 +134,8 @@ function footprintFlat(l: Landmark): number[] {
   return l.rings[0].flat();
 }
 
-/** Appends one landmark's opaque and glass parts (L5). The AEC facade goes to `glow`. */
-export function appendLandmark(l: Landmark, opaque: Mesher, glass: Mesher, glow: Mesher): void {
+/** Appends one landmark's opaque and glass parts (L5). The AEC facade goes to `glow`, walls with windows to `windows`. */
+export function appendLandmark(l: Landmark, opaque: Mesher, glass: Mesher, glow: Mesher, windows: Mesher = opaque): void {
   const wall = new THREE.Color(l.color);
   const eave = l.top;
   switch (l.kind) {
@@ -148,7 +149,7 @@ export function appendLandmark(l: Landmark, opaque: Mesher, glass: Mesher, glow:
     }
     case 'stone': {
       const r = minAreaRect(footprintFlat(l));
-      opaque.walls(l.rings, l.base, eave, wall);
+      windows.walls(l.rings, l.base, eave, wall);
       if (l.roofHeight > 0) {
         opaque.cap(l.rings, eave, ROOF_TILE.clone().multiplyScalar(0.8));
         hipRoof(opaque, r, eave, eave + l.roofHeight, ROOF_TILE);
@@ -218,7 +219,7 @@ export function appendLandmark(l: Landmark, opaque: Mesher, glass: Mesher, glow:
       const inset = l.params?.inset ?? RATHAUS_INSET;
       const stepHeight = (eave - l.base) / steps;
       const r = minAreaRect(footprintFlat(l));
-      opaque.walls(l.rings, l.base, l.base + stepHeight, wall);
+      windows.walls(l.rings, l.base, l.base + stepHeight, wall);
       opaque.cap(l.rings, l.base + stepHeight, GREEN_ROOF);
       for (let k = 1; k < steps; k++) {
         const hw = r.halfWidth - inset * k;
@@ -226,7 +227,7 @@ export function appendLandmark(l: Landmark, opaque: Mesher, glass: Mesher, glow:
         if (hw < 4 || hl < 4) break;
         const ring = rectRing(r, hl, hw);
         const y0 = l.base + stepHeight * k;
-        opaque.walls([ring], y0, y0 + stepHeight, wall);
+        windows.walls([ring], y0, y0 + stepHeight, wall);
         opaque.cap([ring], y0 + stepHeight, GREEN_ROOF);
       }
       return;
@@ -235,7 +236,7 @@ export function appendLandmark(l: Landmark, opaque: Mesher, glass: Mesher, glow:
 }
 
 /**
- * Builds all landmarks into three merged meshes: opaque (Lambert), glass (Phong with a sky
+ * Builds all landmarks into four merged meshes: opaque (Lambert), walls with windows, glass (Phong with a sky
  * highlight) and the glowing AEC facade, whose colour changes slowly over time.
  */
 export function buildLandmarks(route: LoadedRoute): Landmarks {
@@ -244,12 +245,19 @@ export function buildLandmarks(route: LoadedRoute): Landmarks {
   const opaque = new Mesher();
   const glass = new Mesher();
   const glow = new Mesher();
-  for (const l of route.landmarks) appendLandmark(l, opaque, glass, glow);
+  const windows = new Mesher();
+  for (const l of route.landmarks) appendLandmark(l, opaque, glass, glow, windows);
 
   const glowMaterial = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 60, specular: 0x667788, emissive: 0x000000 });
+  const glassMaterial = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 80, specular: 0x8899aa });
+  const windowMaterial = new THREE.MeshLambertMaterial({ vertexColors: true });
+  addWallGrid(glowMaterial, 'glass');
+  addWallGrid(glassMaterial, 'glass');
+  addWallGrid(windowMaterial, 'windows');
   const parts: Array<[Mesher, THREE.Material]> = [
     [opaque, new THREE.MeshLambertMaterial({ vertexColors: true })],
-    [glass, new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 80, specular: 0x8899aa })],
+    [glass, glassMaterial],
+    [windows, windowMaterial],
     [glow, glowMaterial],
   ];
   let triangles = 0;
@@ -266,7 +274,7 @@ export function buildLandmarks(route: LoadedRoute): Landmarks {
     triangles,
     update(time) {
       // Slow colour cycle, about one minute per turn, kept soft so it reads in daylight.
-      hsl.setHSL((time / 60) % 1, 0.55, 0.09);
+      hsl.setHSL((time / 60) % 1, 0.5, 0.03);
       glowMaterial.emissive.copy(hsl);
     },
   };

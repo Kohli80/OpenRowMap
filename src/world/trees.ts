@@ -198,7 +198,9 @@ export class TreeChunkLoader {
 }
 
 /** The tree pictures as a texture (see treeAtlas.ts). */
+let atlas: THREE.DataTexture | undefined;
 function atlasTexture(): THREE.DataTexture {
+  if (atlas) return atlas;
   const { data, width, height } = buildTreeAtlas();
   const texture = new THREE.DataTexture(data, width, height, THREE.RGBAFormat);
   texture.magFilter = THREE.LinearFilter;
@@ -206,6 +208,7 @@ function atlasTexture(): THREE.DataTexture {
   texture.generateMipmaps = true;
   texture.anisotropy = 2;
   texture.needsUpdate = true;
+  atlas = texture;
   return texture;
 }
 
@@ -218,33 +221,11 @@ function quadGeometry(): THREE.BufferGeometry {
   return g;
 }
 
-export interface Trees {
-  group: THREE.Group;
-  /** Call every frame; rebuilds the trees when the boat enters another tile, the range changes or chunks arrive. */
-  update(x: number, z: number, waterLevel: number): void;
-  setRange(range: number): void;
-  /** Limit drawn trees to this distance from the camera (Infinity for all). */
-  setMaxDistance(d: number): void;
-  /** Time in seconds, for the wind. */
-  setTime(t: number): void;
-  readonly count: number;
-}
-
-/**
- * Trees: from the route's laser scan tree chunks when it has them (add-realistic-vegetation V6),
- * otherwise placed in the forest mask. `fetchChunk` loads a tree file by its name in the route asset.
- */
-export function buildTrees(
-  route: LoadedRoute,
-  heightAt: (x: number, z: number) => number,
-  range: number,
-  fetchChunk?: (file: string) => Promise<ArrayBuffer>,
-): Trees {
-  const group = new THREE.Group();
-  group.name = 'trees';
+/** Material for the camera-facing plant quads: picture, coverage and normals from the atlas, wind. */
+export function createLeafMaterial(): { material: THREE.MeshLambertMaterial; maxDistance: { value: number }; windTime: { value: number } } {
   // Coverage from the picture, smoothed by the multisampling (alpha to coverage).
   const material = new THREE.MeshLambertMaterial({ alphaTest: 0.4, alphaToCoverage: true, side: THREE.DoubleSide });
-  const atlas = { value: atlasTexture() };
+  const picture = { value: atlasTexture() };
   // Trees further than maxDistance from the camera are dropped in the vertex shader;
   // the water reflection pass uses this to draw only nearby trees (design R7).
   const maxDistance = { value: 1e9 };
@@ -252,7 +233,7 @@ export function buildTrees(
   material.onBeforeCompile = (shader) => {
     shader.uniforms.maxDistance = maxDistance;
     shader.uniforms.windTime = windTime;
-    shader.uniforms.treeAtlas = atlas;
+    shader.uniforms.treeAtlas = picture;
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
@@ -308,21 +289,51 @@ export function buildTrees(
         ].join('\n'),
       );
   };
-  const instanced = () => {
-    const g = quadGeometry();
-    const cells = new THREE.InstancedBufferAttribute(new Float32Array(CAPACITY), 1);
-    cells.setUsage(THREE.DynamicDrawUsage);
-    g.setAttribute('treeCell', cells);
-    const m = new THREE.InstancedMesh(g, material, CAPACITY);
-    m.count = 0;
-    m.frustumCulled = false; // instances spread over the whole range around the boat
-    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    m.setColorAt(0, new THREE.Color()); // allocate instanceColor
-    group.add(m);
-    return m;
-  };
-  const treeMesh = instanced();
-  const shrubMesh = instanced();
+  return { material, maxDistance, windTime };
+}
+
+/** Instanced plant quads: instance matrix = position and (half width, height), attribute treeCell = picture. */
+export function leafQuads(material: THREE.Material, capacity: number): THREE.InstancedMesh {
+  const g = quadGeometry();
+  const cells = new THREE.InstancedBufferAttribute(new Float32Array(capacity), 1);
+  cells.setUsage(THREE.DynamicDrawUsage);
+  g.setAttribute('treeCell', cells);
+  const m = new THREE.InstancedMesh(g, material, capacity);
+  m.count = 0;
+  m.frustumCulled = false; // instances spread over the whole range around the boat
+  m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  m.setColorAt(0, new THREE.Color()); // allocate instanceColor
+  return m;
+}
+
+export interface Trees {
+  group: THREE.Group;
+  /** Call every frame; rebuilds the trees when the boat enters another tile, the range changes or chunks arrive. */
+  update(x: number, z: number, waterLevel: number): void;
+  setRange(range: number): void;
+  /** Limit drawn trees to this distance from the camera (Infinity for all). */
+  setMaxDistance(d: number): void;
+  /** Time in seconds, for the wind. */
+  setTime(t: number): void;
+  readonly count: number;
+}
+
+/**
+ * Trees: from the route's laser scan tree chunks when it has them (add-realistic-vegetation V6),
+ * otherwise placed in the forest mask. `fetchChunk` loads a tree file by its name in the route asset.
+ */
+export function buildTrees(
+  route: LoadedRoute,
+  heightAt: (x: number, z: number) => number,
+  range: number,
+  fetchChunk?: (file: string) => Promise<ArrayBuffer>,
+): Trees {
+  const group = new THREE.Group();
+  group.name = 'trees';
+  const { material, maxDistance, windTime } = createLeafMaterial();
+  const treeMesh = leafQuads(material, CAPACITY);
+  const shrubMesh = leafQuads(material, CAPACITY);
+  group.add(treeMesh, shrubMesh);
 
   let currentRange = range;
   let tileKey = '';
