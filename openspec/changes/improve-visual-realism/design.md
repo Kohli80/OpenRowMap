@@ -68,7 +68,9 @@ The build already reads the BEV laser scan surface model (DSM) and terrain model
 - **Facades:** the measured heights (G8) no longer fitted the tagged storeys of 3,840 buildings, which gave storeys of up to 11 m. The app now derives the storeys from the height in that case. Landmark walls get a grid of panes or windows from the world position. A building across a cliff is left out.
 - **Banks:** riprap texture, wet strip, stones and reeds along the shore (`src/world/bank.ts`). Reeds stand in clumps with gaps, 1 to 3 m high.
 - **Steep slopes:** the photo is taken from above and smears there. Ground steeper than about 18 degrees, and gentler bare embankments up to about 12 m above the water, get grass and rock by triplanar lookups. Roofs share the material and carry a `roof` attribute to be left out.
-- **Boat wake:** the two stationary Kelvin waves (transverse and diverging) are computed per fragment for bow and stern, replacing the straight ridges. Amplitudes are tuned by eye.
+- **Boat wake:** the full Kelvin pattern looked like light beams from the chase camera, because its inner crests run almost along the view. Only the waves of the wedge's edge (35 degrees off the course) are drawn along the arms, plus weak transverse waves, for bow and stern. Their length follows the square of the speed, averaged over about 8 s, but is a ninth of the free wave's, chosen by eye so several crests are in view.
+- **Oar ripples:** rings follow the deep-water dispersion of a short push (Cauchy-Poisson), so long waves lead and rings are added with time. Noise bends them; puddles have two counter-rotating spirals and foam in broken patches.
+- **Reflection:** the mirrored picture is made for flat water, so the difference between the sky colour at the tilted and the flat reflection is added. Waves gain contrast everywhere, not only near the boat.
 - **Boat:** lofted hull with decks and riggers, hatchet blades that feather, and a rower whose arms and legs follow the handles and the seat (two-bone limbs).
 - **Frame rate:** not measured reliably yet; the measurements varied from 12 to 230 fps for the same scene.
 

@@ -69,6 +69,7 @@ const fragmentShader = /* glsl */ `
   uniform float useReflection;
   uniform vec4 boat;        // x, z, direction of travel x, z
   uniform float boatSpeed;  // m/s
+  uniform float wakeWaveSpeed; // boatSpeed averaged over some strokes, for the length of the wake waves
   uniform vec2 flowOffset;  // how far the water has flowed, metres
   uniform vec4 ripples[RIPPLES];      // centre x, z, age, strength
   uniform vec4 rippleShapes[RIPPLES]; // shaft x, z, seed, 1 for a puddle (finish) or 0 for a splash (catch)
@@ -103,29 +104,27 @@ const fragmentShader = /* glsl */ `
                 du * (vec2(b - a, c - a) + (a - b - c + d) * u.yx));
   }
 
-  // Ship waves of a point moving along dir (Kelvin wake), as slope: u metres behind it, v to the side.
-  // At every place inside the 19.5 degree wedge two waves stand still relative to the boat: a long
-  // transverse one and a short diverging one, with crests at angle theta and k = g / (V cos theta)^2.
+  // Ship waves of a point moving along dir (after the Kelvin wake), as slope: u metres behind it, v to
+  // the side. Only the two parts that stand out are drawn: along the arms of the wedge the waves of its
+  // edge, running 35 degrees off the course, as short staggered crests; between the arms weak
+  // transverse waves. Their length grows with the square of the speed, as for free waves, but is
+  // 1/9 of it: the thin bow mostly raises short waves, and only those show several crests in view.
   vec2 kelvin(float u, float v, vec2 dir, vec2 perp) {
-    if (u < 0.3) return vec2(0.0);
+    if (u < 0.1) return vec2(0.0);
     float side = v < 0.0 ? -1.0 : 1.0;
-    float r = max(abs(v), 0.02) / u;
-    float edge = smoothstep(0.39, 0.31, r); // soft outer edge of the wedge
-    if (edge <= 0.0) return vec2(0.0);
-    float root = sqrt(max(0.0, 1.0 - 8.0 * r * r));
-    float k0 = 9.81 / max(boatSpeed * boatSpeed, 2.0);
-    float decay = exp(-u / 35.0) * smoothstep(0.3, 2.5, u) / sqrt(1.0 + 0.25 * u);
-    vec2 slope = vec2(0.0);
-    for (int i = 0; i < 2; i++) {
-      float tn = (1.0 + (i == 0 ? root : -root)) / (4.0 * r);
-      float sec = sqrt(1.0 + tn * tn);
-      float k = k0 * sec * sec;
-      float phase = k0 * sec * (u + abs(v) * tn);
-      // A slim shell makes hardly any long waves; very short ones die out at once.
-      float amp = i == 0 ? 1.1 * exp(-k * k / 160.0) * smoothstep(0.05, 0.15, r) * mix(1.0, 0.7, smoothstep(0.24, 0.34, r)) : 0.08;
-      slope += (side * perp * tn - dir) / sec * (amp * cos(phase));
-    }
-    return slope * (decay * edge);
+    float k0 = 9.0 * 9.81 / clamp(wakeWaveSpeed * wakeWaveSpeed, 6.0, 36.0);
+    float av = abs(v);
+    float decay = exp(-u / 22.0) * smoothstep(0.1, 1.2, u);
+    // Distance inside the arm; crests are longer and flatter further back.
+    float s = 0.31 * u - av;
+    float w = s > 0.0 ? 0.3 + 0.1 * u : 0.12 + 0.03 * u;
+    float arm = exp(-s * s / (w * w));
+    // Crests bend towards the course on the inner side.
+    float phase = 1.5 * k0 * (0.8165 * u + 0.5774 * av - 0.2 * s * s / w);
+    vec2 slope = (side * perp * 0.5774 - dir * 0.8165) * (0.5 * arm * cos(phase) / sqrt(1.0 + 0.12 * u));
+    float inside = smoothstep(-0.2, 0.5, s) * 0.05;
+    slope -= dir * (inside * cos(0.35 * k0 * (u + 0.5 * v * v / u)));
+    return slope * decay;
   }
 
   void main() {
@@ -167,14 +166,14 @@ const fragmentShader = /* glsl */ `
       float speedF = clamp(boatSpeed / 4.5, 0.0, 1.0);
       if (u > 0.0 && speedF > 0.0) {
         // Irregular water breaks the pattern up a little.
-        float ragged = (0.6 + 0.8 * noised(q * 0.45).x) * (0.6 + 0.8 * noised(q * 1.3 + 3.0).x);
+        float ragged = 0.55 + 0.9 * noised(q * 0.9 + 3.0).x;
         g += (kelvin(u, across, dir, perp) + 0.6 * kelvin(u - 7.6, across, dir, perp)) * (speedF * ragged);
         // Disturbed water behind the stern: a narrow band of small eddies with broken foam.
         float us = u - 7.8;
         if (us > -0.5 && us < 45.0 && abs(across) < 3.0) {
           float w = 0.05 + 0.035 * max(us, 0.0);
           float band = exp(-across * across / w) * exp(-max(us, 0.0) / 16.0) * smoothstep(-0.5, 0.3, us) * speedF;
-          vec3 eddy = noised(q * 5.0 + 7.0);
+          vec3 eddy = 0.5 * noised(q * 5.0 + 7.0) + 0.5 * noised(q * 14.0);
           g += eddy.yz * 0.1 * band;
           foam += 0.3 * band * smoothstep(0.45, 0.85, eddy.x) * exp(-max(us, 0.0) / 6.0);
         }
@@ -188,32 +187,40 @@ const fragmentShader = /* glsl */ `
         float strength = rp.w;
         float puddle = sh.w;
         vec2 d = p - rp.xy;
-        if (dot(d, d) > 110.0) continue; // beyond the widest ring (about 10 m)
+        float reach = 1.5 + age;
+        if (dot(d, d) > reach * reach) continue;
+        // Uneven water bends the rings and makes them stronger in some directions.
+        vec3 uneven = noised(d * 1.3 + sh.z * 40.0);
+        d += uneven.yz * (0.06 + 0.04 * age);
         // Rings spread from the line the blade lay along (a point for a splash).
         float halfLen = 0.25 * puddle;
         vec2 dl = d - sh.xy * clamp(dot(d, sh.xy), -halfLen, halfLen);
-        float r = length(dl);
-        float width = 0.25 + 0.2 * age;
-        float x = r - mix(0.1 + 0.9 * age, 0.3 + 0.7 * age, puddle);
-        if (abs(x) < 3.0 * width + 0.4) {
-          // Ragged rings: the radius wobbles with direction, differently for each source.
-          vec2 n = dl / max(r, 0.01);
-          x += sin(dot(n, vec2(3.0, 2.0)) + sh.z * 6.2831853) * sin(dot(n, vec2(-2.0, 3.0)) * 1.7 + sh.z * 19.0) * (0.2 + 0.15 * age);
-          float ring = exp(-x * x / (2.0 * width * width)) * exp(-age * 0.5) * max(0.0, 1.0 - age / mix(3.0, 6.0, puddle));
-          g += n * (strength * 0.8 * ring * cos(x * 6.2831853 / 0.6) / sqrt(1.0 + r));
+        float r = max(length(dl), 0.03);
+        // Waves from a short push on deep water (Cauchy-Poisson): long ones run ahead, short ones
+        // follow, so the group widens and gains rings. k is the local wave number at this place.
+        float phase = 9.81 * age * age / (4.0 * r);
+        float band = log(phase / r / 11.0 + 1e-6) / 0.75;
+        float fade = exp(-age * 0.5) * (1.0 - smoothstep(mix(1.8, 4.0, puddle), mix(3.0, 6.0, puddle), age));
+        g -= dl / r * (strength * 0.85 * exp(-band * band) * fade * (0.35 + 1.3 * uneven.x) * sin(phase) / sqrt(1.0 + r));
+        float core = exp(-r * r / (0.12 + 0.07 * age));
+        if (core > 0.01) {
+          // Churned water, with bubbles in broken patches instead of a white blob.
+          vec3 churn = 0.5 * noised(d * 7.0 + sh.z * 90.0) + 0.5 * noised(d * 19.0 + sh.z * 50.0);
+          g += churn.yz * (0.12 * strength * core * exp(-age * 0.6));
+          foam += strength * 0.55 * core * smoothstep(0.42, 0.85, churn.x) * exp(-age * mix(2.5, 0.9, puddle));
         }
         if (puddle > 0.5 && r < 1.6) {
-          // Two dimples with opposite swirl at the blade ends.
-          float sig = 0.22 + 0.06 * age;
-          float s = 0.8 * strength * exp(-age / 2.5);
+          // Two whirls turning against each other at the blade ends: a smooth hollow with a spiral in it.
+          float sig = 0.17 + 0.05 * age;
+          float s = strength * exp(-age / 2.2);
           for (int k = -1; k <= 1; k += 2) {
-            vec2 dv = d - sh.xy * (0.25 * float(k));
-            float e = exp(-dot(dv, dv) / (sig * sig));
-            g += (dv + vec2(-dv.y, dv.x) * (0.7 * float(k))) / sig * e * s;
-            foam += 0.2 * strength * e * exp(-age * 1.2);
+            float turn = float(k);
+            vec2 dv = d - sh.xy * (0.25 + 0.03 * age) * turn;
+            float rv = length(dv) / sig;
+            float e = exp(-rv * rv);
+            float spiral = sin(atan(dv.y, dv.x) * turn + rv * 4.0 - age * 3.0);
+            g += dv / sig * e * s * (0.55 + 0.45 * spiral);
           }
-        } else {
-          foam += strength * 0.4 * exp(-r * r / 0.3) * exp(-age * 3.0);
         }
       }
     }
@@ -229,6 +236,10 @@ const fragmentShader = /* glsl */ `
     if (useReflection > 0.5) {
       vec2 uv = vReflectCoord.xy / vReflectCoord.w + N.xz * 0.03;
       reflected = texture2D(reflection, uv).rgb;
+      // The picture is made for flat water. A wave tilted away mirrors the bright horizon, one tilted
+      // towards the viewer the darker sky above: add that difference.
+      vec3 flatSky = mix(horizon, zenith, pow(max(V.y, 0.0), 0.55));
+      reflected = max(reflected + (skyColor - flatSky) * 0.7, 0.0);
     }
 
     // Shallow, murky water near the banks, reflecting a little less (G6).
@@ -273,6 +284,7 @@ export function buildWater(route: LoadedRoute, reflectionOn: boolean): Water {
         textureMatrix: { value: textureMatrix },
         boat: { value: new THREE.Vector4(0, 0, 0, 1) },
         boatSpeed: { value: 0 },
+        wakeWaveSpeed: { value: 4.5 },
         flowOffset: { value: new THREE.Vector2() },
         ripples: { value: [] },
         rippleShapes: { value: [] },
@@ -304,6 +316,7 @@ export function buildWater(route: LoadedRoute, reflectionOn: boolean): Water {
 
   const mirror = new Mirror();
   let reflection = reflectionOn;
+  let lastTime = 0;
   const size = new THREE.Vector2();
 
   return {
@@ -333,6 +346,11 @@ export function buildWater(route: LoadedRoute, reflectionOn: boolean): Water {
     },
     update(time, renderer, scene, camera, waterLevel, hooks) {
       material.uniforms.time.value = time;
+      // Follow the speed slowly: otherwise the crests far behind the boat would slide with every stroke.
+      const dt = Math.min(0.1, Math.max(0, time - lastTime));
+      lastTime = time;
+      const u = material.uniforms;
+      if (u.boatSpeed.value > 1) u.wakeWaveSpeed.value += (u.boatSpeed.value - u.wakeWaveSpeed.value) * (1 - Math.exp(-dt / 8));
 
       material.uniforms.useReflection.value = reflection ? 1 : 0;
       if (!reflection) return;
