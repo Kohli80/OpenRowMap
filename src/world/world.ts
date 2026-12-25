@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { buildShade, castShade, installShade, setBounce } from './shade';
 import { fetchBinary, primeAsset } from '../assets/assets';
 import type { LoadedRoute } from '../route/route';
 import { buildBank } from './bank';
@@ -89,6 +90,7 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
   const scene = new THREE.Scene();
   scene.background = HORIZON_COLOR;
   installHaze();
+  installShade();
   const fog = new THREE.FogExp2(HORIZON_COLOR, BASE_FOG);
   scene.fog = fog;
   const sky = buildSky();
@@ -104,8 +106,16 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
   const skyLight = new THREE.HemisphereLight();
   scene.add(skyLight);
   const sun = new THREE.DirectionalLight();
-  sun.position.copy(SUN_DIRECTION);
-  scene.add(sun);
+  // Boat, rower and near ships also throw sharp shadows on themselves and each other. Still things: shade.ts.
+  sun.castShadow = true;
+  sun.shadow.mapSize.setScalar(quality.shadowBox > 50 ? 2048 : 1024);
+  sun.shadow.normalBias = 0.03;
+  sun.shadow.radius = 2;
+  Object.assign(sun.shadow.camera, { left: -quality.shadowBox / 2, right: quality.shadowBox / 2, top: quality.shadowBox / 2, bottom: -quality.shadowBox / 2, near: 1, far: 260 });
+  scene.add(sun, sun.target);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.shadowMap.autoUpdate = false;
   // Colours of sky, haze and light; the direction stays, because the shadows in the photo fit only this one.
   const setMood = (mood: LightMood) => {
     const m = MOODS[mood];
@@ -117,6 +127,7 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
     skyLight.intensity = m.skyIntensity;
     sun.color.copy(SUN_COLOR);
     sun.intensity = m.sunIntensity;
+    setBounce(m.bounce);
   };
   setMood(options.mood);
 
@@ -152,6 +163,14 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
   const birds = buildBirds(route);
   const cyclists = buildCyclists(route.cyclePaths, terrain.heightAt);
   scene.add(ships.group, birds.group, cyclists.group);
+  for (const g of [boat.group, ships.group]) {
+    g.traverse((o) => {
+      if (o instanceof THREE.Mesh) o.castShadow = o.receiveShadow = true;
+    });
+  }
+
+  for (const o of scene.children) if (['terrain', 'buildings', 'crossings', 'parts', 'landmarks', 'quay'].includes(o.name)) castShade(o);
+  const shade = buildShade(renderer, scene, trees.crowns, Math.floor(route.path.poseAt(0).y), quality.shadePixels);
 
   await surfaces;
 
@@ -169,6 +188,7 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
   resize();
 
   let time = 0;
+  let shadowsDrawn = false;
   // Boat speed for the wake, smoothed from the distance (design R11).
   let lastDistance: number | undefined;
   let speed = 0;
@@ -272,6 +292,14 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
       setSkyTime(sky, time);
       camera.layers.enable(FINE_LAYER);
       camera.updateMatrixWorld();
+      // The box of sharp shadows lies ahead of the boat; a small one only holds the boat.
+      const ahead = quality.shadowBox > 50 ? quality.shadowBox * 0.3 : 0;
+      sun.target.position.set(pose.x + dirX * ahead, pose.y, pose.z + dirZ * ahead);
+      sun.position.copy(SUN_DIRECTION).multiplyScalar(130).add(sun.target.position);
+      renderer.shadowMap.needsUpdate = level !== 'low' || !shadowsDrawn;
+      shadowsDrawn = true;
+      sun.shadow.intensity = level === 'low' ? 0 : 1;
+      shade.update(pose.x, pose.z, dirX, dirZ, trees.growth);
       water.update(time, renderer, scene, camera, pose.y, {
         before: () => trees.setMaxDistance(REFLECTED_TREES),
         after: () => trees.setMaxDistance(Infinity),

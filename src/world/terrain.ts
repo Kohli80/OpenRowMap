@@ -155,7 +155,8 @@ export function buildTerrain(route: LoadedRoute, baseTexture: THREE.Texture | nu
   const ortho = route.meta.ortho;
   const h = route.heights;
   const chunkSize = ortho.detail.size;
-  const openBelow = route.meta.banks?.kind === 'quay' ? quayOpening(route.water.positions) : undefined;
+  const quay = route.meta.banks?.kind === 'quay';
+  const openBelow = quay ? quayOpening(route.water.positions) : undefined;
   const cellsPerChunk = Math.round(chunkSize / cellSize);
 
   const group = new THREE.Group();
@@ -168,6 +169,8 @@ export function buildTerrain(route: LoadedRoute, baseTexture: THREE.Texture | nu
       const cells = { r0, c0, rows: Math.min(cellsPerChunk, height - 1 - r0), cols: Math.min(cellsPerChunk, width - 1 - c0) };
       const coarse = chunkGeometry(meta, ortho, h, cells, chunkSize, 2, openBelow);
       const material = new THREE.MeshLambertMaterial({ map: baseTexture, color: baseTexture ? 0xffffff : 0x7f9a5a });
+      // A photo already shows the shadows on the ground; the build has darkened it under crowns and beside walls.
+      if (!quay) material.defines = { ...material.defines, SHADE_PHOTO: '' };
       addMeadowDetail(material);
       const mesh = new THREE.Mesh(coarse, material);
       mesh.matrixAutoUpdate = false;

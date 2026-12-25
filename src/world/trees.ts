@@ -1,6 +1,7 @@
 import * as THREE from 'three';
+import { SUN_DIRECTION } from './atmosphere';
 import type { LoadedRoute } from '../route/route';
-import { BROADLEAF_CELLS, CELLS, CONIFER_CELLS, CROWN_FILL, SHRUB_CELL, SHRUB_CELLS, buildTreeAtlas } from './treeAtlas';
+import { BROADLEAF_CELLS, CITY_CELL, CITY_CELLS, CELLS, CONIFER_CELLS, CROWN_FILL, SHRUB_CELL, SHRUB_CELLS, buildTreeAtlas } from './treeAtlas';
 import { decodeTreeChunk, isVegetation, treeFile, type ShrubRecord, type TreeRecord, type TreesMeta, type VegetationMeta } from '../route/routeFormat';
 
 /** Trees are placed per tile; the set is rebuilt when the boat enters another tile (design R5). */
@@ -225,12 +226,15 @@ function quadGeometry(): THREE.BufferGeometry {
 export function createLeafMaterial(): { material: THREE.MeshLambertMaterial; maxDistance: { value: number }; windTime: { value: number } } {
   // Coverage from the picture, smoothed by the multisampling (alpha to coverage).
   const material = new THREE.MeshLambertMaterial({ alphaTest: 0.4, alphaToCoverage: true, side: THREE.DoubleSide });
+  material.defines = { ...material.defines, SHADE_LEAVES: '' };
   const picture = { value: atlasTexture() };
   // Trees further than maxDistance from the camera are dropped in the vertex shader;
   // the water reflection pass uses this to draw only nearby trees (design R7).
   const maxDistance = { value: 1e9 };
   const windTime = { value: 0 };
+  const sunDirection = { value: SUN_DIRECTION };
   material.onBeforeCompile = (shader) => {
+    shader.uniforms.leafSun = sunDirection;
     shader.uniforms.maxDistance = maxDistance;
     shader.uniforms.windTime = windTime;
     shader.uniforms.treeAtlas = picture;
@@ -273,11 +277,11 @@ export function createLeafMaterial(): { material: THREE.MeshLambertMaterial; max
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
-        '#include <common>\nuniform sampler2D treeAtlas;\nvarying vec2 vTreeUv;\nvarying vec3 vTreeRight;\nvarying vec3 vTreeUp;\nvarying vec3 vTreeFront;',
+        '#include <common>\nuniform sampler2D treeAtlas;\nuniform vec3 leafSun;\nvarying vec2 vTreeUv;\nvarying vec3 vTreeRight;\nvarying vec3 vTreeUp;\nvarying vec3 vTreeFront;',
       )
       .replace(
         '#include <map_fragment>',
-        'vec4 leaf = texture2D(treeAtlas, vTreeUv);\ndiffuseColor.rgb *= (0.14 + 1.8 * leaf.b) * mix(0.64, 1.0, smoothstep(0.0, 0.45, vTreeUv.y));\ndiffuseColor.a = leaf.a;',
+        'vec4 leaf = texture2D(treeAtlas, vTreeUv);\ndiffuseColor.rgb *= (0.1 + 1.55 * leaf.b) * mix(0.64, 1.0, smoothstep(0.0, 0.45, vTreeUv.y));\ndiffuseColor.a = leaf.a;',
       )
       .replace(
         '#include <normal_fragment_begin>',
@@ -288,6 +292,18 @@ export function createLeafMaterial(): { material: THREE.MeshLambertMaterial; max
           'vec3 nonPerturbedNormal = normal;',
         ].join('\n'),
       );
+    // Against the light the thin rim of a crown glows yellow-green, its dense middle stays dark (after Crysis, GPU Gems 3, 16).
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <lights_fragment_end>',
+      [
+        '#include <lights_fragment_end>',
+        '#ifdef USE_FOG',
+        'float against = max(dot(normalize(vFogRay), leafSun), 0.0);',
+        'float thin = smoothstep(0.25, 0.7, leaf.b) * (0.35 + 0.65 * smoothstep(0.3, 0.9, vTreeUv.y));',
+        'reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.0, 1.0, 0.45) * shadeSun * (thin * (0.12 + 0.75 * against * against));',
+        '#endif',
+      ].join('\n'),
+    );
   };
   return { material, maxDistance, windTime };
 }
@@ -316,6 +332,9 @@ export interface Trees {
   /** Time in seconds, for the wind. */
   setTime(t: number): void;
   readonly count: number;
+  /** The drawn trees, for their shadows, and a number that changes when more have been loaded. */
+  readonly crowns: THREE.InstancedMesh;
+  readonly growth: number;
 }
 
 /**
@@ -371,9 +390,10 @@ export function buildTrees(
     counts.set(mesh, n + 1);
   };
   /** Picture for a tree: a variant of its kind, half of them mirrored. */
+  const city = route.meta.banks?.kind === 'quay';
   const cellOf = (conifer: boolean, seed: number) => {
     const s = (seed * 97) % 1;
-    const n = conifer ? BROADLEAF_CELLS + Math.floor(s * CONIFER_CELLS) : Math.floor(s * BROADLEAF_CELLS);
+    const n = city && !conifer ? CITY_CELL + Math.floor(s * CITY_CELLS) : conifer ? BROADLEAF_CELLS + Math.floor(s * CONIFER_CELLS) : Math.floor(s * BROADLEAF_CELLS);
     return n + ((seed * 1009) % 1 < 0.5 ? 0.5 : 0);
   };
 
@@ -385,7 +405,8 @@ export function buildTrees(
     trees.sort((a, b) => a.distance - b.distance);
     const counts = new Map<THREE.InstancedMesh, number>();
     for (const { item: t, distance, fade } of trees) {
-      const h = t.height * fade;
+      // Heights in the city are guesses by kind of tree; the planes along the Thames are tall.
+      const h = t.height * fade * (city ? 1.25 : 1);
       if (h < 0.5) continue;
       const seed = hash(Math.round(t.x * 10), Math.round(t.z * 10), 1);
       const sparse = distance > SPARSE_BEYOND;
@@ -395,7 +416,8 @@ export function buildTrees(
       // Low wide canopy (hedges, bush groups) would become flat discs: the crown is at most about half as wide as tall.
       const w = Math.min(t.crownRadius * (t.conifer ? 1 : CROWN_SCALE), 1 + 0.5 * t.height) * fade;
       scale.set(sparse ? w * 1.5 : w, h, w);
-      const [r, g, b] = crownColour(t.r, t.g, t.b);
+      let [r, g, b] = crownColour(t.r, t.g, t.b);
+      if (city) [r, g, b] = [r * 0.88, g * 0.82, b * 1.02];
       // Neighbouring trees differ a little in brightness and warmth.
       const k = 0.82 + ((seed * 13) % 1) * 0.34;
       const warm = 0.96 + ((seed * 29) % 1) * 0.15;
@@ -404,7 +426,7 @@ export function buildTrees(
       const mixed = (v: number, s: number) => Math.min(1, (v + (s - v) * silver) * k);
       color.setRGB(mixed(r * warm, 0.52), mixed(g, 0.58), mixed(b / warm, 0.42), THREE.SRGBColorSpace);
       // Low wide trees use the bush picture; a tall tree squashed to their shape looks wrong.
-      const bushy = !t.conifer && t.height < 3 * w;
+      const bushy = !city && !t.conifer && t.height < 3 * w;
       put(counts, treeMesh, bushy ? shrubCellOf(seed) : cellOf(t.conifer, seed));
     }
     for (const { item: s, fade } of shrubs) {
@@ -432,8 +454,13 @@ export function buildTrees(
     finish(counts);
   };
 
+  let growth = 0;
   return {
     group,
+    crowns: treeMesh,
+    get growth() {
+      return growth;
+    },
     get count() {
       return total;
     },
@@ -453,6 +480,7 @@ export function buildTrees(
       loader?.update(x, z, currentRange);
       const key = `${Math.floor(x / TILE)},${Math.floor(z / TILE)}`;
       if (key === tileKey && !dirty) return;
+      if (dirty || !tileKey) growth++;
       tileKey = key;
       dirty = false;
       // Centre on the tile, so the set only changes when the tile does.

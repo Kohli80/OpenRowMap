@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { LoadedRoute } from '../route/route';
 import { RIPPLE_COUNT, type RippleSource } from './ripples';
 import { HORIZON_COLOR, SUN_COLOR, SUN_DIRECTION, ZENITH_COLOR } from './atmosphere';
+import { shadeUniforms } from './shade';
 import { SHIP_COUNT, type ShipPose } from './traffic';
 import { foamTexture } from './foamTexture';
 import { HULLS, RING_RADIUS, RING_TABLE, RING_TIME, SCULL_SLOWEST, SCULL_SPEEDS, SHIP_TABLES, SPEED_STEP, TABLE_COUNT, TABLE_HEIGHT, TABLE_WIDTH, WAKE_SPREAD, type WaveTables } from './waveTables';
@@ -169,6 +170,27 @@ const fragmentShader = /* glsl */ `
     float oar = 1.0 - smoothstep(0.03, 0.11, segmentDistance(side, vec2(0.3, 0.0), blade));
     oar = max(oar, 1.0 - smoothstep(0.08, 0.2, segmentDistance(side, blade * 0.93, blade * 1.06)));
     return max(max(hull, rower), oar * 0.7);
+  }
+
+  // Shadow of the ships on the water, 0 to 1: the point looks towards the sun up to the height of the deck house.
+  float shipShadow(vec2 p) {
+    float dark = 0.0;
+    vec2 rise = sunDirection.xz / sunDirection.y;
+    for (int i = 0; i < SHIPS; i++) {
+      if (i >= shipCount) break;
+      vec4 shape = shipShapes[i];
+      vec2 sr = p - ships[i].xy;
+      if (dot(sr, sr) > shape.x * shape.x) continue;
+      vec2 dir = ships[i].zw;
+      for (int k = 0; k < 4; k++) {
+        float t = float(k) / 3.0;
+        vec2 at = sr + rise * (t * 0.5 * shape.y);
+        // Upper decks are shorter than the hull.
+        vec2 over = abs(vec2(dot(at, vec2(-dir.y, dir.x)), dot(at, dir))) - vec2(0.5 * shape.y, 0.5 * shape.x * (1.0 - 0.18 * t));
+        dark = max(dark, 1.0 - smoothstep(-0.6, 0.5, max(over.x, over.y)));
+      }
+    }
+    return dark;
   }
 
   void main() {
@@ -393,11 +415,16 @@ const fragmentShader = /* glsl */ `
     vec3 body = mix(riverColor, shallowColor, shallow * 0.7);
     // Fine bubbles under the surface scatter light back.
     body = mix(body, vec3(0.16, 0.24, 0.21), 0.55 * aerated);
+    // In the shade less light comes back out of the water, and the sun does not glitter.
+    vec2 shade = shadeAt(vWorld, vec3(0.0), 0.0);
+    shade.x *= 1.0 - shipShadow(p);
+    float lit = 0.3 + 0.5 * shade.x + 0.2 * shade.y;
+    body *= lit;
     vec3 color = mix(body, reflected, fresnel * (1.0 - 0.25 * shallow));
     float glint = pow(max(dot(R, sunDirection), 0.0), 400.0);
-    color += sunColor * glint * 2.5;
+    color += sunColor * (glint * 2.5 * shade.x);
     // Foam is white in the light of the sky and the sun.
-    vec3 foamColor = 0.3 * (horizon + zenith) + 0.3 * sunColor;
+    vec3 foamColor = 0.3 * (horizon + zenith) * (0.5 + 0.5 * shade.y) + 0.3 * sunColor * shade.x;
     color = mix(color, foamColor, 0.85 * min(foam, 1.0));
     if (boatDist2 < 49.0) {
       vec2 perp = vec2(-boat.w, boat.z);
@@ -519,6 +546,7 @@ export function buildWater(route: LoadedRoute, reflectionOn: boolean, tables: Wa
     polygonOffsetUnits: -2,
   });
   // UniformsUtils.merge clones values; point the shader at the live objects.
+  Object.assign(material.uniforms, shadeUniforms);
   material.uniforms.horizon.value = HORIZON_COLOR;
   material.uniforms.zenith.value = ZENITH_COLOR;
   material.uniforms.sunColor.value = SUN_COLOR;

@@ -8,6 +8,7 @@ import { fineDetail } from './fineDetail';
 import { Mesher } from './mesher';
 import { appendRoofDetails } from './roofDetails';
 import { SURFACE, addSurfaces } from './surfaces';
+import { appendWallDetails } from './wallDetails';
 import { chunkKey, type Terrain } from './terrain';
 
 /** Wall colours the route tool gives houses in Austria without a colour in the map data (PLASTER in lib/buildings.ts). */
@@ -245,6 +246,8 @@ export function appendPitchedRoof(b: Building, color: THREE.Color, out: Building
 
 /** Roofs get parapets, chimneys and dormers up to this distance from the rowing path, metres. */
 const ROOF_DETAIL_RANGE = 450;
+/** Walls get cornices and belts up to this distance, metres. */
+const WALL_DETAIL_RANGE = 220;
 
 /** Buildings whose ground rises more than this under their outline are left out. */
 export const MAX_GROUND_RANGE = 20;
@@ -280,6 +283,7 @@ export function buildBuildings(route: LoadedRoute, terrain: Terrain): THREE.Grou
     const p = route.path.poseAt(d);
     path.push([p.x, p.z]);
   }
+  const fromPath = (x: number, z: number) => path.reduce((d, p) => Math.min(d, Math.hypot(p[0] - x, p[1] - z)), Infinity);
   route.buildings.forEach((b) => {
     if (spansCliff(b, terrain.heightAt)) return;
     const outer = b.rings[0];
@@ -294,9 +298,11 @@ export function buildBuildings(route: LoadedRoute, terrain: Terrain): THREE.Grou
     const key = chunkKey(Math.floor((cz - ortho.minZ) / chunkSize), Math.floor((cx - ortho.minX) / chunkSize));
     if (!byChunk.has(key)) byChunk.set(key, emptyArrays());
     appendBuilding(b, wallPaint(b), byChunk.get(key)!);
-    if (path.some(([x, z]) => Math.hypot(x - cx, z - cz) < ROOF_DETAIL_RANGE)) {
+    const away = fromPath(cx, cz);
+    if (away < ROOF_DETAIL_RANGE) {
       if (!roofParts.has(key)) roofParts.set(key, new Mesher());
       appendRoofDetails(b, roofParts.get(key)!, wallPaint(b));
+      if (away < WALL_DETAIL_RANGE) appendWallDetails(b, roofParts.get(key)!, wallPaint(b), fromPath);
     }
   });
 

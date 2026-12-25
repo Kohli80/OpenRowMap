@@ -93,6 +93,15 @@ vec3 wallTilt = vec3(0.0);
   float streak = texture2D(skyNoise, vec2(uv.x * 0.02 + seed, uv.y * 0.0015)).r;
   wall *= 1.09 - 0.12 * smoothstep(0.45, 0.85, streak) - 0.12 * (texture2D(skyNoise, uv * 0.0025 + seed).r - 0.5);
 
+  // Every house has aged in its own way: soot in patches, plaster mended in another tone, damp at the foot.
+  float age = fract(seed * 31.7);
+  float soot = texture2D(skyNoise, uv * 0.0062 + seed * 3.0).r;
+  float mended = texture2D(skyNoise, uv * vec2(0.011, 0.014) + seed * 7.0).r;
+  wall *= 1.0 - (0.08 + 0.2 * age) * smoothstep(0.42, 0.8, soot);
+  wall = mix(wall, wall * vec3(1.1, 1.06, 0.98), 0.8 * step(0.45, age) * smoothstep(0.62, 0.66, mended));
+  float damp = 1.0 - smoothstep(0.1, 1.5, uv.y + (soot - 0.5) * 1.6);
+  wall *= mix(vec3(1.0), vec3(0.72, 0.74, 0.66), damp * (0.35 + 0.5 * age));
+
   if (kind == 3.0) {
     // Industrial: on some buildings one band of windows high up, no storey rows.
     rowH = 1.2;
@@ -139,23 +148,35 @@ vec3 wallTilt = vec3(0.0);
   float cx = fract(uv.x / cellW);
   float win = band(cx, 0.5 - 0.5 * winW, 0.5 + 0.5 * winW, aa.x) * band(cy, bottom, bottom + winH, aa.y) * has;
 
+  // The glass lies back in the wall: look through the opening at what is behind, and see its sides and head.
+  float depth = balcony ? 1.1 : 0.2;
+  vec3 eye = cameraPosition - vGlassPos;
+  vec2 sink = vec2(dot(eye, along), eye.y) * (depth / max(dot(eye, vGlassNormal), 0.12 * length(eye)));
+  float ix = mix(cx, cx - sink.x / cellW, vis);
+  float iy = mix(cy, cy - sink.y / rowH, vis);
+  float seen = band(ix, 0.5 - 0.5 * winW, 0.5 + 0.5 * winW, aa.x) * band(iy, bottom, bottom + winH, aa.y);
+  vec3 reveal = wall * (iy > bottom + winH ? 0.5 : 0.74);
+
   // The window lies back in the wall: its head and one jamb throw a shadow on it, as far as the sun stands.
   float sunN = dot(skySunDirection, vGlassNormal);
-  float depth = balcony ? 1.1 : 0.2;
   vec2 throwOf = sunN > 0.05 ? min(vec2(dot(skySunDirection, along), skySunDirection.y) / sunN * depth, vec2(cellW, rowH)) : vec2(0.0);
-  float fromTop = (bottom + winH - cy) * rowH;
-  float fromSide = throwOf.x > 0.0 ? (0.5 + 0.5 * winW - cx) * cellW : (cx - 0.5 + 0.5 * winW) * cellW;
+  float fromTop = (bottom + winH - iy) * rowH;
+  float fromSide = throwOf.x > 0.0 ? (0.5 + 0.5 * winW - ix) * cellW : (ix - 0.5 + 0.5 * winW) * cellW;
   float shadow = max(1.0 - smoothstep(throwOf.y - fw.y, throwOf.y + fw.y, fromTop), 1.0 - smoothstep(abs(throwOf.x) - fw.x, abs(throwOf.x) + fw.x, fromSide));
   // In the shade the upper edge is still darker, as less sky reaches it.
   shadow = sunN > 0.05 ? shadow : 0.6 * (1.0 - smoothstep(0.0, depth * 1.5, fromTop));
 
   // Glass: dark, a little lighter towards the top of each pane where it reflects the sky.
   vec3 glass = mix(vec3(0.12, 0.15, 0.18), vec3(0.14, 0.17, 0.15), fract(seed * 11.7));
-  glass += vec3(0.08, 0.10, 0.12) * clamp((cy - bottom) / max(winH, 0.01), 0.0, 1.0);
+  glass += vec3(0.08, 0.10, 0.12) * clamp((iy - bottom) / max(winH, 0.01), 0.0, 1.0);
   // Each pane differs: some mirror the sky, some have curtains.
   float pane = fract(sin(dot(vec2(floor(uv.x / cellW), kind == 3.0 ? 0.0 : storey), vec2(12.9898, 78.233)) + seed * 40.0) * 43758.5453);
   glass = mix(glass, vec3(0.34, 0.43, 0.52), 0.6 * smoothstep(0.45, 1.0, pane));
   glass = mix(glass, vec3(0.5, 0.47, 0.4), (1.0 - step(0.16, pane)) * 0.55);
+  // Drapes at both sides of some windows of homes, in folds.
+  float inPane = (ix - 0.5 + 0.5 * winW) / winW;
+  float drape = office || kind == 3.0 || kind == 5.0 ? 0.0 : step(fract(pane * 23.7), 0.5) * step(min(inPane, 1.0 - inPane), 0.13 + 0.16 * fract(pane * 31.1));
+  glass = mix(glass, mix(vec3(0.62, 0.58, 0.5), vec3(0.42, 0.33, 0.29), step(0.8, fract(pane * 5.7))) * (0.85 + 0.15 * sin(inPane * 95.0)), drape * 0.7);
   // Blinds let down part of the way behind some panes.
   float blind = step(0.72, fract(pane * 9.7)) * step(fromTop, rowH * winH * fract(pane * 5.1) * 0.8);
   glass = mix(glass, vec3(0.55, 0.54, 0.5), blind * 0.6);
@@ -163,8 +184,8 @@ vec3 wallTilt = vec3(0.0);
   float fx = 0.09 / cellW;
   float fy = 0.09 / rowH;
   float opening = band(cx, 0.5 - 0.5 * winW - fx, 0.5 + 0.5 * winW + fx, aa.x) * band(cy, bottom - fy * 1.6, bottom + winH + fy, aa.y) * has;
-  float bar = band(cx, 0.5 - fx * 0.35, 0.5 + fx * 0.35, aa.x) * (office ? 1.0 : step(seed, 0.75));
-  if (old) bar = max(bar, band(cy, bottom + winH * 0.66, bottom + winH * 0.66 + fy * 0.5, aa.y));
+  float bar = band(ix, 0.5 - fx * 0.35, 0.5 + fx * 0.35, aa.x) * (office ? 1.0 : step(seed, 0.75));
+  if (old) bar = max(bar, band(iy, bottom + winH * 0.66, bottom + winH * 0.66 + fy * 0.5, aa.y));
   vec3 frame = mix(vec3(0.78, 0.76, 0.72), wall * 0.62, step(0.7, fract(seed * 5.3)));
   // A cornice above the ground floor on some houses, and the shadow line under the eaves on all.
   if (kind != 3.0 && kind != 4.0) {
@@ -173,6 +194,10 @@ vec3 wallTilt = vec3(0.0);
     // Shadow of the sill and of the window head's moulding.
     float under = band(cx, 0.5 - 0.5 * winW - fx, 0.5 + 0.5 * winW + fx, aa.x) * band(cy, bottom - 0.42 / rowH, bottom - fy * 1.6, aa.y) * has;
     wall *= 1.0 - 0.2 * under;
+    // Rain runs off the ends of the sill and leaves dark tracks.
+    float below = (bottom - cy) * rowH;
+    float ends = abs(abs(cx - 0.5) - 0.5 * winW) * cellW;
+    wall *= 1.0 - (0.1 + 0.25 * age) * has * step(0.0, below) * exp(-max(below, 0.0) / 0.8) * (1.0 - smoothstep(0.05, 0.22, ends)) * step(0.35, fract(pane * 13.3));
     if (old) {
       // Surrounds and a small roof over each window, a belt between the storeys, blocks at the foot and the corners.
       float surround = band(cx, 0.5 - 0.5 * winW - 0.26 / cellW, 0.5 + 0.5 * winW + 0.26 / cellW, aa.x) * band(cy, bottom - 0.14 / rowH, bottom + winH + 0.26 / rowH, aa.y) * has;
@@ -212,7 +237,7 @@ vec3 wallTilt = vec3(0.0);
   }
   frame *= 1.0 - 0.45 * shadow * win;
   glass *= 1.0 - 0.45 * shadow;
-  vec3 detail = mix(mix(wall, frame, opening), mix(glass, frame, bar), win);
+  vec3 detail = mix(mix(wall, frame, opening), mix(reveal, mix(glass, frame, bar), seen), win);
   if (balcony && has > 0.5) {
     // Floor slab and parapet in front of the loggia; between the two one looks into the shade.
     float wide = band(cx, 0.03, 0.97, aa.x);
@@ -226,7 +251,7 @@ vec3 wallTilt = vec3(0.0);
   wallTilt *= 1.0 - win * vis;
   diffuseColor.rgb = mix(average, detail, vis);
   // Curtained panes mirror less.
-  glassPart = mix(winW * winH * 0.6 * has, win * (1.0 - bar) * (0.45 + 0.55 * step(0.16, pane)) * (1.0 - 0.6 * blind) * (1.0 - 0.35 * shadow), vis);
+  glassPart = mix(winW * winH * 0.6 * has, win * seen * (1.0 - bar) * (1.0 - 0.6 * drape) * (0.45 + 0.55 * step(0.16, pane)) * (1.0 - 0.6 * blind) * (1.0 - 0.35 * shadow), vis);
   glassTone = pane * vis;
 
   // Darker towards the ground and into inside corners.
@@ -265,7 +290,7 @@ export function createFacadeMaterial(): THREE.MeshLambertMaterial {
       .replace('#include <opaque_fragment>', mirrorBody('glassPart', 'glassTone', 0.12, 'vGlassPos', 'vGlassNormal'));
     Object.assign(shader.uniforms, glassSkyUniforms(), surfaceUniforms());
   };
-  material.customProgramCacheKey = () => 'facade-v6';
+  material.customProgramCacheKey = () => 'facade-v7';
   return material;
 }
 
@@ -388,6 +413,13 @@ export function addWallGrid(material: THREE.MeshPhongMaterial | THREE.MeshLamber
   float tone = fract(sin(dot(id, vec2(12.9898, 78.233))) * 43758.5453);
   vec2 px = fw / size;
   float win = band(f.x, 0.32, 0.68, px.x) * band(f.y, 0.24, 0.8, px.y);
+  // The glass lies back in the wall: look through the opening at what is behind.
+  vec3 along = normalize(cross(vec3(0.0, 1.0, 0.0), vGridNormal));
+  along *= dot(dFdx(vGridPos), along) * dFdx(q).x + dot(dFdy(vGridPos), along) * dFdy(q).x < 0.0 ? -1.0 : 1.0;
+  vec3 eye = cameraPosition - vGridPos;
+  vec2 sink = vec2(dot(eye, along), eye.y) * (0.35 / max(dot(eye, vGridNormal), 0.12 * length(eye)));
+  vec2 g = f - sink / size * vis;
+  float seen = band(g.x, 0.32, 0.68, px.x) * band(g.y, 0.24, 0.8, px.y);
   float opening = band(f.x, 0.27, 0.73, px.x) * band(f.y, 0.19, 0.84, px.y);
   vec3 stone = diffuseColor.rgb * 1.12;
   // Strips between groups of four windows, belts with a shadow under every fourth storey, a sill under each window.
@@ -401,12 +433,15 @@ export function addWallGrid(material: THREE.MeshPhongMaterial | THREE.MeshLamber
   // The window lies back in the wall: shadow of its head and of the jamb towards the sun.
   float sunN = dot(skySunDirection, vGridNormal);
   float drop = sunN > 0.05 ? min(skySunDirection.y / sunN * 0.35, 1.2) : 0.5;
-  glass *= 1.0 - 0.5 * (1.0 - smoothstep(drop - fw.y, drop + fw.y, (0.8 - f.y) * size.y));
-  float bars = max(band(f.x, 0.49, 0.51, px.x), band(f.y, 0.51, 0.53, px.y));
+  glass *= 1.0 - 0.5 * (1.0 - smoothstep(drop - fw.y, drop + fw.y, (0.8 - g.y) * size.y));
+  float bars = max(band(g.x, 0.49, 0.51, px.x), band(g.y, 0.51, 0.53, px.y));
+  float inPane = (g.x - 0.32) / 0.36;
+  float drape = step(fract(tone * 23.7), 0.4) * step(min(inPane, 1.0 - inPane), 0.13 + 0.16 * fract(tone * 31.1));
+  glass = mix(glass, vec3(0.56, 0.53, 0.46) * (0.85 + 0.15 * sin(inPane * 95.0)), drape * 0.6);
   glass = mix(glass, vec3(0.7, 0.68, 0.64), bars * 0.7);
-  vec3 detail = mix(mix(stone, mix(stone, vec3(0.78, 0.76, 0.71), 0.45), opening), glass, win);
+  vec3 detail = mix(mix(stone, mix(stone, vec3(0.78, 0.76, 0.71), 0.45), opening), mix(stone * (g.y > 0.8 ? 0.5 : 0.74), glass, seen), win);
   diffuseColor.rgb = mix(mix(diffuseColor.rgb, glass, 0.18), detail, vis);
-  glassPart = mix(0.15, win * (1.0 - bars), vis);
+  glassPart = mix(0.15, win * seen * (1.0 - bars) * (1.0 - 0.6 * drape), vis);
   glassTone = tone * vis;`;
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
@@ -428,5 +463,5 @@ ${body}
       .replace('#include <opaque_fragment>', mirrorBody('glassPart', 'glassTone', kind === 'glass' ? 0.32 : 0.12, 'vGridPos', 'vGridNormal'));
     Object.assign(shader.uniforms, glassSkyUniforms());
   };
-  material.customProgramCacheKey = () => `wall-grid-v5-${kind}`;
+  material.customProgramCacheKey = () => `wall-grid-v6-${kind}`;
 }

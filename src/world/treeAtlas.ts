@@ -12,7 +12,10 @@ export const CONIFER_CELLS = 2;
 export const SHRUB_CELL = BROADLEAF_CELLS + CONIFER_CELLS;
 export const SHRUB_CELLS = 2;
 export const REED_CELL = SHRUB_CELL + SHRUB_CELLS;
-export const CELLS = REED_CELL + 1;
+/** Trees of streets and promenades: trunk bare to above head height, open crown. */
+export const CITY_CELL = REED_CELL + 1;
+export const CITY_CELLS = 3;
+export const CELLS = CITY_CELL + CITY_CELLS;
 /** Part of the cell's half width the crown radius fills; the rest is room for stray leaves. */
 export const CROWN_FILL = 0.88;
 
@@ -193,16 +196,23 @@ const BROADLEAF_SHAPES = [
   { low: 0.1, taper: 0.35, lobes: 6, size: 0.42, lean: 0.05 }, // pointed
 ];
 
-function broadleaf(cell: Cell, seed: number): void {
+/** Planes and limes, pruned below. */
+const CITY_SHAPES = [
+  { low: 0.27, taper: 0.1, lobes: 9, size: 0.36, lean: 0.05 },
+  { low: 0.32, taper: 0.22, lobes: 8, size: 0.4, lean: -0.08 },
+  { low: 0.24, taper: 0.3, lobes: 10, size: 0.34, lean: 0 },
+];
+
+function broadleaf(cell: Cell, seed: number, shapes: typeof BROADLEAF_SHAPES = BROADLEAF_SHAPES): void {
   const rnd = random(seed);
   // The foliage reaches low, as on trees along a river or forest edge.
-  const shape = BROADLEAF_SHAPES[seed % BROADLEAF_SHAPES.length];
+  const shape = shapes[seed % shapes.length];
   const { low, taper } = shape;
   const top = 15.9;
   const cy = (top + low * 16) / 2;
   const ry = (top - low * 16) / 2;
   // A core and lobes around it, spread evenly over angle and height with some disorder.
-  const lobes: Lobe[] = [{ x: shape.lean * 0.4, y: 0, z: 0, rx: 0.68, ry: 0.86 }];
+  const lobes: Lobe[] = [{ x: shape.lean * 0.4, y: 0, z: 0, rx: shapes === CITY_SHAPES ? 0.52 : 0.68, ry: shapes === CITY_SHAPES ? 0.78 : 0.86 }];
   const turn = rnd() * Math.PI * 2;
   for (let i = 0; i < shape.lobes; i++) {
     const a = turn + i * 2.4 + (rnd() - 0.5) * 0.7;
@@ -310,5 +320,6 @@ export function buildTreeAtlas(): TreeAtlas {
   for (let i = 0; i < CONIFER_CELLS; i++) conifer(new Cell(atlas, BROADLEAF_CELLS + i, 4, 16), 200 + i);
   for (let i = 0; i < SHRUB_CELLS; i++) shrub(new Cell(atlas, SHRUB_CELL + i, 1.4, 2), 300 + i);
   reeds(new Cell(atlas, REED_CELL, 0.5, 2), 400);
+  for (let i = 0; i < CITY_CELLS; i++) broadleaf(new Cell(atlas, CITY_CELL + i, 4, 16), 501 + i, CITY_SHAPES);
   return atlas;
 }

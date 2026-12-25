@@ -25,6 +25,8 @@ export interface MoodSettings {
   skyLight: number;
   groundLight: number;
   skyIntensity: number;
+  /** Sunlight thrown back by the ground onto walls in the shade. */
+  bounce: number;
   /** Haze density; everything above BASE_FOG also becomes mist over the water. */
   fog: number;
 }
@@ -35,15 +37,15 @@ export const BASE_FOG = 0.0003;
 export const MOODS: Record<LightMood, MoodSettings> = {
   noon: {
     horizon: 0xc6d8e6, zenith: 0x3f78c2, sun: 0xfff2dc, sunHaze: 0xf4e6cc, cloudLit: 0xfffdf8, cloudShade: 0xa9b5c6,
-    sunIntensity: 2.1, skyLight: 0xd6e4f0, groundLight: 0x6a6a50, skyIntensity: 1.5, fog: BASE_FOG,
+    sunIntensity: 2.85, skyLight: 0xc4d8f0, groundLight: 0x5e5a48, skyIntensity: 1.05, bounce: 0.75, fog: BASE_FOG,
   },
   morning: {
     horizon: 0xe6d9cf, zenith: 0x6f9ccb, sun: 0xffdfb4, sunHaze: 0xffd9a6, cloudLit: 0xfff0de, cloudShade: 0xa7abc0,
-    sunIntensity: 1.8, skyLight: 0xdcdfea, groundLight: 0x6e6858, skyIntensity: 1.5, fog: 0.00042,
+    sunIntensity: 2.45, skyLight: 0xccd6ec, groundLight: 0x645c4e, skyIntensity: 1.1, bounce: 0.65, fog: 0.00042,
   },
   evening: {
     horizon: 0xf7d0a4, zenith: 0x4670b4, sun: 0xffc88c, sunHaze: 0xffb873, cloudLit: 0xffdcb8, cloudShade: 0xa08e9c,
-    sunIntensity: 2.0, skyLight: 0xccc8dc, groundLight: 0x74604e, skyIntensity: 1.35, fog: 0.00034,
+    sunIntensity: 2.65, skyLight: 0xbcc0e0, groundLight: 0x685444, skyIntensity: 1.0, bounce: 0.7, fog: 0.00034,
   },
 };
 
