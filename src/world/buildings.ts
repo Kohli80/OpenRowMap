@@ -4,7 +4,26 @@ import type { LoadedRoute } from '../route/route';
 import { minAreaRect } from '../route/footprint';
 import { BUILDING_KINDS, type Building } from '../route/routeFormat';
 import { createFacadeMaterial } from './facade';
+import { fineDetail } from './fineDetail';
+import { Mesher } from './mesher';
+import { appendRoofDetails } from './roofDetails';
+import { SURFACE, addSurfaces } from './surfaces';
 import { chunkKey, type Terrain } from './terrain';
+
+/** Wall colours the route tool gives houses in Austria without a colour in the map data (PLASTER in lib/buildings.ts). */
+const PLASTER = new Set([0xe8e0d0, 0xd9cdb5, 0xf0ebe0, 0xcfc6b8, 0xe3d3a8, 0xc9b9a0, 0xdcdcd6, 0xb8b0a4, 0xe6d6c0, 0xeadcc4]);
+/** Plaster as painted along the Danube: whites and creams, many yellows, some pink, green and light blue. */
+const PAINTS = [0xf2ede0, 0xe9d08e, 0xf0e2b4, 0xe4bfa0, 0xefe9dd, 0xc9d2b4, 0xe8d9b8, 0xe6c879, 0xdcc3b4, 0xc8d0d2, 0xf4efe4, 0xe0b48c];
+
+/** Colour of a building's walls. */
+export function wallPaint(b: Building): THREE.Color {
+  const known = b.kind === 'industrial' || !PLASTER.has(b.color);
+  const at = Math.abs(Math.round(b.rings[0][0] * 7.3 + b.rings[0][1] * 3.1));
+  if (known) return new THREE.Color(b.color);
+  const paint = new THREE.Color(PAINTS[at % PAINTS.length]);
+  // Tall blocks are painted paler than houses.
+  return b.top - b.base > 16 ? paint.lerp(new THREE.Color(0xe4ded0), 0.6) : paint;
+}
 
 /** Geometry arrays for one batch of buildings. */
 export interface BuildingArrays {
@@ -224,6 +243,9 @@ export function appendPitchedRoof(b: Building, color: THREE.Color, out: Building
   }
 }
 
+/** Roofs get parapets, chimneys and dormers up to this distance from the rowing path, metres. */
+const ROOF_DETAIL_RANGE = 450;
+
 /** Buildings whose ground rises more than this under their outline are left out. */
 export const MAX_GROUND_RANGE = 20;
 
@@ -252,6 +274,12 @@ export function buildBuildings(route: LoadedRoute, terrain: Terrain): THREE.Grou
   const { ortho } = route.meta;
   const chunkSize = terrain.chunks[0].size;
   const byChunk = new Map<string, BuildingArrays>();
+  const roofParts = new Map<string, Mesher>();
+  const path: Array<[number, number]> = [];
+  for (let d = 0; d <= route.path.length; d += 50) {
+    const p = route.path.poseAt(d);
+    path.push([p.x, p.z]);
+  }
   route.buildings.forEach((b) => {
     if (spansCliff(b, terrain.heightAt)) return;
     const outer = b.rings[0];
@@ -265,9 +293,21 @@ export function buildBuildings(route: LoadedRoute, terrain: Terrain): THREE.Grou
     cz /= outer.length / 2;
     const key = chunkKey(Math.floor((cz - ortho.minZ) / chunkSize), Math.floor((cx - ortho.minX) / chunkSize));
     if (!byChunk.has(key)) byChunk.set(key, emptyArrays());
-    appendBuilding(b, new THREE.Color(b.color), byChunk.get(key)!);
+    appendBuilding(b, wallPaint(b), byChunk.get(key)!);
+    if (path.some(([x, z]) => Math.hypot(x - cx, z - cz) < ROOF_DETAIL_RANGE)) {
+      if (!roofParts.has(key)) roofParts.set(key, new Mesher());
+      appendRoofDetails(b, roofParts.get(key)!, wallPaint(b));
+    }
   });
 
+  const detailMaterial = new THREE.MeshLambertMaterial({ vertexColors: true });
+  addSurfaces(detailMaterial);
+  for (const m of roofParts.values()) {
+    if (m.indices.length === 0) continue;
+    const mesh = new THREE.Mesh(m.geometry(false, SURFACE.plaster), detailMaterial);
+    mesh.name = 'roof details';
+    group.add(fineDetail(mesh, 280));
+  }
   const wallMaterial = createFacadeMaterial();
   for (const chunk of terrain.chunks) {
     const a = byChunk.get(chunk.key);

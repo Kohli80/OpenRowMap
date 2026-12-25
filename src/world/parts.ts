@@ -7,6 +7,7 @@ import { appendBullet, findBullets } from './bullet';
 import { addWallGrid } from './facade';
 import { findLofts, loftQuads, orient, roundedNormals, type Loft } from './loft';
 import { Mesher, type Ring, type Vec3 } from './mesher';
+import { SURFACE, addSurfaces } from './surfaces';
 
 // Detailed buildings from OSM building parts (add-london-test-route): walls, and the roof shapes of the
 // Simple 3D Buildings scheme, merged into one mesh per surface and map tile.
@@ -253,6 +254,7 @@ export function buildParts(route: Pick<LoadedRoute, 'parts'>): Parts {
   for (const kind of PART_SURFACES) {
     const m = kind === 'glass' ? new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 80, specular: 0x8899aa }) : new THREE.MeshLambertMaterial({ vertexColors: true });
     if (kind !== 'plain') addWallGrid(m, kind);
+    if (kind !== 'glass') addSurfaces(m);
     materials[kind] = m;
   }
   const tiles = new Map<string, Record<PartSurface, Mesher>>();
@@ -273,7 +275,7 @@ export function buildParts(route: Pick<LoadedRoute, 'parts'>): Parts {
   for (const t of tiles.values()) {
     for (const kind of PART_SURFACES) {
       if (t[kind].indices.length === 0) continue;
-      const mesh = new THREE.Mesh(t[kind].geometry(kind !== 'plain'), materials[kind]);
+      const mesh = new THREE.Mesh(t[kind].geometry(kind !== 'plain', SURFACE.stone), materials[kind]);
       mesh.matrixAutoUpdate = false;
       group.add(mesh);
       triangles += t[kind].indices.length / 3;

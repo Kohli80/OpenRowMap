@@ -292,13 +292,15 @@ describe('Linz-Ottensheim buildings', () => {  const dir = 'public/routes/linz-o
       return (h(c, r) * (1 - tx) + h(c + 1, r) * tx) * (1 - tz) + (h(c, r + 1) * (1 - tx) + h(c + 1, r + 1) * tx) * tz;
     };
     expect(route.buildings.length).toBe(meta.buildings!.count);
+    // Collected first: one expect per corner takes seconds when the computer is busy.
+    const wrong: unknown[] = [];
     for (const b of route.buildings) {
       const outer = b.rings[0];
       for (let i = 0; i < outer.length; i += 2) {
         const g = ground(outer[i], outer[i + 1]);
-        expect(b.base).toBeLessThanOrEqual(g + 0.1);
-        expect(b.top).toBeGreaterThan(g + 2);
+        if (!(b.base <= g + 0.1 && b.top > g + 2)) wrong.push({ x: outer[i], z: outer[i + 1], base: b.base, top: b.top, ground: g });
       }
     }
+    expect(wrong).toEqual([]);
   });
 });

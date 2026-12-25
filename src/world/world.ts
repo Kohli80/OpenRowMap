@@ -8,6 +8,7 @@ import { buildBuildings } from './buildings';
 import { buildParts } from './parts';
 import { buildQuay } from './quay';
 import { buildCrossings } from './crossings';
+import { FINE_LAYER } from './fineDetail';
 import { buildLandmarks } from './landmarks';
 import { ChaseCamera } from './chaseCamera';
 import { decodeRower, type RowerModel } from './rowerFormat';
@@ -16,6 +17,7 @@ import { OrthoStreamer, loadImageTexture } from './orthoStreamer';
 import { QUALITY_SETTINGS, type QualityLevel } from './quality';
 import { BASE_FOG, HORIZON_COLOR, MOODS, SUN_COLOR, SUN_DIRECTION, installHaze, setMoodColours, type LightMood } from './atmosphere';
 import { buildBirds } from './birds';
+import { loadSurfaces, setSurfaceWater } from './surfaces';
 import { buildCyclists } from './cyclists';
 import { buildSky, setSkyTime } from './sky';
 import { buildTerrain } from './terrain';
@@ -69,6 +71,7 @@ export interface WorldOptions {
 export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute, options: WorldOptions): Promise<World> {
   const rowerModel = loadRower();
   const waveTables = loadWaves();
+  const surfaces = loadSurfaces(`${import.meta.env.BASE_URL}textures/surfaces.jpg`).catch((err: unknown) => console.warn(err));
   let level = options.quality;
   let quality = QUALITY_SETTINGS[level];
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -144,6 +147,8 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
   const birds = buildBirds(route);
   const cyclists = buildCyclists(route.cyclePaths, terrain.heightAt);
   scene.add(ships.group, birds.group, cyclists.group);
+
+  await surfaces;
 
   const camera = new THREE.PerspectiveCamera(55, 1, 0.5, FAR);
   const chase = new ChaseCamera(camera);
@@ -248,6 +253,7 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
       bank?.update(pose.x, pose.z, time);
       // Far below, so the ground shows no riprap in a city.
       setBankWaterLevel(quay ? -1e4 : pose.y);
+      setSurfaceWater(pose.y, time);
       trees.setTime(time);
       boat.group.position.set(pose.x, pose.y + 0.02 * Math.sin(time * 2.1), pose.z);
       boat.group.rotation.y = pose.heading;
@@ -258,6 +264,7 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
       } else chase.update(pose, dt);
       sky.position.copy(camera.position);
       setSkyTime(sky, time);
+      camera.layers.enable(FINE_LAYER);
       camera.updateMatrixWorld();
       water.update(time, renderer, scene, camera, pose.y, {
         before: () => trees.setMaxDistance(REFLECTED_TREES),

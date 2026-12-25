@@ -6,6 +6,7 @@ import type { Landmark, Tower } from '../route/routeFormat';
 import { addWallGrid } from './facade';
 import { Frame, appendMariendom, appendPoestling, clock, opening } from './greatChurches';
 import { Mesher, type Ring, type Vec3 } from './mesher';
+import { SURFACE, addSurfaces } from './surfaces';
 
 // Colours (add-linz-landmarks L5).
 const GLASS = new THREE.Color(0x7f98a6);
@@ -349,13 +350,14 @@ export function buildLandmarks(route: LoadedRoute): Landmarks {
   const archMaterial = new THREE.MeshLambertMaterial({ vertexColors: true });
   addWallGrid(archMaterial, 'church');
   const plain = new THREE.MeshLambertMaterial({ vertexColors: true });
+  for (const m of [windowMaterial, archMaterial, plain]) addSurfaces(m);
   const materials = { opaque: plain, glass: glassMaterial, windows: windowMaterial, arches: archMaterial, glow: glowMaterial, detail: plain };
   let triangles = 0;
   const details: THREE.Mesh[] = [];
   for (const t of tiles.values()) {
     for (const kind of kinds) {
       if (t[kind].indices.length === 0) continue;
-      const mesh = new THREE.Mesh(t[kind].geometry(kind !== 'opaque' && kind !== 'detail'), materials[kind]);
+      const mesh = new THREE.Mesh(t[kind].geometry(kind !== 'opaque' && kind !== 'detail', SURFACE.plaster), materials[kind]);
       mesh.matrixAutoUpdate = false;
       group.add(mesh);
       triangles += t[kind].indices.length / 3;

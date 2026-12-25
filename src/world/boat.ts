@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { ANKLE, FOOT_ANGLE, HIP_HEIGHT, buildRower, seatZ, type Handle } from './rower';
 import type { RowerModel } from './rowerFormat';
+import { SURFACE, addSurfaces } from './surfaces';
 import { BLADE_LEVER, type OarPose } from './strokeAnimator';
 
 // A racing single: about 8.2 m long and hardly wider than the rower. Lengths in metres.
@@ -241,7 +242,10 @@ export function buildBoat(model: RowerModel): Boat {
   const group = new THREE.Group();
   group.name = 'boat';
   const glossy = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 90, specular: 0x777777, side: THREE.DoubleSide });
+  // Lacquer and carbon mirror the sky at flat angles, and the waves throw light on the hull.
+  addSurfaces(glossy, true);
   const add = (g: THREE.BufferGeometry, parent: THREE.Object3D = group) => {
+    g.setAttribute('surface', new THREE.BufferAttribute(new Uint8Array(g.getAttribute('position').count).fill(SURFACE.lacquer), 1));
     const mesh = new THREE.Mesh(g, glossy);
     parent.add(mesh);
     return mesh;

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Crossing } from '../route/routeFormat';
 import { Mesher, type Vec3 } from './mesher';
+import { SURFACE, surfaceOf } from './surfaces';
 
 // The Thames bridges (add-london-test-route). Each is one straight crossing whose points run from bank to
 // bank; `params` say where the water begins and ends along it (w0, w1, metres) and give colours and spans.
@@ -129,6 +130,7 @@ function deckArch(m: Mesher, a: Axis, p: Record<string, number>): void {
   const trim = new THREE.Color(p.trim ?? p.color ?? 0xb9b2a2);
   const stone = new THREE.Color(p.stone ?? 0xb9b2a2);
   const under = color.clone().multiplyScalar(0.6);
+  const iron = surfaceOf(color, SURFACE.stone) === SURFACE.steel;
   const crown = p.crown ?? 1.6;
   const spring = a.water + (p.spring ?? 2);
   const reach = a.half + (p.reach ?? 0.8);
@@ -160,6 +162,15 @@ function deckArch(m: Mesher, a: Axis, p: Record<string, number>): void {
         if (p.ribs && k % 2 === 1) m.beam(a.at(xa, r, ya + h), a.at(xa, r, a.deck(xa) - 0.6), 0.3, trim);
       }
       m.face([a.at(xa, -a.half, ya), a.at(xb, -a.half, yb), a.at(xb, a.half, yb), a.at(xa, a.half, ya)], [0, -1, 0], under);
+      if (iron) {
+        // Iron arches are rows of ribs with bracing between them.
+        const ribs = Math.max(3, Math.round(a.half / 1.9));
+        for (let j = 0; j <= ribs; j++) {
+          const v = -a.half + 0.4 + ((2 * a.half - 0.8) * j) / ribs;
+          m.beam(a.at(xa, v, ya - 0.3), a.at(xb, v, yb - 0.3), 0.6, color);
+        }
+        if (k > 0) m.beam(a.at(xa, -a.half + 0.4, ya - 0.25), a.at(xa, a.half - 0.4, ya - 0.25), 0.3, color);
+      }
     }
     if (i < spans - 1) {
       pier(m, a, end, thick, reach, a.water - 4, spring + 0.4, stone);
@@ -187,6 +198,12 @@ function beam(m: Mesher, a: Axis, p: Record<string, number>): void {
   const depth = p.depth ?? 2.6;
   parapet(m, a, depth, 1.2, color);
   m.face([a.at(0, -a.half, a.deck(0) - depth), a.at(a.length, -a.half, a.deck(a.length) - depth), a.at(a.length, a.half, a.deck(a.length) - depth), a.at(0, a.half, a.deck(0) - depth)], [0, -1, 0], IRON);
+  // Main girders and cross beams under the deck.
+  for (let k = 0; k < 6; k++) {
+    const v = -a.half + 1 + ((2 * a.half - 2) * k) / 5;
+    m.beam(a.at(0, v, a.deck(0) - depth - 0.35), a.at(a.length, v, a.deck(a.length) - depth - 0.35), 0.7, color);
+  }
+  for (let t = 5; t < a.length; t += 10) m.beam(a.at(t, -a.half + 1, a.deck(t) - depth - 0.2), a.at(t, a.half - 1, a.deck(t) - depth - 0.2), 0.4, color);
   for (let t = 4; t < a.length; t += 4) for (const s of [-1, 1]) m.beam(a.at(t, s * (a.half + 0.3), a.deck(t) - depth), a.at(t, s * (a.half + 0.3), a.deck(t) + 1), 0.25, color);
   const cols = p.cols ?? 5;
   for (const t of pierPlaces(a.w0, a.w1, p, spans)) {

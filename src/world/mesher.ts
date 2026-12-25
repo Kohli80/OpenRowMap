@@ -1,5 +1,6 @@
 import earcut from 'earcut';
 import * as THREE from 'three';
+import { SURFACE, surfaceOf } from './surfaces';
 
 export type Vec3 = [number, number, number];
 export type Ring = Array<[number, number]>;
@@ -26,6 +27,9 @@ export class Mesher {
   readonly indices: number[] = [];
   /** Per vertex: metres along the wall and height, for the facade patterns (addWallGrid). */
   readonly grid: number[] = [];
+  /** Surface of the faces added from now on; -1 leaves it to their colour. */
+  surface = -1;
+  private readonly surfaces: number[] = [];
 
   get vertexCount(): number {
     return this.positions.length / 3;
@@ -51,6 +55,7 @@ export class Mesher {
       if (normals) this.normals.push(...normals[i]);
       else this.normals.push(nx / len, ny / len, nz / len);
       this.colors.push(color.r, color.g, color.b);
+      this.surfaces.push(this.surface);
       if (grid) this.grid.push(...grid[i]);
       else this.grid.push((-nz * p[0] + nx * p[2]) / across, p[1]);
     });
@@ -167,12 +172,24 @@ export class Mesher {
     }
   }
 
-  /** `withGrid` for materials with a facade pattern (addWallGrid). */
-  geometry(withGrid = false): THREE.BufferGeometry {
+  /**
+   * `withGrid` for materials with a facade pattern (addWallGrid). Each face gets a surface by its colour (surfaceOf);
+   * `masonry` is that of its light walls, `deck` for ships.
+   */
+  geometry(withGrid = false, masonry: number = SURFACE.concrete, deck = false): THREE.BufferGeometry {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.positions, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(this.normals, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.colors, 3));
+    const surfaces = new Uint8Array(this.vertexCount);
+    let guess = -1;
+    for (let v = 0; v < surfaces.length; v++) {
+      const [r, g2, b] = [this.colors[v * 3], this.colors[v * 3 + 1], this.colors[v * 3 + 2]];
+      const same = v > 0 && r === this.colors[v * 3 - 3] && g2 === this.colors[v * 3 - 2] && b === this.colors[v * 3 - 1];
+      if (!same) guess = surfaceOf({ r, g: g2, b }, masonry, deck);
+      surfaces[v] = this.surfaces[v] < 0 ? guess : this.surfaces[v];
+    }
+    g.setAttribute('surface', new THREE.BufferAttribute(surfaces, 1));
     if (withGrid) g.setAttribute('wallGrid', new THREE.Float32BufferAttribute(this.grid, 2));
     g.setIndex(this.indices);
     g.computeBoundingSphere();

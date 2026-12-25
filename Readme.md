@@ -112,6 +112,10 @@ npm run build:route -- linz-ottensheim
 
 `npm run build:rower` creates the rower's body, `public/models/rower.bin`. It is only needed to change the body or the clothes (`SHAPES` and `COLOURS` in [tools/build-rower/build.ts](tools/build-rower/build.ts)). The body comes from the bundled assets of [MakeHuman](https://github.com/makehumancommunity/makehuman), released under CC0 1.0; downloads are cached in `tools/build-rower/cache/`. The stroke is in `src/world/rower.ts`, the ships are in `src/world/shipModels.ts`.
 
+### Surfaces
+
+`npm run build:surfaces` creates `public/textures/surfaces.jpg`: eight photo-scanned surfaces (plaster, brick, concrete, stone, steel, sheet metal, wood, roof tiles) from [Poly Haven](https://polyhaven.com), released under CC0. Red and green hold the relief, blue the brightness, so walls, bridges and ships keep their own colours. The list is in [src/world/surfaceList.ts](src/world/surfaceList.ts), the shader in `src/world/surfaces.ts`; downloads are cached in `tools/build-surfaces/cache/`. Roof details (`src/world/roofDetails.ts`) and bridge railings are drawn only nearby and not in the water's mirror (`src/world/fineDetail.ts`).
+
 ### City route: the Thames in London
 
 `london-thames` runs 4.1 km from 100 m before Westminster Bridge to 100 m after Tower Bridge, under eleven bridges. It has its own build, because the sights matter more here than the landscape and there is no laser scan or free aerial photo in it:
@@ -138,6 +142,7 @@ Data sources:
 | London: buildings, river, roads, trees, parks | OpenStreetMap via the Overpass API | © OpenStreetMap contributors, ODbL |
 | London: elevation | [Terrain Tiles on AWS](https://registry.opendata.aws/terrain-tiles/) (Mapzen), Terrarium tiles at zoom 14 | contains Environment Agency information © Environment Agency and database right |
 | Elevation | [Terrain Tiles on AWS](https://registry.opendata.aws/terrain-tiles/) (Mapzen), Terrarium tiles at zoom 13. In Austria they are based on the DGM Österreich (10 m). | © offene Daten Österreichs – Digitales Geländemodell (DGM) Österreich, CC BY 3.0 AT |
+| Surfaces of walls, bridges and ships | [Poly Haven](https://polyhaven.com) | CC0 1.0 |
 
 The attribution is stored in `route.json` and shown in the app.
 

@@ -3,6 +3,7 @@ import type { LoadedRoute } from '../route/route';
 import type { RouteMeta } from '../route/routeFormat';
 import { Mesher } from './mesher';
 import { CURRENT } from './ripples';
+import { SURFACE, addSurfaces } from './surfaces';
 import { appendBarge, appendCruiser, appendMotorboat } from './shipModels';
 
 // Ships on the river (improve-water-sky-and-life). Each kind keeps its own lane beside the rowing path, so
@@ -183,6 +184,9 @@ export function shipModel(kind: ShipKind): Mesher {
   return m;
 }
 
+/** How rusty and dented each kind is, 0 to 1. */
+const WEAR: Record<ShipKind, number> = { barge: 1, cruiser: 0.25, motorboat: 0 };
+
 export interface Ships {
   group: THREE.Group;
   /** Moves the ships; returns those under way, for their wakes. */
@@ -192,10 +196,11 @@ export interface Ships {
 export function buildShips(route: LoadedRoute): Ships {
   const group = new THREE.Group();
   group.name = 'ships';
-  const material = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 40, specular: 0x2a2d30 });
   const meshes = new Map<ShipKind, THREE.Mesh>();
   for (const kind of SHIP_KINDS) {
-    const mesh = new THREE.Mesh(shipModel(kind).geometry(), material);
+    const material = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 40, specular: 0x2a2d30 });
+    addSurfaces(material, true, WEAR[kind]);
+    const mesh = new THREE.Mesh(shipModel(kind).geometry(false, SURFACE.steel, true), material);
     mesh.visible = false;
     meshes.set(kind, mesh);
     group.add(mesh);

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLASS_SKY_GLSL, glassSkyUniforms } from './atmosphere';
+import { SURFACE, SURFACE_GLSL, surfaceUniforms } from './surfaces';
 
 // Wall material with windows, shaded bases and inside corners (add-realistic-buildings D4, D5).
 // A Lambert material with vertex colours, extended in its shaders, so lighting and fog stay
@@ -31,7 +32,8 @@ varying vec4 vFacade;
 varying vec2 vCorner;
 varying vec3 vGlassPos;
 varying vec3 vGlassNormal;
-${GLASS_SKY_GLSL}
+${GLASS_SKY_GLSL}${SURFACE_GLSL}
+uniform mat3 normalMatrix;
 // 1 inside [a, b], 0 outside, with an edge about one pixel wide.
 float band(float x, float a, float b, float aa) {
   return smoothstep(a - aa, a + aa, x) * (1.0 - smoothstep(b - aa, b + aa, x));
@@ -41,6 +43,7 @@ float band(float x, float a, float b, float aa) {
 const fragmentBody = /* glsl */ `
 float glassPart = 0.0;
 float glassTone = 0.0;
+vec3 wallTilt = vec3(0.0);
 {
   float storeyH = vFacade.x;
   float kind = floor(vFacade.y + 0.001);
@@ -60,6 +63,32 @@ float glassTone = 0.0;
   float cy = fract(uv.y / storeyH);
   float storey = floor(uv.y / storeyH);
   float has = (wallLen > 1.5 && kind != 4.0) ? 1.0 : 0.0;
+  float storeys = floor(wallH / storeyH + 0.5);
+  float column = floor(uv.x / cellW);
+  // Ways of building: offices with bands of windows, blocks of flats with balconies, old houses with ornament.
+  bool office = kind == 2.0 && storeys > 3.5 && seed > 0.3;
+  bool flats = !office && storeys > 4.5 && (kind == 0.0 || kind == 6.0) && fract(seed * 17.3) > 0.35;
+  bool old = !office && !flats && (kind == 0.0 || kind == 2.0 || kind == 6.0) && storeys > 1.5 && storeys < 6.5 && fract(seed * 23.9) > 0.35;
+  // Every second or third cell of a block of flats is a loggia, in upright rows.
+  bool balcony = flats && storey > 0.5 && wallLen > 9.0 && mod(column, seed > 0.7 ? 3.0 : 2.0) == 1.0;
+
+  // The wall itself: brick where it is red, metal sheets or concrete on halls, else plaster.
+  float code = kind == 3.0 || kind == 4.0 ? (seed > 0.35 ? ${SURFACE.sheet}.0 : ${SURFACE.concrete}.0) : ${SURFACE.plaster}.0;
+  if (kind != 3.0 && wall.r > 1.9 * wall.b && wall.r > 1.4 * wall.g) code = ${SURFACE.brick}.0;
+  else if (flats && wallH > 24.0) code = ${SURFACE.concrete}.0;
+  vec2 uvX = dFdx(uv);
+  vec2 uvY = dFdy(uv);
+  vec3 surf = surfaceAt(code, uv, uvX, uvY);
+  wall *= mix(1.0, surf.z, 0.8);
+  // Direction of growing uv.x along the wall.
+  vec3 along = normalize(cross(vec3(0.0, 1.0, 0.0), vGlassNormal));
+  vec3 stepX = dFdx(vGlassPos);
+  vec3 stepY = dFdy(vGlassPos);
+  along *= dot(stepX, along) * uvX.x + dot(stepY, along) * uvY.x < 0.0 ? -1.0 : 1.0;
+  wallTilt = (along * surf.x + vec3(0.0, surf.y, 0.0)) * 0.8;
+  // Rain streaks and uneven ageing.
+  float streak = texture2D(skyNoise, vec2(uv.x * 0.02 + seed, uv.y * 0.0015)).r;
+  wall *= 1.09 - 0.12 * smoothstep(0.45, 0.85, streak) - 0.12 * (texture2D(skyNoise, uv * 0.0025 + seed).r - 0.5);
 
   if (kind == 3.0) {
     // Industrial: on some buildings one band of windows high up, no storey rows.
@@ -81,6 +110,17 @@ float glassTone = 0.0;
     winW = 0.8;
     bottom = 0.08;
     winH = 0.65;
+  } else if (office) {
+    winW = 0.95;
+    winH = 0.52;
+  } else if (balcony) {
+    winW = 0.82;
+    bottom = 0.03;
+    winH = 0.78;
+  } else if (old) {
+    winW = 0.36;
+    winH = 0.56;
+    bottom = 0.24;
   }
   // No windows below the ground or above the eaves (gable ends stay plain).
   has *= step(0.2, uv.y) * step(uv.y, wallH - 0.3);
@@ -92,6 +132,16 @@ float glassTone = 0.0;
   float cx = fract(uv.x / cellW);
   float win = band(cx, 0.5 - 0.5 * winW, 0.5 + 0.5 * winW, aa.x) * band(cy, bottom, bottom + winH, aa.y) * has;
 
+  // The window lies back in the wall: its head and one jamb throw a shadow on it, as far as the sun stands.
+  float sunN = dot(skySunDirection, vGlassNormal);
+  float depth = balcony ? 1.1 : 0.2;
+  vec2 throwOf = sunN > 0.05 ? min(vec2(dot(skySunDirection, along), skySunDirection.y) / sunN * depth, vec2(cellW, rowH)) : vec2(0.0);
+  float fromTop = (bottom + winH - cy) * rowH;
+  float fromSide = throwOf.x > 0.0 ? (0.5 + 0.5 * winW - cx) * cellW : (cx - 0.5 + 0.5 * winW) * cellW;
+  float shadow = max(1.0 - smoothstep(throwOf.y - fw.y, throwOf.y + fw.y, fromTop), 1.0 - smoothstep(abs(throwOf.x) - fw.x, abs(throwOf.x) + fw.x, fromSide));
+  // In the shade the upper edge is still darker, as less sky reaches it.
+  shadow = sunN > 0.05 ? shadow : 0.6 * (1.0 - smoothstep(0.0, depth * 1.5, fromTop));
+
   // Glass: dark, a little lighter towards the top of each pane where it reflects the sky.
   vec3 glass = mix(vec3(0.12, 0.15, 0.18), vec3(0.14, 0.17, 0.15), fract(seed * 11.7));
   glass += vec3(0.08, 0.10, 0.12) * clamp((cy - bottom) / max(winH, 0.01), 0.0, 1.0);
@@ -99,28 +149,65 @@ float glassTone = 0.0;
   float pane = fract(sin(dot(vec2(floor(uv.x / cellW), kind == 3.0 ? 0.0 : storey), vec2(12.9898, 78.233)) + seed * 40.0) * 43758.5453);
   glass = mix(glass, vec3(0.34, 0.43, 0.52), 0.6 * smoothstep(0.45, 1.0, pane));
   glass = mix(glass, vec3(0.5, 0.47, 0.4), (1.0 - step(0.16, pane)) * 0.55);
+  // Blinds let down part of the way behind some panes.
+  float blind = step(0.72, fract(pane * 9.7)) * step(fromTop, rowH * winH * fract(pane * 5.1) * 0.8);
+  glass = mix(glass, vec3(0.55, 0.54, 0.5), blind * 0.6);
   // Frame around the opening and a bar down its middle, a sill below.
   float fx = 0.09 / cellW;
   float fy = 0.09 / rowH;
   float opening = band(cx, 0.5 - 0.5 * winW - fx, 0.5 + 0.5 * winW + fx, aa.x) * band(cy, bottom - fy * 1.6, bottom + winH + fy, aa.y) * has;
-  float bar = band(cx, 0.5 - fx * 0.35, 0.5 + fx * 0.35, aa.x) * step(seed, 0.75);
+  float bar = band(cx, 0.5 - fx * 0.35, 0.5 + fx * 0.35, aa.x) * (office ? 1.0 : step(seed, 0.75));
+  if (old) bar = max(bar, band(cy, bottom + winH * 0.66, bottom + winH * 0.66 + fy * 0.5, aa.y));
   vec3 frame = mix(vec3(0.78, 0.76, 0.72), wall * 0.62, step(0.7, fract(seed * 5.3)));
   // A cornice above the ground floor on some houses, and the shadow line under the eaves on all.
   if (kind != 3.0 && kind != 4.0) {
     float line = band(uv.y, storeyH - 0.12, storeyH + 0.12, fw.y) * step(0.45, fract(seed * 9.1)) * step(storeyH * 1.5, wallH);
     wall *= 1.0 + 0.12 * line;
+    // Shadow of the sill and of the window head's moulding.
+    float under = band(cx, 0.5 - 0.5 * winW - fx, 0.5 + 0.5 * winW + fx, aa.x) * band(cy, bottom - 0.42 / rowH, bottom - fy * 1.6, aa.y) * has;
+    wall *= 1.0 - 0.2 * under;
+    if (old) {
+      // Surrounds and a small roof over each window, a belt between the storeys, blocks at the foot and the corners.
+      float surround = band(cx, 0.5 - 0.5 * winW - 0.26 / cellW, 0.5 + 0.5 * winW + 0.26 / cellW, aa.x) * band(cy, bottom - 0.14 / rowH, bottom + winH + 0.26 / rowH, aa.y) * has;
+      float hood = band(cx, 0.5 - 0.5 * winW - 0.4 / cellW, 0.5 + 0.5 * winW + 0.4 / cellW, aa.x) * band(cy, bottom + winH + 0.26 / rowH, bottom + winH + 0.44 / rowH, aa.y) * has * step(0.5, storey);
+      vec3 trim = mix(wall, vec3(0.8, 0.78, 0.72), 0.55);
+      wall = mix(wall, trim, max(surround, hood));
+      wall *= 1.0 - 0.22 * band(cy, bottom + winH + 0.18 / rowH, bottom + winH + 0.26 / rowH, aa.y) * step(0.01, surround + hood);
+      float belt = band(cy, 0.0, 0.2 / rowH, aa.y) * step(0.5, storey) * step(uv.y, wallH);
+      wall = mix(wall, trim, belt * 0.8);
+      wall *= 1.0 - 0.18 * band(cy, 1.0 - 0.14 / rowH, 1.0, aa.y) * step(uv.y, wallH - storeyH * 0.5);
+      float block = 1.0 - band(fract(uv.y / 0.55), 0.09, 0.91, fw.y / 0.55);
+      float quoin = max(step(uv.y, storeyH * 0.9), 1.0 - step(0.6, min(uv.x, wallLen - uv.x)));
+      wall *= 1.0 - 0.16 * block * quoin * smoothstep(0.35, 0.12, fw.y) * step(uv.y, wallH - 0.6);
+    } else if (office) {
+      // Panels: joints between the bands of windows.
+      wall *= 1.0 - 0.2 * (1.0 - band(cx, 0.01, 0.99, aa.x)) * smoothstep(0.3, 0.1, fw.x);
+    } else if (flats) {
+      // Edges of the floors.
+      wall *= 1.0 - 0.13 * (1.0 - band(cy, 0.012, 0.988, aa.y));
+    }
     wall *= 1.0 - 0.3 * smoothstep(wallH - 0.55, wallH - 0.05, uv.y) * (1.0 - smoothstep(wallH, wallH + 0.1, uv.y));
   } else {
-    // Metal sheets: fine ribs close up and joints every 6 m.
-    float ribs = smoothstep(0.25, 0.06, fw.x);
-    wall *= 1.0 + 0.09 * sin(uv.x * 15.7) * ribs;
+    // Joints every 6 m.
     wall *= 1.0 - 0.18 * band(fract(uv.x / 6.0), 0.0, 0.012, fw.x / 6.0);
   }
+  frame *= 1.0 - 0.45 * shadow * win;
+  glass *= 1.0 - 0.45 * shadow;
   vec3 detail = mix(mix(wall, frame, opening), mix(glass, frame, bar), win);
+  if (balcony && has > 0.5) {
+    // Floor slab and parapet in front of the loggia; between the two one looks into the shade.
+    float wide = band(cx, 0.03, 0.97, aa.x);
+    float rail = band(cy, 0.0, 1.05 / rowH, aa.y) * wide;
+    vec3 front = seed > 0.55 ? mix(wall * 1.12, vec3(0.7), 0.3) : mix(glass, vec3(0.42, 0.5, 0.53), 0.75);
+    detail = mix(detail * mix(1.0, 0.8, wide), front, rail);
+    detail = mix(detail, vec3(0.62, 0.61, 0.58), (1.0 - band(cy, 0.16 / rowH, 1.0 - 0.02, aa.y)) * wide);
+    win *= 1.0 - rail;
+  }
   vec3 average = mix(wall, glass, winW * winH * 0.8 * has);
+  wallTilt *= 1.0 - win * vis;
   diffuseColor.rgb = mix(average, detail, vis);
   // Curtained panes mirror less.
-  glassPart = mix(winW * winH * 0.6 * has, win * (1.0 - bar) * (0.45 + 0.55 * step(0.16, pane)), vis);
+  glassPart = mix(winW * winH * 0.6 * has, win * (1.0 - bar) * (0.45 + 0.55 * step(0.16, pane)) * (1.0 - 0.6 * blind) * (1.0 - 0.35 * shadow), vis);
   glassTone = pane * vis;
 
   // Darker towards the ground and into inside corners.
@@ -155,10 +242,11 @@ export function createFacadeMaterial(): THREE.MeshLambertMaterial {
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${fragmentHead}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n${fragmentBody}`)
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(normal + normalMatrix * wallTilt);')
       .replace('#include <opaque_fragment>', mirrorBody('glassPart', 'glassTone', 0.12, 'vGlassPos', 'vGlassNormal'));
-    Object.assign(shader.uniforms, glassSkyUniforms());
+    Object.assign(shader.uniforms, glassSkyUniforms(), surfaceUniforms());
   };
-  material.customProgramCacheKey = () => 'facade-v3';
+  material.customProgramCacheKey = () => 'facade-v5';
   return material;
 }
 

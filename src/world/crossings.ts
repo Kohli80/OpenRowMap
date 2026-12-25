@@ -5,13 +5,21 @@ import { CITY_BRIDGE_STYLES, type Building, type Crossing } from '../route/route
 import { appendBridgeStructures } from './bridgeStyles';
 import { appendCityBridge } from './cityBridges';
 import { appendBuilding, emptyArrays } from './buildings';
-import { Mesher } from './mesher';
+import { fineDetail } from './fineDetail';
+import { Mesher, type Vec3 } from './mesher';
+import { SURFACE, addSurfaces } from './surfaces';
 
 const isCity = (c: Crossing) => (CITY_BRIDGE_STYLES as readonly (string | undefined)[]).includes(c.style);
 
 const DECK_THICKNESS = 1.6;
 const RAILING_HEIGHT = 1.1;
-const RAILING_WIDTH = 0.25;
+const RAILING_WIDTH = 0.12;
+/** Metres between the posts of railings, and between the girders and the cross beams under a deck. */
+const POST_SPACING = 2.5;
+/** Railings and girders are drawn up to this far from the end of a bridge, metres. */
+const DECK_DETAIL_RANGE = 500;
+const GIRDER_SPACING = 3.2;
+const CROSS_SPACING = 9;
 const PIER_SPACING = 60;
 const PIER_LENGTH = 3;
 /** No pier closer than this to the rowing path, so the boat never rows into one. */
@@ -21,6 +29,7 @@ const WALL_DEPTH = 4;
 
 const CONCRETE = new THREE.Color(0xb8b4aa);
 const RAILING = new THREE.Color(0x5d6266);
+const KERB = new THREE.Color(0xc7c3b8);
 const DAM = new THREE.Color(0xa9a59b);
 
 /** A box from a to b (centre line at the top surface heights ya, yb), `width` across, `depth` down. */
@@ -55,6 +64,7 @@ function colored(g: THREE.BufferGeometry, c: THREE.Color): THREE.BufferGeometry 
   const colors = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) colors.set([c.r, c.g, c.b], i * 3);
   geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  geo.setAttribute('surface', new THREE.BufferAttribute(new Uint8Array(n).fill(SURFACE.concrete), 1));
   geo.deleteAttribute('uv');
   return geo;
 }
@@ -88,6 +98,38 @@ export function pierPositions(
   return out;
 }
 
+/**
+ * What belongs to a straight piece of deck: an overhanging kerb, railings one can see through, and below the slab
+ * girders with cross beams, which one looks at when rowing under the bridge.
+ */
+export function appendDeckDetails(m: Mesher, a: Vec3, b: Vec3, width: number): void {
+  const [dx, dy, dz] = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+  const len = Math.hypot(dx, dz);
+  if (len < 0.5) return;
+  const [ux, uz] = [dx / len, dz / len];
+  const at = (t: number, v: number, up: number): Vec3 => [a[0] + ux * t - uz * v, a[1] + (dy * t) / len + up, a[2] + uz * t + ux * v];
+  const half = width / 2;
+  for (const s of [-1, 1]) {
+    const v = s * (half + 0.1);
+    m.beam(at(0, v, -0.05), at(len, v, -0.05), 0.42, KERB);
+    const rail = s * (half - RAILING_WIDTH / 2);
+    m.beam(at(0, rail, RAILING_HEIGHT), at(len, rail, RAILING_HEIGHT), RAILING_WIDTH, RAILING);
+    for (const up of [0.35, 0.6, 0.85]) m.beam(at(0, rail, up), at(len, rail, up), 0.05, RAILING);
+    const posts = Math.max(1, Math.round(len / POST_SPACING));
+    for (let i = 0; i < posts; i++) m.beam(at((i / posts) * len, rail, 0), at((i / posts) * len, rail, RAILING_HEIGHT), 0.1, RAILING);
+  }
+  // Narrow footbridges are slabs only.
+  if (width < 4.5) return;
+  const ribs = Math.max(2, Math.round((width - 1.2) / GIRDER_SPACING) + 1);
+  for (let i = 0; i < ribs; i++) {
+    const v = -half + 0.6 + ((width - 1.2) * i) / (ribs - 1);
+    m.beam(at(0, v, -DECK_THICKNESS - 0.3), at(len, v, -DECK_THICKNESS - 0.3), 0.7, GIRDER);
+  }
+  const cross = Math.floor(len / CROSS_SPACING);
+  for (let i = 0; i <= cross; i++) m.beam(at(((i + 0.5) / (cross + 1)) * len, -half + 0.6, -DECK_THICKNESS - 0.15), at(((i + 0.5) / (cross + 1)) * len, half - 0.6, -DECK_THICKNESS - 0.15), 0.4, GIRDER);
+}
+const GIRDER = new THREE.Color(0xa8a398);
+
 /** Bridges, weirs and dams across the river as simple solids (design R6). */
 export function buildCrossings(route: LoadedRoute, groundAt: (x: number, z: number) => number): THREE.Group {
   const group = new THREE.Group();
@@ -105,10 +147,14 @@ export function buildCrossings(route: LoadedRoute, groundAt: (x: number, z: numb
   const parts: THREE.BufferGeometry[] = [];
   const dams = emptyArrays();
   const structures = new Mesher();
+  const cities = new Mesher();
+  const details: Mesher[] = [];
   for (const c of route.crossings) {
     const city = isCity(c);
-    if (city) appendCityBridge(structures, c);
+    if (city) appendCityBridge(cities, c);
     if (c.style === 'columns') continue;
+    const detail = new Mesher();
+    details.push(detail);
     if (c.area) {
       const dam: Building = {
         base: c.waterLevel - WALL_DEPTH,
@@ -131,14 +177,7 @@ export function buildCrossings(route: LoadedRoute, groundAt: (x: number, z: numb
         const deck = boxAlong(ax, ha, az, bx, hb, bz, c.width, DECK_THICKNESS);
         if (deck) parts.push(colored(deck, CONCRETE));
         if (city) continue;
-        // Railings on both edges.
-        const len = Math.hypot(bx - ax, bz - az) || 1;
-        const ox = (-(bz - az) / len) * (c.width / 2 - RAILING_WIDTH / 2);
-        const oz = ((bx - ax) / len) * (c.width / 2 - RAILING_WIDTH / 2);
-        for (const s of [1, -1]) {
-          const rail = boxAlong(ax + ox * s, ha + RAILING_HEIGHT, az + oz * s, bx + ox * s, hb + RAILING_HEIGHT, bz + oz * s, RAILING_WIDTH, RAILING_HEIGHT);
-          if (rail) parts.push(colored(rail, RAILING));
-        }
+        appendDeckDetails(detail, [ax, ha, az], [bx, hb, bz], c.width);
       } else {
         const wall = boxAlong(ax, ha, az, bx, hb, bz, c.width, ha - (c.waterLevel - WALL_DEPTH));
         if (wall) parts.push(colored(wall, DAM));
@@ -162,8 +201,11 @@ export function buildCrossings(route: LoadedRoute, groundAt: (x: number, z: numb
   }
 
   const material = new THREE.MeshLambertMaterial({ vertexColors: true });
+  addSurfaces(material);
   appendBridgeStructures(structures, route.crossings.filter((c) => !isCity(c)), groundAt, (x, z) => distanceToPath(x, z) > PIER_CLEARANCE);
   if (structures.indices.length > 0) group.add(new THREE.Mesh(structures.geometry(), material));
+  for (const m of details) if (m.indices.length > 0) group.add(fineDetail(new THREE.Mesh(m.geometry(), material), DECK_DETAIL_RANGE));
+  if (cities.indices.length > 0) group.add(new THREE.Mesh(cities.geometry(false, SURFACE.stone), material));
   if (parts.length > 0) {
     const merged = mergeGeometries(parts);
     if (merged) group.add(new THREE.Mesh(merged, material));
@@ -173,12 +215,14 @@ export function buildCrossings(route: LoadedRoute, groundAt: (x: number, z: numb
     walls.setAttribute('position', new THREE.Float32BufferAttribute(dams.wallPositions, 3));
     walls.setAttribute('normal', new THREE.Float32BufferAttribute(dams.wallNormals, 3));
     walls.setAttribute('color', new THREE.Float32BufferAttribute(dams.wallColors, 3));
+    walls.setAttribute('surface', new THREE.BufferAttribute(new Uint8Array(dams.wallPositions.length / 3).fill(SURFACE.concrete), 1));
     walls.setIndex(dams.wallIndices);
     const top = new THREE.BufferGeometry();
     top.setAttribute('position', new THREE.Float32BufferAttribute(dams.roofPositions, 3));
     const n = dams.roofPositions.length / 3;
     top.setAttribute('normal', new THREE.Float32BufferAttribute(new Array(n).fill([0, 1, 0]).flat(), 3));
     top.setAttribute('color', new THREE.Float32BufferAttribute(new Array(n).fill([DAM.r, DAM.g, DAM.b]).flat(), 3));
+    top.setAttribute('surface', new THREE.BufferAttribute(new Uint8Array(n).fill(SURFACE.concrete), 1));
     top.setIndex(dams.roofIndices);
     group.add(new THREE.Mesh(walls, material), new THREE.Mesh(top, material));
   }

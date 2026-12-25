@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { SURFACE, SURFACE_GLSL, surfaceUniforms } from './surfaces';
 
 /** Meadow detail (add-realistic-vegetation V7): strength, noise scales and the distance over which it fades out. */
 export const MEADOW = { strength: 0.25, fine: 1.2, coarse: 4, fadeStart: 20, fadeEnd: 160 } as const;
@@ -98,11 +99,12 @@ export function addMeadowDetail(material: THREE.MeshLambertMaterial): void {
     shader.uniforms.meadowNoise = { value: meadowNoiseTexture() };
     shader.uniforms.bankStones = { value: bankStoneTexture() };
     shader.uniforms.bankWater = waterLevel;
+    Object.assign(shader.uniforms, surfaceUniforms());
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float roof;\nvarying vec3 vMeadowPos;\nvarying vec3 vMeadowNormal;\nvarying float vRoof;')
       .replace('#include <project_vertex>', '#include <project_vertex>\nvMeadowPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvMeadowNormal = normal;\nvRoof = roof;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vMeadowPos;\nvarying vec3 vMeadowNormal;\nvarying float vRoof;\nuniform sampler2D meadowNoise;\nuniform sampler2D bankStones;\nuniform float bankWater;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vMeadowPos;\nvarying vec3 vMeadowNormal;\nvarying float vRoof;\nuniform sampler2D meadowNoise;\nuniform sampler2D bankStones;\nuniform float bankWater;' + SURFACE_GLSL)
       .replace(
         '#include <map_fragment>',
         [
@@ -119,6 +121,17 @@ export function addMeadowDetail(material: THREE.MeshLambertMaterial): void {
           `  float n = texture2D(meadowNoise, vMeadowPos.xz / ${(MEADOW.fine * NOISE_SIZE).toFixed(2)}).r * 0.55`,
           `    + texture2D(meadowNoise, vMeadowPos.xz / ${(MEADOW.coarse * NOISE_SIZE).toFixed(2)} + 0.37).r * 0.45;`,
           `  diffuseColor.rgb *= 1.0 + (n - 0.5) * 2.0 * ${MEADOW.strength.toFixed(3)} * green * meadowFade;`,
+          '}',
+          // Pitched roofs: rows of tiles running down the slope, over the photo of the roof.
+          'vec3 roofN = normalize(vMeadowNormal);',
+          'if (vRoof > 0.5 && roofN.y < 0.97) {',
+          '  vec2 down = normalize(roofN.xz);',
+          '  vec2 across = vec2(-down.y, down.x);',
+          '  vec3 roofX = dFdx(vMeadowPos);',
+          '  vec3 roofY = dFdy(vMeadowPos);',
+          '  vec2 st = vec2(dot(vMeadowPos.xz, across), dot(vMeadowPos.xz, down) / max(roofN.y, 0.3));',
+          `  vec3 tile = surfaceAt(${SURFACE.tiles}.0, st, vec2(dot(roofX.xz, across), dot(roofX.xz, down) / max(roofN.y, 0.3)), vec2(dot(roofY.xz, across), dot(roofY.xz, down) / max(roofN.y, 0.3)));`,
+          '  diffuseColor.rgb *= mix(1.0, tile.z, 0.8) * (1.0 + 0.35 * tile.x);',
           '}',
           // Steep ground: the photo, taken from above, is stretched there. Rock with grass and earth
           // instead, projected from the side (one lookup per axis, blended by the normal). Not on roofs.

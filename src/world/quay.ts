@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { LoadedRoute } from '../route/route';
 import { shoreSegments } from './bank';
 import { Mesher, type Vec3 } from './mesher';
+import { SURFACE, addSurfaces } from './surfaces';
 
 // Embankment walls along the water in a city (add-london-test-route), instead of stones and reeds.
 
@@ -40,7 +41,9 @@ export function buildQuay(route: Pick<LoadedRoute, 'water'>, top: number, height
     while (strip > 2 && heightAt(mx + nx * strip, mz + nz * strip) < level) strip /= 2;
     quad(PARAPET_WIDTH, top + 0.02, strip, top + 0.02, [0, 1, 0], PAVING);
   }
-  const mesh = new THREE.Mesh(m.geometry(), new THREE.MeshLambertMaterial({ vertexColors: true }));
+  const material = new THREE.MeshLambertMaterial({ vertexColors: true });
+  addSurfaces(material);
+  const mesh = new THREE.Mesh(m.geometry(false, SURFACE.stone), material);
   mesh.name = 'quay';
   mesh.matrixAutoUpdate = false;
   return mesh;

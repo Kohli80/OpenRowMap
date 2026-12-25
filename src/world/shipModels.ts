@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { Mesher, type Ring, type Vec3 } from './mesher';
+import { SURFACE } from './surfaces';
 
 // Models of the ships on the river, after photographs of motor barges, excursion ships and sport boats: waterline at
 // y = 0, bow at +z. All parts of a ship are merged, so each ship is one draw call.
@@ -8,7 +9,12 @@ const C = (hex: number) => new THREE.Color(hex);
 const WHITE = C(0xeceae4);
 const GLASS = C(0x1f2a33);
 const STEEL = C(0xb9bebe);
+const FRAME = C(0x8d9496);
 const DARK = C(0x26292c);
+const RUBBER = C(0x17181a);
+const SKIN = C(0xd2a07c);
+/** Behind the panes it is not equally dark: curtains, lamps, the view through to the other side. */
+const PANES = [GLASS, C(0x2a343a), C(0x1a242d), C(0x353a39), GLASS];
 
 /** Shape of a hull along its length; t runs from 0 at the stern to 1 at the bow. */
 interface Hull {
@@ -107,7 +113,12 @@ class Fitter {
     for (const s of [-1, 1]) for (let i = 0; i < count; i++) {
       const [a, b] = [z0 + i * step + gap / 2, z0 + (i + 1) * step - gap / 2];
       const x = s * (width / 2 + 0.025);
-      this.m.face([[x, y0, a], [x, y0, b], [x, y1, b], [x, y1, a]], [s, 0, 0], GLASS);
+      this.m.face([[x, y0, a], [x, y0, b], [x, y1, b], [x, y1, a]], [s, 0, 0], PANES[(i * 7 + (s > 0 ? 2 : 0)) % PANES.length]);
+      // Metal frame with rounded look: a bar on each side, and a drip edge above.
+      const e = Math.min(0.06, gap / 2.5);
+      for (const [za, zb, ya, yb] of [[a - e, a, y0 - e, y1 + e], [b, b + e, y0 - e, y1 + e], [a, b, y1, y1 + e], [a, b, y0 - e, y0]]) {
+        this.m.face([[x, ya, za], [x, ya, zb], [x, yb, zb], [x, yb, za]], [s, 0, 0], FRAME);
+      }
     }
   }
   /** Panes across the front (dir 1) or back (-1) of a cabin; `rake` leans them back over their height. */
@@ -130,6 +141,49 @@ class Fitter {
         this.m.beam([at(0), at(1), at(2)], [at(0), at(1) + height, at(2)], 0.05, color);
       }
     }
+  }
+  /** Round discs on both sides, such as portholes and tyres: a ring of colour `rim` around `inner`. */
+  discs(x: number, y: number, z: number, r: number, hole: number, rim: THREE.Color, inner: THREE.Color, thick = 0.03): void {
+    const n = 14;
+    for (const s of [-1, 1]) {
+      const p = (i: number, radius: number, out: number): Vec3 => [s * (x + out), y + radius * Math.sin((i / n) * 2 * Math.PI), z + radius * Math.cos((i / n) * 2 * Math.PI)];
+      for (let i = 0; i < n; i++) {
+        const a = ((i + 0.5) / n) * 2 * Math.PI;
+        this.m.face([p(i, hole, thick), p(i + 1, hole, thick), p(i + 1, r, thick), p(i, r, thick)], [s, 0, 0], rim);
+        this.m.face([p(i, r, 0), p(i + 1, r, 0), p(i + 1, r, thick), p(i, r, thick)], [0, Math.sin(a), Math.cos(a)], rim);
+      }
+      this.m.face(Array.from({ length: n }, (_, i) => p(i, hole, thick * 0.4)), [s, 0, 0], inner);
+    }
+  }
+  /** A cabin door with its frame and a small pane, on both sides. */
+  door(x: number, z: number, y0: number, color: THREE.Color): void {
+    for (const s of [-1, 1]) {
+      const at = (w: number, a: number, b: number, out: number, c: THREE.Color) =>
+        this.m.face([[s * (x + out), a, z - w], [s * (x + out), a, z + w], [s * (x + out), b, z + w], [s * (x + out), b, z - w]], [s, 0, 0], c);
+      at(0.45, y0, y0 + 2.05, 0.02, color);
+      at(0.22, y0 + 1.3, y0 + 1.8, 0.05, GLASS);
+    }
+  }
+  /** Someone on board looking towards `look` (0 is the bow): standing, or sitting on something 0.45 m high. */
+  person(x: number, y: number, z: number, look: number, sits: boolean, shirt: number, trousers: number, hair: number): void {
+    const { m } = this;
+    const [sin, cos] = [Math.sin(look), Math.cos(look)];
+    const at = (right: number, up: number, front: number): Vec3 => [x + right * cos + front * sin, y + up, z - right * sin + front * cos];
+    const hip = sits ? 0.5 : 0.88;
+    const [top, legs] = [C(shirt), C(trousers)];
+    m.surface = SURFACE.cloth;
+    for (const s of [-1, 1]) {
+      const knee = sits ? at(s * 0.1, 0.52, 0.42) : at(s * 0.09, 0.46, 0.02);
+      m.beam(at(s * 0.09, hip, 0), knee, 0.14, legs);
+      m.beam(knee, at(s * 0.1, 0.03, sits ? 0.4 : -0.02), 0.11, legs);
+      const elbow = at(s * 0.25, hip + 0.25, 0.06);
+      m.beam(at(s * 0.2, hip + 0.49, 0), elbow, 0.085, top);
+      m.beam(elbow, at(s * 0.13, hip + 0.24, 0.3), 0.065, SKIN);
+    }
+    m.lathe(x, z, y + hip - 0.06, [[0, 0.15], [0.2, 0.15], [0.44, 0.2], [0.55, 0.13], [0.58, 0.055], [0.66, 0.05]], 8, top, 0, true);
+    m.lathe(x, z, y + hip + 0.58, [[0, 0.04], [0.06, 0.085], [0.13, 0.098], [0.2, 0.085]], 8, SKIN, 0, true);
+    m.lathe(x - sin * 0.012, z - cos * 0.012, y + hip + 0.72, [[0, 0.106], [0.07, 0.1], [0.13, 0]], 8, C(hair), 0, true);
+    m.surface = -1;
   }
   pole(x: number, z: number, y0: number, y1: number, r: number, color: THREE.Color): void {
     this.m.lathe(x, z, y0, [[0, r], [y1 - y0, r], [y1 - y0 + 0.001, 0]], 8, color, 0, true);
@@ -169,6 +223,20 @@ export function appendBarge(m: Mesher, L: number, B: number): void {
     }
     for (const [z, d] of [[a, -1], [b, 1]]) m.face([[-w, y, z], [w, y, z], [w, y + 0.16, z], [0, y + 0.42, z], [-w, y + 0.16, z]], [0, 0, d], c);
   }
+  // Corrugated sides of the hold between its stiffeners.
+  m.surface = SURFACE.sheet;
+  for (const s of [-1, 1]) m.face([[s * (wide / 2 + 0.02), 1.36, z0], [s * (wide / 2 + 0.02), 1.36, z1], [s * (wide / 2 + 0.02), 2.08, z1], [s * (wide / 2 + 0.02), 2.08, z0]], [s, 0, 0], C(0x8c9490));
+  m.surface = -1;
+  for (const s of [-1, 1]) for (let i = 0; i <= n * 2; i++) f.box(z0 + ((z1 - z0) * i) / (n * 2), 0.1, 0.14, 1.35, 2.15, C(0x7d8582), s * (wide / 2 + 0.07));
+  // Rubbing strakes along the hull, tyres hung over the side, portholes of the crew.
+  for (const s of [-1, 1]) for (const [up, size] of [[0.02, 0.16], [0.62, 0.1]]) {
+    const pts = Array.from({ length: 19 }, (_, i) => 0.03 + i * 0.05).map((t): Vec3 => [s * (halfBeam(hull, t) + 0.02) * (t > 0.9 ? 1 - up * 0.3 : 1), hull.deck(t) - 0.08 - up, (t - 0.5) * L]);
+    for (let i = 0; i + 1 < pts.length; i++) m.beam(pts[i], pts[i + 1], size, up > 0.1 ? C(0x2a3946) : C(0x9aa1a0));
+  }
+  for (const t of [0.17, 0.3, 0.44, 0.58, 0.72, 0.86]) {
+    f.discs(halfBeam(hull, t) + 0.02, hull.deck(t) - 0.75, (t - 0.5) * L, 0.42, 0.2, RUBBER, C(0x1c262f), 0.17);
+    for (const s of [-1, 1]) m.beam([s * (halfBeam(hull, t) + 0.12), hull.deck(t) - 0.4, (t - 0.5) * L], [s * (halfBeam(hull, t) - 0.05), hull.deck(t) + 0.05, (t - 0.5) * L], 0.05, C(0xa89a7c));
+  }
   // Side decks: rails, bollards.
   for (const s of [-1, 1]) {
     f.rail([[s * B * 0.485, 1.35, z0], [s * B * 0.485, 1.35, z1]], 0.9, 4.5);
@@ -180,6 +248,16 @@ export function appendBarge(m: Mesher, L: number, B: number): void {
   f.panes(house - 4.8, house + 4.8, 6, 0.75, B * 0.82, 2.65, 3.45);
   f.front(house - 5.75, -1, B * 0.6, 4, 2.65, 3.45);
   const bridge = house + 2.9;
+  f.door(B * 0.41, house + 5.15, 1.62, C(0x35558c));
+  for (const s of [-1, 1]) f.box(house, 11, 0.06, 3.62, 3.7, C(0x35558c), s * (B * 0.41 + 0.01));
+  f.discs(B * 0.41 + 0.02, 2.4, house - 5.3, 0.38, 0.22, C(0xd8542a), WHITE, 0.09);
+  f.person(-1.4, 4, house - 0.6, 2.5, false, 0x2f4a63, 0x2b2f38, 0x4a3626);
+  // Ventilators and boxes on the roof of the house.
+  for (const [x, z] of [[2.6, -1.2], [2.6, -4.6], [-0.6, -4.7]]) {
+    f.pole(x, house + z, 4, 4.7, 0.13, WHITE);
+    m.lathe(x, house + z, 4.7, [[0, 0.24], [0.12, 0.24], [0.2, 0]], 10, WHITE, 0, true);
+  }
+  f.box(house - 1.6, 1.4, 0.7, 4, 4.55, C(0xa7683a), 1.2);
   f.cabin(bridge, 3.9, B * 0.5, 4, 6.35, WHITE, WHITE, 0.25, 0.1);
   f.panes(bridge - 1.75, bridge + 1.6, 3, 0.14, B * 0.5, 4.95, 6.05);
   f.front(bridge + 1.88, 1, B * 0.42, 4, 4.95, 6.05, 0.12);
@@ -244,6 +322,18 @@ export function appendCruiser(m: Mesher, L: number, B: number): void {
   f.pole(0, bridge - 0.5, 6.5, 8.9, 0.07, WHITE);
   f.box(bridge - 0.5, 0.16, 1.7, 7.4, 7.55, WHITE);
   f.box(bridge - 0.5, 0.1, 2.4, 8.3, 8.38, WHITE);
+  // Ribs and drip edges break up the long sides; doors, portholes in the hull, a rubbing strake.
+  for (const s of [-1, 1]) {
+    f.box(main, mainL - 1, 0.05, 1.62, 1.68, C(0xc9c6bd), s * (mainW / 2 + 0.01));
+    f.box(up, upL - 0.6, 0.05, 4.32, 4.37, C(0xc9c6bd), s * (upW / 2 + 0.01));
+    const pts = Array.from({ length: 20 }, (_, i) => 0.02 + i * 0.05).map((t): Vec3 => [s * (halfBeam(hull, t) + 0.02), hull.deck(t) - 0.06, (t - 0.5) * L]);
+    for (let i = 0; i + 1 < pts.length; i++) m.beam(pts[i], pts[i + 1], 0.13, C(0x3a3f44));
+  }
+  f.door(mainW / 2, main + mainL / 2 - 1.75, 1.3, C(0x1d4066));
+  for (let i = 0; i < 9; i++) {
+    const t = 0.16 + i * 0.062;
+    f.discs(halfBeam(hull, t), 0.93, (t - 0.5) * L, 0.17, 0.12, FRAME, GLASS, 0.03);
+  }
   // Sun deck: railing, awning on posts, benches, funnel.
   const [a, b] = [up - upL / 2, up + upL / 2];
   const w = upW / 2 + 0.15;
@@ -251,12 +341,23 @@ export function appendCruiser(m: Mesher, L: number, B: number): void {
   const shade = a + upL * 0.27;
   for (const s of [-1, 1]) for (const d of [-0.22, 0, 0.22]) f.pole(s * (w - 0.35), shade + d * upL, 6.3, 8.35, 0.045, WHITE);
   for (const s of [-1, 1]) m.face([[s * w, 8.3, shade - upL * 0.24], [s * w, 8.3, shade + upL * 0.24], [0, 8.75, shade + upL * 0.24], [0, 8.75, shade - upL * 0.24]], [s * 0.1, 1, 0], C(0xe7dfce));
-  m.face([[-w, 8.28, shade - upL * 0.24], [w, 8.28, shade - upL * 0.24], [w, 8.28, shade + upL * 0.24], [-w, 8.28, shade + upL * 0.24]], [0, -1, 0], C(0xb8b2a4));
+  m.face([[-w, 8.28, shade - upL * 0.24], [w, 8.28, shade - upL * 0.24], [w, 8.28, shade + upL * 0.24], [-w, 8.28, shade + upL * 0.24]], [0, -1, 0], new THREE.Color(2.6, 2.4, 2.1)); // the sun shines through the cloth
   for (let i = 0; i < 7; i++) for (const s of [-1, 1]) {
     f.box(a + 1.5 + i * 3, 0.5, 1.7, 6.68, 6.75, C(0x8a5f3c), s * 1.6);
     f.box(a + 1.28 + i * 3, 0.06, 1.7, 6.75, 7.15, C(0x8a5f3c), s * 1.6);
   }
   f.cabin(b - 3.2, 1.5, 1.1, 6.3, 7.9, C(0x1d4066), DARK, 0, 0.4);
+  // Passengers on the benches, at the railing and on the foredeck.
+  const shirts = [0xb23a35, 0xe8e4da, 0x3f6d8c, 0xd9b54a, 0x5a7a52, 0x8a5a80, 0xd0d4d6, 0x2f3d55, 0xc97a4a];
+  const [trousers, hair] = [[0x2c3444, 0x6b6558, 0x3d3a38, 0xb5a98e], [0x2b1f17, 0x6b4a2c, 0xa98a55, 0x8c8a86, 0x3a2a1e]];
+  let k = 0;
+  const board = (x: number, y: number, z: number, look: number, sits: boolean) => {
+    f.person(x, y, z, look, sits, shirts[(k * 4) % 9], trousers[(k * 3) % 4], hair[(k * 2) % 5]);
+    k++;
+  };
+  for (const [row, x] of [[0, -2], [0, -1.3], [1, 1.9], [2, -1.6], [2, 1.2], [2, 1.9], [3, -1.9], [4, 1.5], [4, -1.2], [5, -1.9], [5, 1.8], [6, 1.4]]) board(x, 6.26, a + 1.5 + row * 3, 0, true);
+  for (const [s, z, turn] of [[-1, 6.6, 0.2], [-1, 7.4, -0.3], [1, 10.3, 0.1], [1, 14.6, -0.2], [-1, 17.2, 0]]) board(s * (w - 0.3), 6.3, a + z, s * (Math.PI / 2 + turn), false);
+  for (const [s, t] of [[-1, 0.86], [1, 0.9], [1, 0.87]]) board(s * (halfBeam(hull, t) - 0.45), hull.deck(t), (t - 0.5) * L, s * 1.1, false);
   // Open foredeck with railing, lifebuoys, flag.
   const edge = (t: number, s: number): [number, number, number] => [s * (halfBeam(hull, t) - 0.12), hull.deck(t), (t - 0.5) * L];
   for (const s of [-1, 1]) f.rail([0.8, 0.86, 0.91, 0.95, 0.98, 0.995].map((t) => edge(t, s)), 1, 1.3);
