@@ -5,6 +5,7 @@
 import { mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { buildBridges } from './build-bridges.ts';
 import { minAreaRect, ringArea } from '../../src/route/footprint.ts';
 import {
   PATH_STRIDE,
@@ -536,6 +537,7 @@ async function main(): Promise<void> {
     attribution: ATTRIBUTION,
   };
   writeFileSync(join(outDir, 'route.json'), JSON.stringify(meta, null, 2) + '\n');
+  await buildBridges(def.id);
 
   // 9. Checks.
   const obstacles = outlines.filter((b) => !(b.osm in def.grounds) && inRiver(centroid(b.rings[0])));

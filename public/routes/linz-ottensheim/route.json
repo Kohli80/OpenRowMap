@@ -421,5 +421,9 @@
     "Orthofoto: © basemap.at (CC BY 4.0)",
     "Elevation: © offene Daten Österreichs – Digitales Geländemodell (DGM) Österreich (CC BY 3.0 AT), via Terrain Tiles on AWS (Mapzen)",
     "Laserscan (Gelände, Bäume, Gebäudehöhen): © BEV – Bundesamt für Eich- und Vermessungswesen, ALS DSM/DTM (CC BY 4.0)"
-  ]
+  ],
+  "streets": {
+    "file": "streets.json",
+    "count": 87
+  }
 }

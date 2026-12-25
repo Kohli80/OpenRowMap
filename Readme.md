@@ -20,6 +20,7 @@ The plan lives in the OpenSpec change [`add-danube-rowing-mvp`](openspec/changes
 | `npm run dev` | Dev server on `http://localhost:5173` (fixed port) |
 | `npm run build` | Type-check and build the static site into `dist/` |
 | `npm run preview` | Serve the built `dist/` locally |
+| `npm run build:bridges -- <id>` | Renew bridge heights, roads beyond the bridges and streets of a route |
 | `npm test` | Run unit tests once (Vitest) |
 | `npm run test:watch` | Run unit tests in watch mode |
 
@@ -110,6 +111,10 @@ npm run build:route -- linz-ottensheim
   - **In the app:** tree files load in the background near the boat (2 at a time). Trees and shrubs (within 150 m) are quads that turn to the camera, with pictures of eight broadleaf shapes, two conifers and two bushes. The app computes these pictures at start-up from thousands of leaves (`src/world/treeAtlas.ts`), with normals and self-shading, so they are lit by the sun. Colours come from the photo, lifted towards a warm green. Beyond 800 m only every third tree is drawn, wider. Trees sway in the wind. Close meadows get fine brightness variation that fades out by 160 m.
   - **Fallback:** routes without laser scan data place trees in the OSM forest mask (`vegetation.bin`).
 - **Cycle paths:** OSM cycleways and ways with `bicycle=designated`, on land within 300 m of the rowing path, without bridges and tunnels, joined into lines of at least 300 m (`paths.json`). The app lets cyclists ride on them.
+- **Bridge heights and streets:** `npm run build:bridges -- <route id>` renews only these; both route builds run it at the end.
+  - **Danube:** decks follow the laser scan surface. The build fits the curve most points lie on, so arches, cables and vehicles do not count (`tools/build-route/lib/bridgeDecks.ts`).
+  - **Thames:** deck heights in the definition follow the [clearances of the Port of London Authority](https://pla.co.uk/node/464).
+  - **Check:** `test/clearance.test.ts` sends every ship under every bridge as drawn and requires 0.3 m of room.
 - **Cache:** downloads are cached in `tools/build-route/cache/` (not committed), so rebuilds run offline. Delete the folder to fetch fresh data.
 
 ### Rower
@@ -122,7 +127,11 @@ npm run build:route -- linz-ottensheim
 
 ### Traffic
 
-Cars, buses, lorries, trains, trams and people cross the bridges on both routes (`src/world/bridgeTraffic.ts`). What runs over a bridge follows from its name and width. Along the Thames, lamps stand on the embankment wall and people walk behind it (`src/world/quay.ts`).
+Cars, buses, lorries, trains, trams and people cross the bridges on both routes (`src/world/bridgeTraffic.ts`). What runs over a bridge follows from OpenStreetMap on the Danube and from its name and width on the Thames (`src/route/bridgeUse.ts`). The way goes on beyond the bridge along the real road or track (700 m on the Danube, 380 m in London, 45 m into tunnels), and vehicles fade in and out at its ends.
+
+Streets on both banks come from OpenStreetMap (`streets.json`, drawn by `src/world/streets.ts`): main roads within 520 m of the rowing path, through streets within 420 m, side streets within 230 m. Their traffic is typical for the rank of the street, not counted.
+
+Along the Thames, lamps stand on the embankment wall and people walk behind it (`src/world/quay.ts`).
 
 ### City route: the Thames in London
 
@@ -139,7 +148,7 @@ npm run build:city -- london-thames
 - **Own models:** the bridges (`src/world/cityBridges.ts`) and the London Eye (`src/world/wheel.ts`). Piers stand where OSM maps them, else at even spans.
 - **HMS Belfast:** the app replaces the boxes of the map with its own model in the same places (`src/world/belfast.ts`).
 - **Ground:** a picture drawn from OSM (roads, parks, squares, roofs), not a photo. Embankment walls replace stones and reeds.
-- **Simplified:** the tidal Thames has one fixed level (2.2 m above sea level). Bridge deck heights are estimates. Building heights without a tag are guessed from the building type. Facades are generic windows, not the real ones.
+- **Simplified:** the tidal Thames has one fixed level (2.2 m above sea level). Its bridges have the published clearances, with mean high water taken as 4.0 m above sea level. Building heights without a tag are guessed from the building type. Facades are generic windows, not the real ones.
 
 Data sources:
 
@@ -163,9 +172,17 @@ The start screen offers the route (**Strecke**): **Donau: Linz** or **Themse: Lo
 
 The start screen also offers the light: **Morgen** (mist over the water), **Mittag** and **Abend**. The choice is remembered on the device. Only colours, haze and brightness change; the sun direction stays, because the shadows in the orthophoto fit only that one.
 
-On the river the boat meets a barge and is overtaken by an excursion ship and a motorboat. Ships keep to their own lanes at least 8 m from the boat's centre line, and under bridges they stay inside the 25 m that are free of piers. Swans, gulls and cyclists are decoration as well; nothing of this affects the session.
+On the river the boat meets a barge and is overtaken by an excursion ship and a motorboat. Ships keep to their own lanes at least 8 m from the boat's centre line, and under bridges they stay inside the 25 m that are free of piers. Where the boat's arch is narrow, the Thames cruiser takes another one. Swans, gulls and cyclists are decoration as well; nothing of this affects the session.
 
 If the browser cannot use Bluetooth (no Web Bluetooth, not HTTPS/localhost, Bluetooth off), the connect button is disabled with an explanation, and the simulation is still available.
+
+Camera, with the mouse or on a touch screen:
+
+| Action | Effect |
+|---|---|
+| Drag, one finger | Turns the view around the boat and moves it up or down; it stays there while the boat goes on |
+| Mouse wheel, two fingers | Nearer or further away |
+| Double click, double tap | Back to the usual place behind the boat |
 
 Keyboard:
 

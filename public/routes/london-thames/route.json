@@ -191,7 +191,8 @@
     "barge": null,
     "cruiser": {
       "lane": 24,
-      "bridgeLane": 10.5
+      "bridgeLane": 10.5,
+      "low": true
     },
     "motorboat": {
       "lane": -26,
@@ -202,5 +203,9 @@
   "attribution": [
     "© OpenStreetMap contributors (ODbL)",
     "Elevation: Terrain Tiles on AWS (Mapzen); contains Environment Agency information © Environment Agency and database right"
-  ]
+  ],
+  "streets": {
+    "file": "streets.json",
+    "count": 114
+  }
 }

@@ -1,8 +1,10 @@
 import * as THREE from 'three';
-import type { Crossing } from '../route/routeFormat';
+import { bridgeUse, leadWidth, type BridgeUse } from '../route/bridgeUse';
+import type { Crossing, Street } from '../route/routeFormat';
 import { pointOnLine, toLine } from './cyclists';
 import { FINE_LAYER } from './fineDetail';
 import { Mesher, type Vec3 } from './mesher';
+import { layStreet, streetWidth, type Lane3D } from './streets';
 
 // Cars, buses, lorries, trains and people on the bridges (add-bridge-life). Everything runs by the clock alone, in
 // lanes of one speed each, so nothing collides and nothing has to be stored.
@@ -12,10 +14,15 @@ export type Vehicle = (typeof VEHICLES)[number];
 
 /** Length of each kind, metres. */
 export const VEHICLE_LENGTH: Record<Vehicle, number> = { car: 4.4, van: 5.6, bus: 12, doubleDecker: 11, lorry: 15.5, carriage: 20, tram: 7.8, walker: 0.6 };
-const CAPACITY: Record<Vehicle, number> = { car: 130, van: 30, bus: 16, doubleDecker: 20, lorry: 20, carriage: 48, tram: 20, walker: 160 };
-/** Bridges further from the boat than this stay empty, metres. */
-const RANGE = 1400;
-const WALKER_RANGE = 380;
+const CAPACITY: Record<Vehicle, number> = { car: 700, van: 200, bus: 60, doubleDecker: 90, lorry: 90, carriage: 130, tram: 60, walker: 320 };
+/** Distance from the boat up to which each kind is drawn, metres; it fades away over the last part (FADE_SHARE). */
+const RANGE: Record<Vehicle, number> = { car: 1000, van: 1100, bus: 1400, doubleDecker: 1400, lorry: 1400, carriage: 1600, tram: 1500, walker: 380 };
+const FADE_SHARE = 0.15;
+/** At the ends of its way everything fades in and out over this length, metres. */
+const FADE_IN = 45;
+const FADE_IN_WALKER = 12;
+/** Metres over which the lanes of a wide bridge draw together on the narrower road beyond it. */
+const NARROWING = 45;
 /** Spacing of the position table, metres. */
 const SAMPLE = 4;
 
@@ -29,16 +36,7 @@ export interface Lane {
   items: Array<{ at: number; kind: Vehicle; color: number }>;
 }
 
-export type BridgeUse = 'road' | 'rail' | 'tram' | 'foot' | 'none';
-
-/** What runs over a bridge. */
-export function bridgeUse(c: Pick<Crossing, 'kind' | 'name' | 'width' | 'style' | 'area'>): BridgeUse {
-  if (c.kind !== 'bridge' || c.area || c.style === 'columns') return 'none';
-  if (/Railway|Hungerford/.test(c.name ?? '')) return 'rail';
-  if (/Stadtbahn/.test(c.name ?? '')) return 'tram';
-  if (c.width < 5) return 'foot';
-  return c.name ? 'road' : 'none';
-}
+type Lead = NonNullable<Crossing['before']>;
 
 /** Joins the pieces of one bridge end to end, so traffic does not vanish at every joint. */
 export function joinPieces(crossings: readonly Crossing[]): Crossing[] {
@@ -51,16 +49,21 @@ export function joinPieces(crossings: readonly Crossing[]): Crossing[] {
       found = false;
       for (let i = 0; i < left.length && !found; i++) {
         const o = left[i];
-        if (o.name !== c.name || o.width !== c.width) continue;
+        if (o.name !== c.name || o.width !== c.width || bridgeUse(o) !== bridgeUse(c)) continue;
         for (const flip of [false, true]) {
           const p = flip ? [...o.points].reverse() : o.points;
           const h = flip ? [...o.heights].reverse() : o.heights;
+          const way = flip && o.oneway ? (-o.oneway as 1 | -1) : o.oneway;
+          if (way !== c.oneway) continue;
+          const [before, after] = flip ? [o.after, o.before] : [o.before, o.after];
           if (near(c.points[c.points.length - 1], p[0])) {
             c.points.push(...p.slice(1));
             c.heights.push(...h.slice(1));
+            c.after = after;
           } else if (near(p[p.length - 1], c.points[0])) {
             c.points.unshift(...p.slice(0, -1));
             c.heights.unshift(...h.slice(0, -1));
+            c.before = before;
           } else continue;
           left.splice(i, 1);
           found = true;
@@ -76,8 +79,11 @@ export function joinPieces(crossings: readonly Crossing[]): Crossing[] {
 const PAINT = [0xdfe1e2, 0x1d2024, 0x8d9296, 0x4a4f55, 0xb9bdc0, 0x24446e, 0x8e1f22, 0xf2f2ee, 0x2f5a46, 0x6f6152];
 const CLOTHES = [0x2b3444, 0x8f2f2c, 0xd9d6cc, 0x3f6d8c, 0x55604a, 0xc9a24a, 0x1e1f22, 0x7a5a7c];
 
-/** Lanes of a bridge `length` metres long. The same bridge always gets the same traffic. */
-export function lanesOf(use: BridgeUse, width: number, length: number, seed: number, city: boolean): Lane[] {
+/**
+ * Lanes of a way `length` metres long over a bridge. The same bridge always gets the same traffic. `oneway` is the
+ * direction of all traffic, if there is only one.
+ */
+export function lanesOf(use: BridgeUse, width: number, length: number, seed: number, city: boolean, oneway?: 1 | -1): Lane[] {
   let s = (Math.abs(Math.round(seed * 1000)) % 2147483646) + 1;
   const random = () => (s = (s * 48271) % 2147483647) / 2147483647;
   const lanes: Lane[] = [];
@@ -94,10 +100,10 @@ export function lanesOf(use: BridgeUse, width: number, length: number, seed: num
     // Pavements outside, carriageways between them; the outer lane is the slower one. Cars keep left in Britain.
     const pave = width >= 14 ? 3 : 1;
     const per = Math.max(1, Math.min(2, Math.floor((width / 2 - pave) / 3.4)));
-    const oneWay = width < 10;
-    for (const side of oneWay ? [1] : [-1, 1]) {
+    const single = width < 10;
+    for (const side of oneway ? [oneway] : single ? [1] : [-1, 1]) {
       for (let i = 0; i < per; i++) {
-        const offset = oneWay ? 0 : side * (1.9 + i * 3.4);
+        const offset = single ? 0 : side * ((oneway ? 0 : 1.9) + i * 3.4);
         const outer = i === per - 1;
         const loop = length + 40 + random() * 60;
         const items: Lane['items'] = [];
@@ -109,20 +115,62 @@ export function lanesOf(use: BridgeUse, width: number, length: number, seed: num
           items.push({ at, kind, color });
           at += VEHICLE_LENGTH[kind] / 2 + 7 + random() * random() * 75;
         }
-        const direction = (city ? -side : side);
+        const direction = oneway ?? (city ? -side : side);
         lanes.push({ offset, speed: direction * ((city ? 8 : 13) + (outer ? 0 : 1.5)), loop, items });
       }
     }
-    if (width >= 14) for (const side of [-1, 1]) walkers(side * (width / 2 - 1.5), city ? 7 : 24);
+    if (width >= 14 && !oneway) for (const side of [-1, 1]) walkers(side * (width / 2 - 1.5), city ? 7 : 24);
+  } else if (use === 'bus') {
+    const items: Lane['items'] = [];
+    for (let at = random() * 200; at < length; at += 160 + random() * 420) items.push({ at, kind: 'bus', color: 0xe9e4d2 });
+    lanes.push({ offset: 0, speed: 11 * (oneway ?? 1), loop: length + 200, items });
   } else {
     const [kind, cars, pitch, speed, colors]: [Vehicle, number, number, number, number[]] = use === 'rail' ? ['carriage', 8, 20.6, 9, [0xe6e8ea, 0x3a5a45, 0x24304a]] : ['tram', 4, 8, 10, [0xf1efe8]];
     const tracks = use === 'tram' ? [0] : width >= 20 ? [-5.4, -1.8, 1.8, 5.4] : [-1.8, 1.8];
     tracks.forEach((offset, i) => {
+      // One train on the way at a time per 700 m or so.
+      const trains = Math.max(1, Math.round(length / 700));
       const loop = length + cars * pitch + 260 + random() * 420;
-      const start = random() * loop * 0.6;
+      const start = random() * (loop / trains - cars * pitch);
       const color = colors[i % colors.length];
-      lanes.push({ offset, speed: (i % 2 ? 1 : -1) * (speed + random() * 2), loop, items: Array.from({ length: cars }, (_, k) => ({ at: start + k * pitch, kind, color })) });
+      lanes.push({ offset, speed: (oneway ?? (i % 2 ? 1 : -1)) * (speed + random() * 2), loop, items: Array.from({ length: cars * trains }, (_, k) => ({ at: start + Math.floor(k / cars) * (loop / trains) + (k % cars) * pitch, kind, color })) });
     });
+  }
+  return lanes;
+}
+
+/** Usual traffic by rank of a street: mean gap between vehicles in a lane (metres) and speed (m/s), city and country. */
+const STREET_TRAFFIC = {
+  city: [[380, 7], [110, 8.5], [48, 9]],
+  open: [[450, 8], [150, 12.5], [80, 19]],
+} as const;
+
+/** Lanes of a street on the bank: busy main roads with lorries and buses, a car now and then in side streets. */
+export function streetLanes(s: Pick<Street, 'rank' | 'oneway' | 'lanes'>, length: number, seed: number, city: boolean): Lane[] {
+  let state = (Math.abs(Math.round(seed * 1000)) % 2147483646) + 1;
+  const random = () => (state = (state * 48271) % 2147483647) / 2147483647;
+  const [gap, speed] = STREET_TRAFFIC[city ? 'city' : 'open'][s.rank];
+  const width = streetWidth(s) - (s.rank === 2 ? 1 : 0);
+  const count = Math.round(width / (s.rank === 2 ? 3.5 : 3));
+  const pitch = width / count;
+  const lanes: Lane[] = [];
+  for (let i = 0; i < count; i++) {
+    const offset = -width / 2 + (i + 0.5) * pitch;
+    // The odd middle lane is for turning.
+    if (!s.oneway && Math.abs(offset) < 0.1) continue;
+    const direction = s.oneway ? 1 : Math.sign(offset) * (city ? -1 : 1);
+    const loop = length + 60 + random() * gap * 2;
+    const items: Lane['items'] = [];
+    for (let at = random() * gap; at < loop - 24; ) {
+      const r = random();
+      const kind: Vehicle = s.rank === 0 ? (r < 0.15 ? 'van' : 'car') : r < 0.05 ? (city ? 'doubleDecker' : 'bus') : r < 0.12 ? 'lorry' : r < 0.26 ? 'van' : 'car';
+      const color = kind === 'doubleDecker' ? 0xc4161c : kind === 'bus' ? 0xe9e4d2 : kind === 'van' ? 0xf0f0ec : city && kind === 'car' && r > 0.85 ? 0x111214 : PAINT[Math.floor(random() * PAINT.length)];
+      at += VEHICLE_LENGTH[kind] / 2;
+      items.push({ at, kind, color });
+      // Gaps vary a lot, as on real roads, but never fall below a safe one.
+      at += VEHICLE_LENGTH[kind] / 2 + speed * 0.9 - Math.log(1 - 0.98 * random()) * (gap - speed * 0.9);
+    }
+    lanes.push({ offset, speed: direction * speed * (0.93 + 0.12 * random()), loop, items });
   }
   return lanes;
 }
@@ -266,17 +314,61 @@ export interface BridgeTraffic {
   update(x: number, z: number, time: number): void;
 }
 
+/** The whole way of the traffic: over the bridge and on along the roads or tracks at both ends. */
+export function wayOf(c: Crossing, groundAt?: (x: number, z: number) => number): { points: Array<[number, number]>; heights: number[]; from: number; to: number } {
+  const lead = (l: Lead = []) => l.map(([x, z, h]): [number, number, number] => {
+    const ground = groundAt?.(x, z) ?? h;
+    // Far below the ground: in a tunnel.
+    return [x, z, h < ground - 2.5 ? h : Math.max(h, ground + 0.08)];
+  });
+  const [before, after] = [lead(c.before).reverse(), lead(c.after)];
+  const points = [...before.map(([x, z]): [number, number] => [x, z]), ...c.points, ...after.map(([x, z]): [number, number] => [x, z])];
+  const { at } = toLine(points);
+  return { points, heights: [...before.map((p) => p[2]), ...c.heights, ...after.map((p) => p[2])], from: at[before.length], to: at[before.length + c.points.length - 1] };
+}
+
+/** Asphalt over the bridges and on to where the road meets the ground. */
+export function bridgeRoads(crossings: readonly Crossing[], groundAt: (x: number, z: number) => number): Lane3D[] {
+  return joinPieces(crossings).flatMap((c) => {
+    const use = bridgeUse(c);
+    if (use !== 'road' && use !== 'bus') return [];
+    const way = wayOf(c, groundAt);
+    const width = Math.min(leadWidth(c, use), c.width - 1.5);
+    return [{ points: way.points, heights: way.heights.map((h) => h + 0.03), width, lanes: Math.max(1, Math.round(width / 3.9)) }];
+  });
+}
+
+/** Lets instances fade away in a fine pattern of dots, by their attribute `fade`. */
+function addFade(material: THREE.Material): void {
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float fade;\nvarying float vFade;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFade = fade;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vFade;')
+      .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (vFade < fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))) + 0.004) discard;');
+  };
+  material.customProgramCacheKey = () => 'traffic-fade';
+}
+
 /** `walks` are lines on the ground, such as an embankment, with people strolling along them at height `walkY`. */
-export function buildBridgeTraffic(crossings: readonly Crossing[], city: boolean, walks: Array<Array<[number, number]>> = [], walkY = 0): BridgeTraffic {
+export function buildBridgeTraffic(crossings: readonly Crossing[], city: boolean, walks: Array<Array<[number, number]>> = [], walkY = 0, groundAt?: (x: number, z: number) => number, streets: readonly Street[] = []): BridgeTraffic {
   const group = new THREE.Group();
   group.name = 'bridge traffic';
   const roads = joinPieces(crossings).map((c) => {
-    const line = toLine(c.points);
-    return { line, heights: c.heights, lanes: lanesOf(bridgeUse(c), c.width, line.length, c.points[0][0] + c.points[0][1], city) };
+    const { points, heights, from, to } = wayOf(c, groundAt);
+    const line = toLine(points);
+    const use = bridgeUse(c);
+    return { line, heights, from, to, half: leadWidth(c, use) / 2 - 1, lanes: lanesOf(use, c.width, line.length, c.points[0][0] + c.points[0][1], city, c.oneway) };
   });
   for (const points of walks) {
     const line = toLine(points);
-    if (line.length > 15) roads.push({ line, heights: points.map(() => walkY), lanes: lanesOf('foot', 3, line.length, points[0][0] - points[0][1], true).map((l) => ({ ...l, items: l.items.filter((_, i) => i % 2 === 0) })) });
+    if (line.length > 15) roads.push({ line, heights: points.map(() => walkY), from: 0, to: line.length, half: 9, lanes: lanesOf('foot', 3, line.length, points[0][0] - points[0][1], true).map((l) => ({ ...l, items: l.items.filter((_, i) => i % 2 === 0) })) });
+  }
+  for (const s of streets) {
+    const { points, heights } = layStreet(s.points, streetWidth(s), groundAt ?? (() => 0));
+    const line = toLine(points);
+    roads.push({ line, heights, from: 0, to: line.length, half: 20, lanes: streetLanes(s, line.length, points[0][0] * 3 + points[0][1], city) });
   }
   const box = roads.map(({ line }) => {
     const b = new THREE.Box2();
@@ -285,9 +377,13 @@ export function buildBridgeTraffic(crossings: readonly Crossing[], city: boolean
   });
   const tracks = roads.map(({ line, heights }) => sampleTrack(line, heights));
   const material = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 60, specular: 0x3a3f44 });
+  addFade(material);
+  const fades = {} as Record<Vehicle, THREE.InstancedBufferAttribute>;
   const meshes = {} as Record<Vehicle, THREE.InstancedMesh>;
   for (const kind of VEHICLES) {
     const mesh = new THREE.InstancedMesh(vehicleModel(kind).geometry(), material, CAPACITY[kind]);
+    fades[kind] = new THREE.InstancedBufferAttribute(new Float32Array(CAPACITY[kind]), 1).setUsage(THREE.DynamicDrawUsage);
+    mesh.geometry.setAttribute('fade', fades[kind]);
     mesh.count = 0;
     mesh.frustumCulled = false;
     // Not in the water's mirror: small and high above it.
@@ -300,18 +396,17 @@ export function buildBridgeTraffic(crossings: readonly Crossing[], city: boolean
   const matrix = new THREE.Matrix4();
   const quat = new THREE.Quaternion();
   const euler = new THREE.Euler(0, 0, 0, 'YXZ');
-  const [pos, size, here] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector2()];
+  const [pos, size, here] = [new THREE.Vector3(), new THREE.Vector3(1, 1, 1), new THREE.Vector2()];
   return {
     group,
     update(x, z, time) {
       const count = Object.fromEntries(VEHICLES.map((k) => [k, 0])) as Record<Vehicle, number>;
       here.set(x, z);
-      roads.forEach(({ line, lanes }, r) => {
+      roads.forEach(({ line, lanes, from, to, half }, r) => {
         const track = tracks[r];
         const away = box[r].distanceToPoint(here);
-        if (away > RANGE) return;
         for (const lane of lanes) {
-          if (away > WALKER_RANGE && lane.items[0]?.kind === 'walker') continue;
+          if (!lane.items.length || away > (lane.items[0].kind === 'walker' ? RANGE.walker : RANGE.carriage)) continue;
           for (const item of lane.items) {
             const n = count[item.kind];
             if (n >= CAPACITY[item.kind]) continue;
@@ -323,15 +418,21 @@ export function buildBridgeTraffic(crossings: readonly Crossing[], city: boolean
             const t = d / SAMPLE - e / 5;
             const px = track[e] + (track[e + 5] - track[e]) * t;
             const pz = track[e + 1] + (track[e + 6] - track[e + 1]) * t;
-            if (item.kind === 'walker' && (px - x) ** 2 + (pz - z) ** 2 > WALKER_RANGE ** 2) continue;
+            const far = Math.hypot(px - x, pz - z) / RANGE[item.kind];
+            if (far >= 1) continue;
             const y = track[e + 2] + (track[e + 7] - track[e + 2]) * t;
-            const dx = track[e + 3];
-            const dz = track[e + 4];
+            // Direction turns evenly from sample to sample, so nothing jumps sideways at a kink of the road.
+            const [tx, tz] = [track[e + 3] + (track[e + 8] - track[e + 3]) * t, track[e + 4] + (track[e + 9] - track[e + 4]) * t];
+            const norm = Math.hypot(tx, tz) || 1;
+            const [dx, dz] = [tx / norm, tz / norm];
             const s = Math.sign(lane.speed);
             euler.set(-Math.atan((track[e + 7] - track[e + 2]) / SAMPLE) * s, Math.atan2(dx * s, dz * s), 0);
-            // Grows out of the road at the ends of the bridge instead of popping up.
-            const grown = Math.min(1, 0.05 + inside / 5);
-            matrix.compose(pos.set(px - dz * lane.offset, y + 0.02 + (item.kind === 'walker' ? 0.03 * Math.abs(Math.sin(d * 4.4)) : 0), pz + dx * lane.offset), quat.setFromEuler(euler), size.setScalar(grown));
+            const fade = Math.min(1, inside / (item.kind === 'walker' ? FADE_IN_WALKER : FADE_IN), (1 - far) / FADE_SHARE);
+            // Off the bridge the lanes keep to the road.
+            const off = Math.min(1, Math.max(from - d, d - to, 0) / NARROWING);
+            const offset = lane.offset + (Math.max(-half, Math.min(half, lane.offset)) - lane.offset) * off;
+            matrix.compose(pos.set(px - dz * offset, y + 0.02 + (item.kind === 'walker' ? 0.03 * Math.abs(Math.sin(d * 4.4)) : 0), pz + dx * offset), quat.setFromEuler(euler), size);
+            fades[item.kind].setX(n, fade);
             meshes[item.kind].setMatrixAt(n, matrix);
             meshes[item.kind].setColorAt(n, color.set(item.color));
             count[item.kind]++;
@@ -344,6 +445,7 @@ export function buildBridgeTraffic(crossings: readonly Crossing[], city: boolean
         mesh.visible = mesh.count > 0;
         mesh.instanceMatrix.needsUpdate = true;
         mesh.instanceColor!.needsUpdate = true;
+        fades[kind].needsUpdate = true;
       }
     },
   };

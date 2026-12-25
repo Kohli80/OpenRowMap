@@ -9,10 +9,11 @@ import { CURRENT, DRIPS, DRIP_INTERVAL, PUSH_SPEED, RippleField, flowAt, wakeSpe
 import { buildBuildings } from './buildings';
 import { buildParts } from './parts';
 import { buildPromenade, buildQuay, promenades } from './quay';
-import { buildBridgeTraffic } from './bridgeTraffic';
+import { bridgeRoads, buildBridgeTraffic } from './bridgeTraffic';
 import { buildCrossings } from './crossings';
 import { FINE_LAYER } from './fineDetail';
 import { buildLandmarks } from './landmarks';
+import { attachCameraControls } from './cameraControls';
 import { ChaseCamera } from './chaseCamera';
 import { decodeRower, type RowerModel } from './rowerFormat';
 import { StrokeAnimator } from './strokeAnimator';
@@ -24,6 +25,7 @@ import { loadSurfaces, setSurfaceWater } from './surfaces';
 import { buildCyclists } from './cyclists';
 import { buildSky, setSkyTime } from './sky';
 import { buildTerrain } from './terrain';
+import { buildStreets } from './streets';
 import { buildShips } from './traffic';
 import { buildWheels } from './wheel';
 import { buildTrees } from './trees';
@@ -155,7 +157,8 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
   const bank = quay ? undefined : buildBank(route, terrain.heightAt);
   if (bank) scene.add(bank.group);
   if (quay) scene.add(buildQuay(route, quay.top, terrain.heightAt), buildPromenade(promenades(route.water, 0.3), quay.top));
-  const traffic = buildBridgeTraffic(route.crossings, !!quay, quay ? promenades(route.water, 3) : [], quay?.top);
+  const traffic = buildBridgeTraffic(route.crossings, !!quay, quay ? promenades(route.water, 3) : [], quay?.top, terrain.heightAt, route.streets);
+  scene.add(buildStreets(route.streets, terrain.heightAt, bridgeRoads(route.crossings, terrain.heightAt)));
   scene.add(traffic.group);
   const boat = buildBoat(await rowerModel);
   scene.add(boat.group);
@@ -175,7 +178,8 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
   await surfaces;
 
   const camera = new THREE.PerspectiveCamera(55, 1, 0.5, FAR);
-  const chase = new ChaseCamera(camera);
+  const chase = new ChaseCamera(camera, terrain.heightAt);
+  if (!options.view) attachCameraControls(canvas, chase);
   const strokes = new StrokeAnimator();
 
   const resize = () => {

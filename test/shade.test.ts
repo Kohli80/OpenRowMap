@@ -63,14 +63,14 @@ describe('parts on the walls (add-shadows-and-sky-light)', () => {
       const { positions } = build(b);
       expect(positions.length).toBeGreaterThan(0);
       const x0 = b.rings[0][0];
-      for (let i = 0; i < positions.length; i += 3) {
-        expect(positions[i]).toBeGreaterThan(x0 - 1);
-        expect(positions[i]).toBeLessThan(x0 + 31);
-        expect(positions[i + 1]).toBeGreaterThan(b.base);
-        expect(positions[i + 1]).toBeLessThan(b.top);
-        expect(positions[i + 2]).toBeGreaterThan(-1);
-        expect(positions[i + 2]).toBeLessThan(13);
-      }
+      // Least and greatest value per axis: one comparison each instead of one per corner.
+      const [low, high] = [[Infinity, Infinity, Infinity], [-Infinity, -Infinity, -Infinity]];
+      positions.forEach((v, k) => {
+        low[k % 3] = Math.min(low[k % 3], v);
+        high[k % 3] = Math.max(high[k % 3], v);
+      });
+      [x0 - 1, b.base, -1].forEach((v, k) => expect(low[k]).toBeGreaterThan(v));
+      [x0 + 31, b.top, 13].forEach((v, k) => expect(high[k]).toBeLessThan(v));
     }
   });
 

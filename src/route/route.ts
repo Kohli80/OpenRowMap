@@ -8,7 +8,7 @@ import {
   type BuildingPart,
   type Crossing,
   type Landmark,
-  type RouteMeta,
+  type RouteMeta, type Street,
 } from './routeFormat';
 
 export interface Pose {
@@ -87,6 +87,8 @@ export interface LoadedRoute {
   landmarks: Landmark[];
   /** Cycle paths near the river, for the cyclists. */
   cyclePaths: Array<Array<[number, number]>>;
+  /** Streets along the banks; empty if the route has none. */
+  streets: Street[];
 }
 
 export interface RouteFiles {
@@ -99,6 +101,7 @@ export interface RouteFiles {
   crossings?: Crossing[];
   landmarks?: Landmark[];
   cyclePaths?: Array<Array<[number, number]>>;
+  streets?: Street[];
 }
 
 /** Builds a LoadedRoute from route.json and its data files. */
@@ -156,6 +159,7 @@ export function parseRoute(meta: RouteMeta, files: RouteFiles): LoadedRoute {
     crossings: files.crossings ?? [],
     landmarks: files.landmarks ?? [],
     cyclePaths: files.cyclePaths ?? [],
+    streets: files.streets ?? [],
   };
 }
 
@@ -177,7 +181,7 @@ export async function loadRoute(id: string, onMeta?: (meta: RouteMeta) => void, 
   onMeta?.(meta);
   const bin = async (file: string | undefined) => (file ? fetchBinary(dir + file) : undefined);
   const json = async <T>(file: string | undefined) => (file ? ((await (await fetchAsset(dir + file)).json()) as T) : undefined);
-  const [path, terrain, water, buildings, parts, vegetation, crossings, landmarks, cyclePaths] = await Promise.all([
+  const [path, terrain, water, buildings, parts, vegetation, crossings, landmarks, cyclePaths, streets] = await Promise.all([
     bin(meta.path.file),
     bin(meta.terrain.file),
     bin(meta.water.file),
@@ -187,6 +191,7 @@ export async function loadRoute(id: string, onMeta?: (meta: RouteMeta) => void, 
     json<Crossing[]>(meta.crossings?.file),
     json<Landmark[]>(meta.landmarks?.file),
     json<Array<Array<[number, number]>>>(meta.cyclePaths?.file),
+    json<Street[]>(meta.streets?.file),
   ]);
-  return parseRoute(meta, { path: path!, terrain: terrain!, water: water!, buildings, parts, vegetation, crossings, landmarks, cyclePaths });
+  return parseRoute(meta, { path: path!, terrain: terrain!, water: water!, buildings, parts, vegetation, crossings, landmarks, cyclePaths, streets });
 }

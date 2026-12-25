@@ -69,9 +69,11 @@ export interface RouteMeta {
   /** Colours of the deep and the shallow water, replacing the defaults. */
   waterColors?: [deep: number, shallow: number];
   /** Lanes of the ships, replacing the defaults; null leaves a kind out. */
-  ships?: Partial<Record<'barge' | 'cruiser' | 'motorboat', { lane: number; bridgeLane: number; dir?: 1 | -1 } | null>>;
+  ships?: Partial<Record<'barge' | 'cruiser' | 'motorboat', { lane: number; bridgeLane: number; dir?: 1 | -1; low?: boolean } | null>>;
   /** Cycle paths near the river as lines of [x, z] points; absent if the route has none. */
   cyclePaths?: { file: string; count: number };
+  /** Streets along both banks (add-riverside-streets); absent if the route has none. */
+  streets?: { file: string; count: number };
   /** Trees and shrubs from laser scan data, one file per chunk (add-realistic-vegetation V5); absent if the route has none. */
   trees?: TreesMeta;
   attribution: string[];
@@ -389,6 +391,17 @@ export function decodeParts(data: Float32Array, count: number): BuildingPart[] {
   return out;
 }
 
+/** streets.json entry: a street near the river. */
+export interface Street {
+  points: Array<[number, number]>;
+  /** 2: main road, 1: through street, 0: side street. */
+  rank: 0 | 1 | 2;
+  /** Traffic runs only along the points. */
+  oneway?: true;
+  /** Lanes of both directions together, where the map gives them. */
+  lanes?: number;
+}
+
 export type CrossingKind = 'bridge' | 'weir' | 'dam';
 
 /** crossings.json entry; points are [x, z] on the local plane, across the water and onto the banks. */
@@ -410,6 +423,13 @@ export interface Crossing {
   group?: string;
   /** Style parameters, e.g. pylon height or number of arches. */
   params?: Record<string, number>;
+  /** What runs over it according to the map (none: a slip road that joins another bridge); absent: guessed from name and width. */
+  traffic?: 'road' | 'rail' | 'tram' | 'bus' | 'foot' | 'none';
+  /** Traffic runs only along the points (1) or only against them (-1). */
+  oneway?: 1 | -1;
+  /** The road or track beyond the first and the last point, from the bridge outwards as [x, z, height] (raise-bridges). */
+  before?: Array<[number, number, number]>;
+  after?: Array<[number, number, number]>;
 }
 
 /** Styles for the hand-written landmark list. */

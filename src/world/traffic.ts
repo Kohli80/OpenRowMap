@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { LoadedRoute } from '../route/route';
 import type { RouteMeta } from '../route/routeFormat';
+import { pierPlaces } from './cityBridges';
 import { Mesher } from './mesher';
 import { CURRENT } from './ripples';
 import { SURFACE, addSurfaces } from './surfaces';
@@ -24,6 +25,8 @@ export interface ShipType {
   /** Centre line beside the path in metres (negative = left of the direction of travel): open river and at bridges. */
   lane: number;
   bridgeLane: number;
+  /** An open upper deck and a low wheelhouse, for bridges as low as those of the Thames. */
+  low?: boolean;
   /** Seconds until the next one after it has gone, at least and at most. */
   pause: [number, number];
 }
@@ -91,9 +94,57 @@ export function bridgeDistances(route: Pick<LoadedRoute, 'path' | 'crossings'>):
   return out;
 }
 
-/** Lane of a ship kind at route distance s, narrowing smoothly before and after bridges. */
-export function laneAt(kind: ShipKind, s: number, bridges: readonly number[], types: Partial<Record<ShipKind, ShipType>> = SHIP_TYPES): number {
-  const { lane, bridgeLane } = types[kind] ?? SHIP_TYPES[kind];
+/** Spans narrower than this (half, metres) are for the boat alone; ships take the next one. */
+const NARROW_SPAN = 24;
+/** Within this distance from a bridge a ship keeps to its middle of the span, metres. */
+const STRAIGHT = 30;
+
+/** Middle of the next span to the right of the boat's, metres beside the path, for bridges with narrow arches. */
+export function ownSpans(route: Pick<LoadedRoute, 'path' | 'crossings'>, bridges: readonly number[]): Array<number | undefined> {
+  return bridges.map((at) => {
+    const p = route.path.poseAt(at);
+    for (const c of route.crossings) {
+      const q = c.params;
+      if (!q?.spans || q.w0 === undefined || q.w1 === undefined || c.style === 'bascule' || c.style === 'columns') continue;
+      const [[ax, az], [bx, bz]] = [c.points[0], c.points[c.points.length - 1]];
+      const len = Math.hypot(bx - ax, bz - az);
+      const [ux, uz] = [(bx - ax) / len, (bz - az) / len];
+      if (Math.abs((p.x - ax) * uz - (p.z - az) * ux) > 12) continue;
+      const own = (p.x - ax) * ux + (p.z - az) * uz;
+      const right = Math.sign(-p.dirZ * ux + p.dirX * uz);
+      const ends = [q.w0, ...pierPlaces(q.w0, q.w1, q, q.spans, q.grow ?? (c.style === 'deckArch' ? 0.12 : 0)), q.w1];
+      const i = ends.findIndex((e, k) => k > 0 && own < e);
+      if (i < 1 || (ends[i] - ends[i - 1]) / 2 > NARROW_SPAN) continue;
+      const [e0, e1] = [ends[i - 1 + right], ends[i + right]];
+      if (e0 !== undefined && e1 !== undefined) return ((e0 + e1) / 2 - own) * right;
+    }
+    return undefined;
+  });
+}
+
+/**
+ * Lane of a ship kind at route distance s, narrowing smoothly before and after bridges. `spans` are the lanes of
+ * upstream passenger ships at bridges where they have a span of their own.
+ */
+export function laneAt(kind: ShipKind, s: number, bridges: readonly number[], types: Partial<Record<ShipKind, ShipType>> = SHIP_TYPES, spans: ReadonlyArray<number | undefined> = []): number {
+  const { lane, bridgeLane: usual } = types[kind] ?? SHIP_TYPES[kind];
+  let bridgeLane = usual;
+  if (kind === 'cruiser' && spans.length > 0) {
+    // From the span of the last bridge to that of the next one.
+    let [before, after] = [-1, -1];
+    bridges.forEach((b, i) => {
+      if (b <= s && (before < 0 || b > bridges[before])) before = i;
+      if (b > s && (after < 0 || b < bridges[after])) after = i;
+    });
+    const at = (i: number) => spans[i] ?? usual;
+    if (before < 0 || after < 0) bridgeLane = at(Math.max(before, after));
+    else {
+      const gap = bridges[after] - bridges[before];
+      const straight = Math.min(STRAIGHT, gap * 0.3);
+      const f = Math.min(1, Math.max(0, (s - bridges[before] - straight) / (gap - 2 * straight)));
+      bridgeLane = at(before) + (at(after) - at(before)) * f * f * (3 - 2 * f);
+    }
+  }
   const d = bridges.reduce((m, b) => Math.min(m, Math.abs(b - s)), Infinity);
   const t = Math.min(1, Math.max(0, (d - BRIDGE_NEAR) / (BRIDGE_FAR - BRIDGE_NEAR)));
   return bridgeLane + (lane - bridgeLane) * t * t * (3 - 2 * t);
@@ -119,6 +170,7 @@ export class Traffic {
     private readonly bridges: readonly number[],
     private readonly random: () => number = Math.random,
     private readonly types: Partial<Record<ShipKind, ShipType>> = SHIP_TYPES,
+    private readonly spans: ReadonlyArray<number | undefined> = [],
   ) {
     this.slots = SHIP_KINDS.filter((kind) => types[kind]).map((kind) => ({ kind, s: undefined, wait: 0, speed: 0 }));
   }
@@ -162,7 +214,7 @@ export class Traffic {
     const type = this.types[kind]!;
     const at = (d: number): [number, number, number] => {
       const p = this.route.path.poseAt(d);
-      const o = laneAt(kind, d, this.bridges, this.types);
+      const o = laneAt(kind, d, this.bridges, this.types, this.spans);
       // Right of the direction of travel is (-dirZ, dirX) with x east and z south.
       return [p.x - p.dirZ * o, p.z + p.dirX * o, p.y];
     };
@@ -177,10 +229,11 @@ export class Traffic {
 }
 
 /** Builds a ship model with the waterline at y = 0 and the bow at +z. */
-export function shipModel(kind: ShipKind): Mesher {
+export function shipModel(kind: ShipKind, low = false): Mesher {
   const m = new Mesher();
   const { length, beam } = SHIP_TYPES[kind];
-  ({ barge: appendBarge, cruiser: appendCruiser, motorboat: appendMotorboat })[kind](m, length, beam);
+  if (kind === 'cruiser') appendCruiser(m, length, beam, low);
+  else (kind === 'barge' ? appendBarge : appendMotorboat)(m, length, beam);
   return m;
 }
 
@@ -196,16 +249,18 @@ export interface Ships {
 export function buildShips(route: LoadedRoute): Ships {
   const group = new THREE.Group();
   group.name = 'ships';
+  const types = routeShips(route.meta.ships);
   const meshes = new Map<ShipKind, THREE.Mesh>();
   for (const kind of SHIP_KINDS) {
     const material = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 40, specular: 0x2a2d30 });
     addSurfaces(material, true, WEAR[kind]);
-    const mesh = new THREE.Mesh(shipModel(kind).geometry(false, SURFACE.steel, true), material);
+    const mesh = new THREE.Mesh(shipModel(kind, types[kind]?.low).geometry(false, SURFACE.steel, true), material);
     mesh.visible = false;
     meshes.set(kind, mesh);
     group.add(mesh);
   }
-  const traffic = new Traffic(route, bridgeDistances(route), Math.random, routeShips(route.meta.ships));
+  const bridges = bridgeDistances(route);
+  const traffic = new Traffic(route, bridges, Math.random, types, ownSpans(route, bridges));
   return {
     group,
     update(dt, boat, time) {

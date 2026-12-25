@@ -1,9 +1,10 @@
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
+import { bridgeUse } from '../src/route/bridgeUse';
 import { decodeParts, type Crossing, type RouteMeta } from '../src/route/routeFormat';
 import { BELFAST, belfastModel, isBelfast } from '../src/world/belfast';
-import { VEHICLES, VEHICLE_LENGTH, bridgeUse, buildBridgeTraffic, joinPieces, lanesOf, sampleTrack, vehicleModel } from '../src/world/bridgeTraffic';
+import { VEHICLES, VEHICLE_LENGTH, buildBridgeTraffic, joinPieces, lanesOf, sampleTrack, vehicleModel } from '../src/world/bridgeTraffic';
 import { toLine } from '../src/world/cyclists';
 import { promenades } from '../src/world/quay';
 

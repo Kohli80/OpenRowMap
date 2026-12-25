@@ -14,6 +14,12 @@ body {
   width: 100%;
   height: 100%;
   display: block;
+  cursor: grab;
+  /* Fingers move the camera, not the page. */
+  touch-action: none;
+}
+#world.dragging {
+  cursor: grabbing;
 }
 
 #hud {

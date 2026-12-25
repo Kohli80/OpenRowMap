@@ -64,6 +64,7 @@ export function bridgeAxis(crossings: Crossing[]): BridgeAxis {
   let v0 = Infinity;
   let v1 = -Infinity;
   const samples: Array<[number, number]> = [];
+  const pieces: Array<[t0: number, h0: number, t1: number, h1: number]> = [];
   for (const c of crossings) {
     c.points.forEach(([x, z], i) => {
       const t = (x - mx) * ux + (z - mz) * uz;
@@ -73,13 +74,17 @@ export function bridgeAxis(crossings: Crossing[]): BridgeAxis {
       v0 = Math.min(v0, v - c.width / 2);
       v1 = Math.max(v1, v + c.width / 2);
       samples.push([t, c.heights[i]]);
+      if (i > 0) pieces.push([...samples[samples.length - 2], t, c.heights[i]]);
     });
   }
   samples.sort((a, b) => a[0] - b[0]);
   const deckAt = (t: number) => {
-    // Highest deck within 15 m of t, else the nearest sample.
+    // Highest deck at t, else the nearest sample.
     let best = -Infinity;
-    for (const [st, h] of samples) if (Math.abs(st - t) <= 15) best = Math.max(best, h);
+    for (const [ta, ha, tb, hb] of pieces) {
+      if (Math.min(ta, tb) > t || Math.max(ta, tb) < t) continue;
+      best = Math.max(best, Math.abs(tb - ta) < 1e-6 ? Math.max(ha, hb) : ha + ((hb - ha) * (t - ta)) / (tb - ta));
+    }
     if (best > -Infinity) return best;
     return samples.reduce((n, s) => (Math.abs(s[0] - t) < Math.abs(n[0] - t) ? s : n))[1];
   };

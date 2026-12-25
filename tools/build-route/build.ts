@@ -7,6 +7,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PATH_STRIDE, ROUTE_FORMAT_VERSION, detailFile, encodeBuildings, encodeTreeChunk, treeFile, type TreesMeta, type Building, type Crossing, type Landmark, type OrthoMeta, type RouteMeta, type RoutePoint } from '../../src/route/routeFormat.ts';
 import { PNG } from 'pngjs';
+import { buildBridges } from './build-bridges.ts';
 import { TOTAL_BUDGET, checkBudget, formatMB, type AssetFile } from './lib/budget.ts';
 import { MASK_FOOTPRINT, MASK_WATER, canopyModel, maskGrid, sampleCanopy, type CanopyGrid, type CanopyMasks } from './lib/canopy.ts';
 import { DTM_END, dtmWeight, sampleDtm } from './lib/alsTerrain.ts';
@@ -731,6 +732,7 @@ async function main(): Promise<void> {
     attribution: treesMeta ? [...ATTRIBUTION, ALS_ATTRIBUTION] : ATTRIBUTION,
   };
   writeFileSync(join(outDir, 'route.json'), JSON.stringify(meta, null, 2) + '\n');
+  await buildBridges(def.id);
 
   // 13. Debug output and checks.
   writeDebugGeoJson(join(debugDir, 'debug.geojson'), samples, clipped, def, proj.toLonLat);

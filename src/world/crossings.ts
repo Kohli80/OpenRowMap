@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { LoadedRoute } from '../route/route';
 import { CITY_BRIDGE_STYLES, type Building, type Crossing } from '../route/routeFormat';
+import { bridgeUse, leadWidth } from '../route/bridgeUse';
 import { appendBridgeStructures } from './bridgeStyles';
 import { appendCityBridge } from './cityBridges';
 import { appendBuilding, emptyArrays } from './buildings';
@@ -58,13 +59,13 @@ export function boxAlong(
   return box;
 }
 
-function colored(g: THREE.BufferGeometry, c: THREE.Color): THREE.BufferGeometry {
+function colored(g: THREE.BufferGeometry, c: THREE.Color, surface: number = SURFACE.concrete): THREE.BufferGeometry {
   const geo = g.index ? g.toNonIndexed() : g;
   const n = geo.getAttribute('position').count;
   const colors = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) colors.set([c.r, c.g, c.b], i * 3);
   geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-  geo.setAttribute('surface', new THREE.BufferAttribute(new Uint8Array(n).fill(SURFACE.concrete), 1));
+  geo.setAttribute('surface', new THREE.BufferAttribute(new Uint8Array(n).fill(surface), 1));
   geo.deleteAttribute('uv');
   return geo;
 }
@@ -130,6 +131,40 @@ export function appendDeckDetails(m: Mesher, a: Vec3, b: Vec3, width: number): v
 }
 const GIRDER = new THREE.Color(0xa8a398);
 
+const BRICK = new THREE.Color(0x8a6350);
+/** Roads beyond a bridge get a wall of earth or stone up to this height above the ground, higher ones stand on piers. */
+const RAMP_HEIGHT = 3.5;
+
+/** Ramps and viaducts that carry the road or track on from the ends of a bridge, where it is above the ground. */
+export function leadParts(c: Crossing, groundAt: (x: number, z: number) => number): THREE.BufferGeometry[] {
+  const out: THREE.BufferGeometry[] = [];
+  const use = bridgeUse(c);
+  const width = leadWidth(c, use);
+  const add = (g: THREE.BufferGeometry | null, color: THREE.Color, surface?: number) => g && out.push(colored(g, color, surface));
+  const last = c.points.length - 1;
+  for (const [lead, end] of [[c.before, 0], [c.after, last]] as const) {
+    let [ax, az, ah] = [...c.points[end], c.heights[end]];
+    lead?.forEach(([x, z, h], i) => {
+      const low = Math.min(groundAt(ax, az), groundAt(x, z));
+      const above = Math.max(ah - groundAt(ax, az), h - groundAt(x, z));
+      // Not in tunnels, whose road lies under the ground.
+      if (above > 0.4 && Math.min(ah - groundAt(ax, az), h - groundAt(x, z)) > -2.5) {
+        const solid = use === 'rail' || above < RAMP_HEIGHT;
+        const color = use === 'rail' ? BRICK : CONCRETE;
+        add(boxAlong(ax, ah, az, x, h, z, width, solid ? Math.max(ah, h) - low + 0.5 : DECK_THICKNESS), color, use === 'rail' ? SURFACE.brick : SURFACE.concrete);
+        if (above > 1.2) {
+          const len = Math.hypot(x - ax, z - az) || 1;
+          const [nx, nz] = [(-(z - az) / len) * (width / 2 - 0.15), ((x - ax) / len) * (width / 2 - 0.15)];
+          for (const s of [-1, 1]) add(boxAlong(ax + s * nx, ah + 0.9, az + s * nz, x + s * nx, h + 0.9, z + s * nz, 0.3, 0.9), color, use === 'rail' ? SURFACE.brick : SURFACE.concrete);
+        }
+        if (!solid && i % 2 === 1) add(boxAlong(x - 0.8, h - DECK_THICKNESS, z, x + 0.8, h - DECK_THICKNESS, z, Math.min(3, width * 0.6), h - DECK_THICKNESS - low + 1), CONCRETE);
+      }
+      [ax, az, ah] = [x, z, h];
+    });
+  }
+  return out;
+}
+
 /** Bridges, weirs and dams across the river as simple solids (design R6). */
 export function buildCrossings(route: LoadedRoute, groundAt: (x: number, z: number) => number): THREE.Group {
   const group = new THREE.Group();
@@ -174,7 +209,7 @@ export function buildCrossings(route: LoadedRoute, groundAt: (x: number, z: numb
       const [bx, bz] = c.points[i];
       const [ha, hb] = [c.heights[i - 1], c.heights[i]];
       if (c.kind === 'bridge') {
-        const deck = boxAlong(ax, ha, az, bx, hb, bz, c.width, DECK_THICKNESS);
+        const deck = boxAlong(ax, ha, az, bx, hb, bz, c.width, c.style === 'ribbon' ? 0.5 : DECK_THICKNESS);
         if (deck) parts.push(colored(deck, CONCRETE));
         if (city) continue;
         appendDeckDetails(detail, [ax, ha, az], [bx, hb, bz], c.width);
@@ -183,6 +218,7 @@ export function buildCrossings(route: LoadedRoute, groundAt: (x: number, z: numb
         if (wall) parts.push(colored(wall, DAM));
       }
     }
+    parts.push(...leadParts(c, groundAt));
     if (c.kind === 'bridge' && !city) {
       for (const p of pierPositions(c, groundAt, distanceToPath)) {
         // Styled bridges bring their own river piers, pylons or none (add-linz-landmarks L6); keep the land piers.
