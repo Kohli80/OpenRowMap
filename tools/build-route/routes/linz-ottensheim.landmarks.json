@@ -1,27 +1,102 @@
 {
   "buildings": [
     { "osm": "w13959723", "kind": "lentos", "height": 20, "params": { "passage": 8 } },
-    { "osm": "w31340724", "kind": "aec", "height": 28 },
-    { "osm": "w13978207", "kind": "bruckner", "height": 13 },
-    { "osm": "r366654", "kind": "rathaus", "height": 17, "params": { "steps": 4, "inset": 7 } },
-    { "osm": "w35901001", "kind": "stone", "height": 19, "roofHeight": 5, "color": "#d6c9a8" },
-    { "osm": "w35901002", "kind": "stone", "height": 19, "roofHeight": 5, "color": "#d6c9a8" },
+    {
+      "osm": "w31340724", "kind": "aec", "height": 27, "params": { "slope": 2.5, "deck": 8, "from": 0, "to": 0.35 },
+      "main": [[48.309819, 14.284046], [48.309955, 14.284468], [48.309678, 14.284678], [48.309544, 14.284251]]
+    },
+    { "osm": "w13978207", "kind": "bruckner", "height": 17 },
+    {
+      "osm": "r366654", "kind": "rathaus", "height": 26, "color": "#a0988c", "params": { "steps": 4, "inset": 3.5, "low": 9 },
+      "main": [[48.310441, 14.283007], [48.309788, 14.283473], [48.309479, 14.282511], [48.310111, 14.282041]]
+    },
+    { "osm": "w35901001", "kind": "stone", "height": 19.5, "roofHeight": 2.5, "color": "#e4e2dc", "roofColor": "#8b8d8c" },
+    { "osm": "w35901002", "kind": "stone", "height": 19.5, "roofHeight": 2.5, "color": "#e4e2dc", "roofColor": "#8b8d8c" },
     { "osm": "w14039464", "kind": "stone", "height": 16, "roofHeight": 6, "color": "#ece6d4" },
-    { "osm": "w150385097", "kind": "stone", "height": 14, "roofHeight": 7, "color": "#efe8d2" },
-    { "osm": "r1332083", "kind": "stone", "height": 15, "roofHeight": 6, "color": "#f1ead3" },
-    { "osm": "r1309304", "kind": "stone", "height": 18, "roofHeight": 6, "color": "#e4dcc4" },
-    { "osm": "r1346333", "kind": "stone", "height": 16, "roofHeight": 5, "color": "#efe3c2" }
+    {
+      "osm": "w150385097", "kind": "stone", "height": 10, "roofHeight": 5, "color": "#f1efe8", "roofColor": "#5a5d60",
+      "towers": [
+        { "at": [48.329743, 14.173755], "size": 9, "height": 34, "roofHeight": 12, "spire": "needle", "sides": 16, "plain": true, "roofColor": "#4a4d50" },
+        { "at": [48.330057, 14.173211], "size": 12, "height": 22, "spire": "battlement", "plain": true }
+      ]
+    },
+    { "osm": "r1332083", "kind": "stone", "height": 14, "roofHeight": 5, "color": "#eadfd8", "roofColor": "#62666a" },
+    {
+      "osm": "r1309304", "kind": "stone", "height": 18, "roofHeight": 6, "color": "#eadfc0",
+      "towers": [{ "at": [48.304008, 14.285209], "size": 7, "height": 62, "spire": "onion", "color": "#e6dcc0", "roofColor": "#545c59" }]
+    },
+    {
+      "osm": "r1346333", "kind": "stone", "height": 16, "roofHeight": 5, "color": "#e6bf96",
+      "towers": [{ "at": [48.306106, 14.286774], "size": 4.4, "height": 25, "spire": "flat", "sides": 8, "plain": true, "color": "#e0a980", "roofColor": "#3f4448" }]
+    },
+    {
+      "osm": "w356328533", "kind": "bands", "height": 25.5, "color": "#ebe9e2", "params": { "storeys": 6 },
+      "towers": [
+        { "at": [48.311438, 14.298657], "size": 14, "height": 29.5, "spire": "flat", "plain": true },
+        { "at": [48.311811, 14.299315], "size": 14, "height": 29.5, "spire": "flat", "plain": true },
+        { "at": [48.312233, 14.300048], "size": 14, "height": 29.5, "spire": "flat", "plain": true },
+        { "at": [48.312735, 14.300608], "size": 13, "height": 29.5, "spire": "flat", "plain": true }
+      ]
+    },
+    { "osm": "w604000176", "kind": "bands", "height": 22, "color": "#ebe9e2", "params": { "storeys": 5 } },
+    { "osm": "w604000177", "kind": "bands", "height": 21, "color": "#ebe9e2", "params": { "storeys": 5 } },
+    { "osm": "w67605565", "kind": "bands", "height": 22, "color": "#ebe9e2", "params": { "storeys": 5 } },
+    { "osm": "w98670355", "kind": "stone", "height": 18, "color": "#7a5244" }
   ],
   "churches": {
     "w13961069": { "tower": 134.8, "spire": "needle", "size": 16, "color": "#aca496", "model": "mariendom" },
     "w90522176": { "tower": 48, "spire": "onion", "twin": true, "size": 6.6, "front": "east", "color": "#f4f1ea", "model": "poestling" },
-    "w35916696": { "tower": 45, "spire": "onion", "twin": true },
-    "w88454113": { "tower": 58, "spire": "onion" },
-    "w14039246": { "tower": 50, "spire": "onion", "twin": true, "size": 7.5, "color": "#bcc6b6" },
-    "w14039247": { "tower": 42, "spire": "onion", "twin": true },
+    "w35916696": {
+      "height": 12.5, "roofHeight": 7, "color": "#e9e4dc",
+      "towers": [{ "at": [48.310431, 14.285013], "size": 5.4, "height": 36, "spire": "onion", "roofColor": "#6c8379" }]
+    },
+    "w88454113": { "height": 17, "roofHeight": 11, "color": "#e6dcc4", "towers": [{ "at": [48.306143, 14.288423], "size": 8, "height": 69, "spire": "onion", "roofColor": "#59625e" }] },
+    "w14039246": {
+      "height": 24, "roofHeight": 14, "color": "#cfd2cb",
+      "towers": [{ "at": [48.305003, 14.287890], "size": 7.5, "spacing": 23.3, "height": 59, "spire": "helm", "roofColor": "#8ca79b" }]
+    },
+    "w14039247": {
+      "height": 21, "roofHeight": 13, "color": "#e8e2d2",
+      "towers": [{ "at": [48.302457, 14.289715], "size": 6, "spacing": 18.6, "height": 52, "spire": "onion", "roofColor": "#646f6a" }]
+    },
+    "w14039248": { "color": "#ddd6c4", "towers": [{ "at": [48.301939, 14.290802], "size": 4.2, "height": 49, "spire": "onion", "plain": true }] },
+    "w88454087": {
+      "height": 18, "roofHeight": 8.5, "color": "#d7d6d2", "roofColor": "#6e6762",
+      "towers": [{ "at": [48.304421, 14.285863], "size": 3, "height": 35, "spire": "onion", "plain": true, "roofColor": "#545c59" }]
+    },
     "w143121798": { "tower": 0 },
-    "w153838021": { "tower": 48, "spire": "needle" }
+    "w153838021": {
+      "height": 14, "roofHeight": 9, "color": "#eeebe3", "roofColor": "#6a6865",
+      "towers": [{ "at": [48.332120, 14.175372], "size": 7, "height": 56, "roofHeight": 23, "spire": "needle", "roofColor": "#50575a" }]
+    },
+    "w93194086": {
+      "height": 14, "roofHeight": 8, "color": "#ece6e2", "roofColor": "#62666a",
+      "towers": [
+        { "at": [48.323767, 14.190412], "size": 8, "height": 54, "spire": "onion", "roofColor": "#555b59" },
+        { "at": [48.323631, 14.191106], "size": 2.8, "height": 30, "spire": "onion", "plain": true, "roofColor": "#555b59" }
+      ]
+    },
+    "w90434894": { "height": 8, "roofHeight": 5, "color": "#ece2c4", "towers": [{ "at": [48.306318, 14.259303], "size": 2.4, "height": 23, "spire": "onion", "plain": true, "roofColor": "#5a615e" }] },
+    "w30477886": { "height": 4.5, "roofHeight": 0, "color": "#a9795e", "towers": [{ "at": [48.311294, 14.240167], "size": 17, "height": 9, "spire": "flat", "sides": 8, "plain": true }] },
+    "w34653811": { "height": 7, "roofHeight": 8, "towers": [{ "at": [48.310123, 14.240588], "size": 4, "height": 36, "spire": "needle" }] },
+    "w23680591": { "height": 13, "roofHeight": 6, "towers": [{ "at": [48.317444, 14.284674], "size": 8, "height": 40, "spire": "pyramid" }] },
+    "w28278157": { "towers": [{ "at": [48.300451, 14.291884], "size": 5.7, "height": 43, "spire": "needle" }] },
+    "w29552901": { "towers": [{ "at": [48.307780, 14.292058], "size": 2.4, "height": 28, "spire": "onion", "plain": true }] },
+    "w41699221": { "height": 5.5, "roofHeight": 0, "towers": [] },
+    "w47306213": { "height": 20, "roofHeight": 0, "towers": [] },
+    "w93057837": { "towers": [{ "at": [48.315906, 14.282265], "size": 5, "height": 19, "spire": "pyramid" }] },
+    "w93267215": { "towers": [] },
+    "w95943448": { "towers": [{ "at": [48.300058, 14.281564], "size": 2.8, "height": 36, "spire": "onion", "plain": true }] },
+    "w97327169": { "towers": [] },
+    "w98664989": { "height": 6, "roofHeight": 0, "towers": [] },
+    "w103398735": { "height": 8, "roofHeight": 6, "towers": [{ "at": [48.312450, 14.310987], "size": 5, "height": 26, "spire": "onion" }] },
+    "w103590554": { "towers": [{ "at": [48.304078, 14.294056], "size": 5, "height": 48, "spire": "onion" }] },
+    "w104023451": { "towers": [{ "at": [48.302875, 14.293050], "size": 4, "height": 30, "spire": "onion" }] },
+    "w108730274": { "towers": [{ "at": [48.299406, 14.297972], "size": 7, "height": 58, "spire": "needle" }] },
+    "w108812905": { "height": 16, "roofHeight": 0, "towers": [] },
+    "w108812927": { "height": 5, "roofHeight": 0, "towers": [] }
   },
+  "drop": ["w90996897"],
   "bridges": [
     { "near": [48.30825, 14.2848], "radius": 150, "style": "girder", "params": { "girder": 2.2 } },
     { "near": [48.31714, 14.29529], "radius": 230, "style": "arch", "params": { "arches": 3 } },

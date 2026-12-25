@@ -9,6 +9,7 @@ import { addWallGrid } from './facade';
 import { findLofts, loftQuads, orient, roundedNormals, type Loft } from './loft';
 import { Mesher, type Ring, type Vec3 } from './mesher';
 import { SURFACE, addSurfaces } from './surfaces';
+import { wingRoof } from './wingRoof';
 
 // Detailed buildings from OSM building parts (add-london-test-route): walls, and the roof shapes of the
 // Simple 3D Buildings scheme, merged into one mesh per surface and map tile.
@@ -71,6 +72,17 @@ function clockwise(ring: Ring): boolean {
   return area > 0;
 }
 
+/** Outlines filling less of their rectangle than this have wings. */
+const WINGED = 0.8;
+
+/** Whether a building has a courtyard or wings, so its roof cannot be its outline drawn smaller. */
+function winged(rings: Ring[]): boolean {
+  if (rings.length > 1) return true;
+  const r = minAreaRect(rings[0].flat());
+  const area = Math.abs(rings[0].reduce((s, [x, z], i) => s + x * rings[0][(i + 1) % rings[0].length][1] - rings[0][(i + 1) % rings[0].length][0] * z, 0)) / 2;
+  return area < WINGED * 4 * r.halfLength * r.halfWidth;
+}
+
 /** Appends one part. `walls` takes the walls, `plain` the roof and the underside. */
 export function appendPart(p: BuildingPart, walls: Mesher, plain: Mesher): void {
   const rings = p.rings.map(toRing);
@@ -118,8 +130,8 @@ export function appendPart(p: BuildingPart, walls: Mesher, plain: Mesher): void 
   };
 
   // Walls, split where the roof profile bends.
-  // 'classic' counts heights from the ground, which is 1.5 m above the bottom of walls that stand on it.
-  const foot = p.surface === 'classic' ? p.bottom + 1.5 : 0;
+  // These count heights from the ground, which is 1.5 m above the bottom of walls that stand on it.
+  const foot = p.surface === 'classic' || p.surface === 'palace' || p.surface === 'strata' ? p.bottom + 1.5 : 0;
   rings.forEach((input, ri) => {
     const round = ri === 0 && input.length >= ROUND_POINTS;
     const ring = round ? orient(input) : input;
@@ -225,6 +237,8 @@ export function appendPart(p: BuildingPart, walls: Mesher, plain: Mesher): void 
         if (big && !glazed && k < steps - 1) plain.beam(at(i, a0), at(i, a1), 0.45, roof);
       }
     }
+  } else if (rise > 0.05 && (p.roof === 'mansard' || p.roof === 'hipped') && winged(rings)) {
+    wingRoof(plain, rings, eave, rise, roof, p.roof === 'mansard' ? 2.2 : 0.9);
   } else if (rise > 0.05 && (p.roof === 'mansard' || p.roof === 'hipped')) {
     // About 45 degrees, also on large blocks.
     const f = Math.max(p.roof === 'mansard' ? 0.8 : 0.45, 1 - (rise * 1.1) / Math.max(1, minAreaRect(p.rings[0]).halfWidth));
@@ -262,7 +276,7 @@ export function buildParts(route: Pick<LoadedRoute, 'parts'>): Parts {
   const tileOf = (p: BuildingPart) => {
     const key = `${Math.floor(p.rings[0][0] / TILE)}_${Math.floor(p.rings[0][1] / TILE)}`;
     let t = tiles.get(key);
-    if (!t) tiles.set(key, (t = { plain: new Mesher(), glass: new Mesher(), windows: new Mesher(), gothic: new Mesher(), classic: new Mesher() }));
+    if (!t) tiles.set(key, (t = { plain: new Mesher(), glass: new Mesher(), windows: new Mesher(), gothic: new Mesher(), classic: new Mesher(), palace: new Mesher(), strata: new Mesher() }));
     return t;
   };
   const parts = route.parts.filter((p) => !isBelfast(p));

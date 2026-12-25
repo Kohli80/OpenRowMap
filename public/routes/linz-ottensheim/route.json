@@ -259,7 +259,7 @@
   },
   "buildings": {
     "file": "buildings.bin",
-    "count": 15898
+    "count": 15891
   },
   "vegetation": {
     "file": "vegetation.bin",
@@ -274,7 +274,7 @@
   },
   "landmarks": {
     "file": "landmarks.json",
-    "count": 59
+    "count": 65
   },
   "cyclePaths": {
     "file": "paths.json",

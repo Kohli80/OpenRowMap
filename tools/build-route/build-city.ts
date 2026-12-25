@@ -21,6 +21,7 @@ import {
   type Crossing,
   type OrthoMeta,
   type RouteMeta,
+  type Sign,
   type Wheel,
   type TreeRecord,
   type TreesMeta,
@@ -53,6 +54,26 @@ interface CityBridge {
   ground?: number;
 }
 
+/** A side of a building's smallest rectangle: u along it, v across. */
+type Side = 'u+' | 'u-' | 'v+' | 'v-';
+
+/** A block or round body placed in metres from the middle of a building's smallest rectangle. */
+interface Piece {
+  at: [u: number, v: number];
+  size: [along: number, across: number];
+  from: number;
+  to: number;
+  /** 4 (default) for a block, more for a round one of diameter `size[0]`. */
+  sides?: number;
+  roof?: string;
+  roofHeight?: number;
+  /** Direction of the ridge. */
+  ridge?: 'u' | 'v';
+  color: string;
+  roofColor?: string;
+  look?: 'plain' | 'windows' | 'palace' | 'glass';
+}
+
 interface CityDefinition {
   id: string;
   name: string;
@@ -74,13 +95,22 @@ interface CityDefinition {
   bridges: CityBridge[];
   /** Extra path points after a bridge. */
   waypoints: Record<string, Array<[number, number]>>;
-  surfaces: { gothic: string[]; plain: string[]; classic: string[] };
+  /** Look of whole buildings; 'windows' only makes sure that a building is drawn in detail. */
+  surfaces: { gothic: string[]; plain: string[]; classic: string[]; palace?: string[]; strata?: string[]; windows?: string[] };
   /** Ground height for buildings that do not stand on the terrain. */
   grounds: Record<string, number>;
   /** OSM elements to leave out. */
   drop: string[];
   /** Tags that replace the mapped ones, by OSM element. */
   tags?: Record<string, Record<string, string>>;
+  /** Tags that replace those of all parts of a building, by the building. */
+  partTags?: Record<string, Record<string, string>>;
+  /** Mapped colours that are far from the real ones, and what to use instead. */
+  colours?: Record<string, string>;
+  /** Domes, turrets, chimneys and roofs that are not mapped. */
+  pieces?: Array<{ on: string; parts: Piece[] }>;
+  /** Clocks and letters in the middle of one side of a building or part, `y` metres above its ground. */
+  signs?: Array<{ on: string; sides: Side[]; shift?: number; y: number; radius: number; kind: Sign['kind'] }>;
   /** Id ranges of OSM ways to leave out, both ends included. */
   dropRanges?: Array<[number, number]>;
   /** Observation wheels: the middle, a second point in the plane, and the measures of `Wheel`. */
@@ -271,7 +301,9 @@ async function main(): Promise<void> {
   const shapes = new Map<string, Shape>();
   for (const e of [...near, ...tall] as Element[]) {
     const name = `${e.type === 'way' ? 'w' : 'r'}${e.id}`;
-    const tags = { ...e.tags, ...def.tags?.[name] };
+    const tags: Record<string, string> = { ...e.tags, ...def.tags?.[name] };
+    for (const k of ['building:colour', 'roof:colour']) tags[k] &&= def.colours?.[tags[k]] ?? tags[k];
+    for (const k of ['building:colour', 'roof:colour']) if (!tags[k]) delete tags[k];
     if (shapes.has(name) || def.drop.includes(name)) continue;
     if (e.type === 'way' && def.dropRanges?.some(([lo, hi]) => e.id >= lo && e.id <= hi)) continue;
     if (e.type === 'relation' && tags.type !== 'multipolygon') continue;
@@ -295,7 +327,8 @@ async function main(): Promise<void> {
     if (owner) partsOf.set(owner, [...(partsOf.get(owner) ?? []), p]);
     else orphans.push(p);
   }
-  const lookOf = (name: string) => (['gothic', 'plain', 'classic'] as const).find((look) => def.surfaces[look].includes(name)) ?? 'auto';
+  const lookOf = (name: string) => (['gothic', 'plain', 'classic', 'palace', 'strata'] as const).find((look) => def.surfaces[look]?.includes(name)) ?? 'auto';
+  const detailed = (name: string) => lookOf(name) !== 'auto' || (def.surfaces.windows ?? []).includes(name);
   const groundOf = (s: Shape): number => {
     if (def.grounds[s.osm] !== undefined) return def.grounds[s.osm];
     const middle = centroid(s.rings[0]);
@@ -332,7 +365,7 @@ async function main(): Promise<void> {
     if (own.length) {
       modelled++;
       for (const p of own) {
-        const part = makePart(p.tags, p.rings, { parent: b.tags, ground, footing, look: lookOf(b.osm) });
+        const part = makePart({ ...p.tags, ...def.partTags?.[b.osm] }, p.rings, { parent: b.tags, ground, footing, look: lookOf(b.osm) });
         if (part) outParts.push(part);
       }
     }
@@ -342,7 +375,7 @@ async function main(): Promise<void> {
     const height = taggedHeight(b.tags) ?? guessHeight(b, area);
     const material = b.tags['building:material'];
     const office = ['office', 'commercial'].includes(b.tags.building);
-    if (height >= 40 || material === 'glass' || inRiver(centroid(b.rings[0])) || lookOf(b.osm) !== 'auto') {
+    if (height >= 40 || material === 'glass' || inRiver(centroid(b.rings[0])) || detailed(b.osm)) {
       const glass = material === undefined && !b.tags['building:colour'] && height >= 40 && (office || hash(b.id) > 0.5);
       const part = makePart({ ...b.tags, height: String(height), ...(glass ? { 'building:material': 'glass' } : {}) }, b.rings, { parent: b.tags, ground, footing, look: lookOf(b.osm) });
       if (part) outParts.push(part);
@@ -358,11 +391,54 @@ async function main(): Promise<void> {
       levels: storeyCount(b.tags, choice.height - choice.roofHeight),
       roof: choice.roof,
       roofHeight: round(choice.roofHeight, 1),
-      color: cityColour(b.tags['building:colour']) ?? (material === 'brick' ? 0xa07256 : PALETTE[Math.floor(hash(b.id) * PALETTE.length)]),
+      color: cityColour(b.tags['building:colour']) ?? (material === 'brick' ? 0x887269 : PALETTE[Math.floor(hash(b.id) * PALETTE.length)]),
       rings: b.rings.map((r) => new Float32Array(r.flatMap((p) => [round(p.x, 2), round(p.z, 2)]))),
     });
     roofs.push({ rings: b.rings, color: choice.roof === 'flat' ? ['#8d8b86', '#7b7a78', '#a19d94', '#6e7276'][Math.floor(hash(b.id, 1) * 4)] : ['#5b6066', '#6b5a50', '#7d5747'][Math.floor(hash(b.id, 2) * 3)], layer: 9 });
   }
+  const named = (osm: string): Shape => {
+    const s = shapes.get(osm);
+    if (!s) throw new Error(`${osm} not found`);
+    return s;
+  };
+  for (const { on, parts: list } of def.pieces ?? []) {
+    const b = named(on);
+    const r = minAreaRect(flat(b.rings[0]));
+    const place = (u: number, v: number): Vec2 => ({ x: r.cx + u * r.ux - v * r.uz, z: r.cz + u * r.uz + v * r.ux });
+    for (const p of list) {
+      const n = p.sides ?? 4;
+      const [hu, hv] = [p.size[0] / 2, p.size[1] / 2];
+      const ring = n === 4
+        ? [[-hu, -hv], [hu, -hv], [hu, hv], [-hu, hv]].map(([u, v]) => place(p.at[0] + u, p.at[1] + v))
+        : Array.from({ length: n }, (_, i) => ((i + 0.5) / n) * 2 * Math.PI).map((a) => place(p.at[0] + Math.cos(a) * hu, p.at[1] + Math.sin(a) * hv));
+      // Across the ridge, as a compass direction.
+      const [nx, nz] = p.ridge === 'u' ? [-r.uz, r.ux] : [r.ux, r.uz];
+      const part = makePart(
+        {
+          height: String(p.to),
+          min_height: String(p.from),
+          'building:colour': p.color,
+          'roof:colour': p.roofColor ?? p.color,
+          ...(p.roof ? { 'roof:shape': p.roof, 'roof:height': String(p.roofHeight ?? 3) } : {}),
+          ...(p.ridge ? { 'roof:direction': String((Math.atan2(nx, -nz) * 180) / Math.PI) } : {}),
+          ...(p.look === 'glass' ? { 'building:material': 'glass' } : {}),
+        },
+        [ring],
+        { parent: {}, ground: groundOf(b), look: p.look === 'palace' ? 'palace' : p.look === 'windows' || p.look === 'glass' ? 'auto' : 'plain' },
+      );
+      if (part) outParts.push(part.surface === 'plain' && p.look === 'glass' ? { ...part, surface: 'glass' } : part);
+    }
+  }
+  const signs: Sign[] = (def.signs ?? []).flatMap(({ on, sides, shift = 0, y, radius, kind }) => {
+    const b = named(on);
+    const r = minAreaRect(flat(b.rings[0]));
+    return sides.map((side): Sign => {
+      const s = side[1] === '+' ? 1 : -1;
+      const [nx, nz] = side[0] === 'u' ? [r.ux * s, r.uz * s] : [-r.uz * s, r.ux * s];
+      const out = side[0] === 'u' ? r.halfLength : r.halfWidth;
+      return { kind, x: round(r.cx + nx * out - nz * shift, 2), y: round(groundOf(b) + y, 2), z: round(r.cz + nz * out + nx * shift, 2), nx: round(nx, 5), nz: round(nz, 5), radius };
+    });
+  });
   let loose = 0;
   for (const p of orphans) {
     if (!keep(p, taggedHeight(p.tags) ?? 0)) continue;
@@ -532,6 +608,7 @@ async function main(): Promise<void> {
     trees: treesMeta,
     banks: { kind: 'quay', top: def.quayTop },
     ...(def.wheels ? { wheels: def.wheels.map(placeWheel) } : {}),
+    ...(signs.length ? { signs } : {}),
     ...(def.waterColors ? { waterColors: def.waterColors } : {}),
     ...(def.ships ? { ships: def.ships } : {}),
     attribution: ATTRIBUTION,

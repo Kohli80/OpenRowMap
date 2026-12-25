@@ -64,6 +64,8 @@ export interface RouteMeta {
   parts?: { file: string; count: number };
   /** Observation wheels, drawn with their own model. */
   wheels?: Wheel[];
+  /** Clocks and the like on the walls of single buildings. */
+  signs?: Sign[];
   /** River banks: 'natural' (default) with stones and reeds, 'quay' with vertical walls up to `top` metres above sea level. */
   banks?: { kind: 'natural' } | { kind: 'quay'; top: number };
   /** Colours of the deep and the shallow water, replacing the defaults. */
@@ -77,6 +79,18 @@ export interface RouteMeta {
   /** Trees and shrubs from laser scan data, one file per chunk (add-realistic-vegetation V5); absent if the route has none. */
   trees?: TreesMeta;
   attribution: string[];
+}
+
+/** A clock face, or the openings in the shape of O, X and O on the OXO Tower, on a wall that looks along (nx, nz). */
+export interface Sign {
+  kind: 'clock' | 'oxo';
+  /** Its middle on the wall, y in metres above sea level. */
+  x: number;
+  y: number;
+  z: number;
+  nx: number;
+  nz: number;
+  radius: number;
 }
 
 /** An observation wheel standing on one side; (ux, uz) is the unit direction along its plane. */
@@ -334,7 +348,7 @@ export const PART_ROOFS = ['flat', 'skillion', 'gabled', 'hipped', 'round', 'pyr
 export type PartRoof = (typeof PART_ROOFS)[number];
 
 /** Wall surfaces of building parts: bare, curtain wall, wall with windows, tall Gothic windows, classical pilasters. */
-export const PART_SURFACES = ['plain', 'glass', 'windows', 'gothic', 'classic'] as const;
+export const PART_SURFACES = ['plain', 'glass', 'windows', 'gothic', 'classic', 'palace', 'strata'] as const;
 export type PartSurface = (typeof PART_SURFACES)[number];
 
 /** One building part in parts.bin. Heights are metres above sea level. Rings are open; the first is the outer ring. */
@@ -440,10 +454,11 @@ export const BRIDGE_STYLES = ['girder', 'arch', 'cableStayed', 'suspension', 'we
 export const CITY_BRIDGE_STYLES = ['deckArch', 'beam', 'truss', 'ribbon', 'bascule', 'columns'] as const;
 export type BridgeStyle = (typeof BRIDGE_STYLES)[number] | (typeof CITY_BRIDGE_STYLES)[number];
 
-export const LANDMARK_KINDS = ['church', 'lentos', 'aec', 'bruckner', 'rathaus', 'stone'] as const;
+export const LANDMARK_KINDS = ['church', 'lentos', 'aec', 'bruckner', 'rathaus', 'stone', 'bands'] as const;
 export type LandmarkKind = (typeof LANDMARK_KINDS)[number];
 
-export const SPIRES = ['needle', 'pyramid', 'onion'] as const;
+/** 'helm' is a low bell with a lantern, 'flat' a parapet, 'battlement' a parapet with merlons. */
+export const SPIRES = ['needle', 'pyramid', 'onion', 'helm', 'flat', 'battlement'] as const;
 export type Spire = (typeof SPIRES)[number];
 
 /** A church tower (add-linz-landmarks L3). Heights are above the tower's ground. */
@@ -462,6 +477,15 @@ export interface Tower {
   /** Two towers side by side across the front, `spacing` metres apart (centre to centre). */
   twin?: boolean;
   spacing?: number;
+  /** Sides of the shaft: 4 (default), 8 or more for a round one. */
+  sides?: number;
+  /** Colours of the shaft and the roof, replacing the wall colour and the default of the spire. */
+  color?: number;
+  roofColor?: number;
+  /** Height of the spire, replacing the usual one for its size. */
+  roofHeight?: number;
+  /** No clocks, louvres and corner strips. */
+  plain?: boolean;
 }
 
 export const CHURCH_MODELS = ['mariendom', 'poestling'] as const;
@@ -481,6 +505,11 @@ export interface Landmark {
   /** Wall colour, 24-bit RGB. */
   color: number;
   tower?: Tower;
+  /** Further towers, also of buildings that are no churches (correct-landmarks). */
+  towers?: Tower[];
+  roofColor?: number;
+  /** Ring of the high main block, if the outline also takes in decks and low wings. */
+  main?: Array<[number, number]>;
   /** Church with a model of its own instead of nave and tower from the footprint. */
   model?: ChurchModel;
   params?: Record<string, number>;

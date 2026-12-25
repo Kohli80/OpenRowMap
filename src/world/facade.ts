@@ -304,13 +304,14 @@ float arched(vec2 p, float w, float y0, float y1, vec2 fw) {
 }
 `;
 
-export type WallGrid = 'glass' | 'windows' | 'gothic' | 'classic' | 'church';
+export type WallGrid = 'glass' | 'windows' | 'gothic' | 'classic' | 'church' | 'palace' | 'strata';
 
 /**
  * Adds a facade pattern to walls, placed by the attribute wallGrid (Mesher.geometry(true)):
  * 'glass' is a curtain wall of panes, 'windows' a masonry wall with a window every 3.2 m, 'gothic' stone
  * tracery: narrow tall windows between vertical ribs, 'classic' two storeys of pilasters with arched windows
- * below and framed windows above (heights from the ground), 'church' a row of tall arched windows (heights from
+ * below and framed windows above (heights from the ground), 'palace' an arcade under storeys of framed windows between
+ * flat pilasters, 'strata' concrete terraces over dark recessed glass (both from the ground), 'church' a row of tall arched windows (heights from
  * 0 at the ground to 1 at the eaves).
  */
 export function addWallGrid(material: THREE.MeshPhongMaterial | THREE.MeshLambertMaterial, kind: WallGrid): void {
@@ -349,6 +350,52 @@ export function addWallGrid(material: THREE.MeshPhongMaterial | THREE.MeshLamber
   vec3 detail = mix(mix(wall, stone * 1.08, frame), glass, win);
   diffuseColor.rgb = mix(stone * 0.88, detail, vis);
   glassPart = win * 0.5 * vis;
+  glassTone = tone * vis;`
+      : kind === 'palace'
+        ? `
+  float bay = 3.9;
+  float x = (fract(q.x / bay) - 0.5) * bay;
+  float up = step(5.6, q.y);
+  float level = floor((q.y - 5.6) / 4.4);
+  float h = mix(q.y, mod(q.y - 5.6, 4.4), up);
+  float vis = smoothstep(4.0, 9.0, bay / fw.x);
+  float tone = fract(sin(dot(vec2(floor(q.x / bay), level), vec2(12.9898, 78.233))) * 43758.5453);
+  vec3 stone = diffuseColor.rgb;
+  float side = bay * 0.5 - abs(x);
+  float joint = (1.0 - band(fract(q.y / 0.62), 0.06, 0.94, fw.y / 0.62)) * smoothstep(0.3, 0.12, fw.y) * (1.0 - up);
+  vec3 wall = stone * (0.95 - 0.13 * joint);
+  wall = mix(wall, stone * 1.08, band(side, -1.0, 0.42, fw.x) * up);
+  wall *= 1.0 - 0.14 * band(side, 0.42, 0.6, fw.x) * up;
+  // String course over the arcade, a thin one under every storey.
+  wall *= 1.0 + 0.1 * band(q.y, 5.0, 5.6, fw.y) - 0.28 * band(q.y, 4.75, 5.0, fw.y) - 0.12 * band(h, 0.0, 0.16, fw.y) * up;
+  float low = arched(vec2(x, q.y), 0.85, 0.7, 4.3, fw) * (1.0 - up);
+  float frameLow = arched(vec2(x, q.y), 1.1, 0.5, 4.55, fw) * (1.0 - up);
+  float high = band(x, -0.6, 0.6, fw.x) * band(h, 0.9, 3.1, fw.y) * up;
+  float frameHigh = band(x, -0.85, 0.85, fw.x) * band(h, 0.65, 3.45, fw.y) * up;
+  float on = step(0.0, q.y);
+  float win = max(low, high) * on;
+  vec3 glass = mix(vec3(0.05, 0.055, 0.06), vec3(0.17, 0.2, 0.23), tone);
+  float bars = max(band(x, -0.04, 0.04, fw.x), band(h, 1.95, 2.03, fw.y) * up);
+  glass = mix(glass, vec3(0.62, 0.6, 0.56), bars * 0.7);
+  vec3 detail = mix(mix(wall, stone * 1.1, max(frameLow, frameHigh) * on), glass, win);
+  diffuseColor.rgb = mix(mix(stone * 0.95, glass, 0.16), detail, vis);
+  glassPart = mix(0.1, win * (1.0 - bars) * 0.6, vis);
+  glassTone = tone * vis;`
+      : kind === 'strata'
+        ? `
+  vec2 size = vec2(3.0, 4.6);
+  float h = mod(q.y, size.y);
+  float x = (fract(q.x / size.x) - 0.5) * size.x;
+  float vis = smoothstep(3.0, 7.0, size.y / fw.y);
+  float tone = fract(sin(dot(floor(q / size), vec2(12.9898, 78.233))) * 43758.5453);
+  float recess = band(h, 2.2, 4.5, fw.y);
+  // Marks of the boards the concrete was cast in.
+  float board = (1.0 - band(fract(q.y / 0.55), 0.05, 0.95, fw.y / 0.55)) * smoothstep(0.3, 0.12, fw.y);
+  vec3 wall = diffuseColor.rgb * (1.02 - 0.07 * board);
+  vec3 glass = mix(vec3(0.07, 0.075, 0.08), vec3(0.2, 0.21, 0.21), tone) * (1.0 - 0.45 * smoothstep(3.4, 4.5, h));
+  glass = mix(glass, vec3(0.16, 0.15, 0.14), 1.0 - band(abs(x), -1.0, size.x * 0.5 - 0.08, fw.x));
+  diffuseColor.rgb = mix(diffuseColor.rgb * 0.68, mix(wall, glass, recess), vis);
+  glassPart = recess * 0.35 * vis;
   glassTone = tone * vis;`
       : kind === 'church'
         ? `

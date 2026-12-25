@@ -5,20 +5,23 @@ import { minAreaRect, type Rect } from '../route/footprint';
 import type { Landmark, Tower } from '../route/routeFormat';
 import { addWallGrid } from './facade';
 import { Frame, appendMariendom, appendPoestling, clock, opening } from './greatChurches';
-import { Mesher, type Ring, type Vec3 } from './mesher';
+import { Mesher, insideRing, type Ring, type Vec3 } from './mesher';
+import { clipStrip } from './parts';
 import { SURFACE, addSurfaces } from './surfaces';
+import { wingRoof } from './wingRoof';
 
 // Colours (add-linz-landmarks L5).
 const GLASS = new THREE.Color(0x7f98a6);
-const GLASS_DARK = new THREE.Color(0x4f6470);
 const FRAME = new THREE.Color(0xc9ccc8);
 const ROOF_TILE = new THREE.Color(0x9c6d60);
 const ROOF_SLATE = new THREE.Color(0x646a6e);
-const COPPER = new THREE.Color(0x7d9d90);
-const GREEN_ROOF = new THREE.Color(0x6d8a4c);
+const COPPER = new THREE.Color(0x74867d);
+const GREEN_ROOF = new THREE.Color(0x707c5e);
 const CONCRETE = new THREE.Color(0xbdb8ad);
 const SHADOW = new THREE.Color(0x3a3d40);
 const LOUVRE = new THREE.Color(0x2a2c2e);
+const TURQUOISE = new THREE.Color(0x3f9a9a);
+const TURQUOISE_GLASS = new THREE.Color(0x5f9ea2);
 const METAL = new THREE.Color(0x8d9498);
 
 /** Lentos: height of the open passage under the middle part. */
@@ -40,31 +43,61 @@ export interface Landmarks {
   triangles: number;
 }
 
-/** Shaft height below the spire for a tower of total height `height` (L5). */
-export function spireHeight(t: Pick<Tower, 'spire' | 'size' | 'height'>): number {
-  const wanted = t.spire === 'needle' ? 2.6 * t.size : t.spire === 'onion' ? 2.0 * t.size : 1.0 * t.size;
+/** Height of the spire on a tower of total height `height` (L5). */
+export function spireHeight(t: Pick<Tower, 'spire' | 'size' | 'height' | 'roofHeight'>): number {
+  const wanted = t.roofHeight ?? { needle: 2.6, pyramid: 1, onion: 2.3, helm: 1.9, flat: 0, battlement: 0 }[t.spire] * t.size;
   // Keep at least 1.5 x size of shaft.
   return Math.max(0, Math.min(wanted, t.height - 1.5 * t.size));
 }
 
-/** A church tower: square shaft, belfry, cornice and spire (L5). */
-export function appendTower(m: Mesher, t: Tower, ground: number, wall: THREE.Color, detail: Mesher = m): void {
+/**
+ * Domes with a lantern: outlines as fractions of the spire height and the half side. The bulb carries an open
+ * lantern, shown dark, that carries a small cap and a thin tip.
+ */
+const DOMES = {
+  onion: {
+    bulb: [[0, 1.02], [0.03, 0.86], [0.08, 0.92], [0.14, 0.96], [0.2, 0.9], [0.27, 0.66], [0.33, 0.44], [0.36, 0.46]],
+    lantern: [0.36, 0.52, 0.32],
+    cap: [[0.52, 0.46], [0.54, 0.38], [0.58, 0.43], [0.63, 0.34], [0.68, 0.14], [0.74, 0.07], [1, 0]],
+  },
+  helm: {
+    bulb: [[0, 1.05], [0.06, 1.02], [0.2, 0.93], [0.34, 0.78], [0.44, 0.58], [0.47, 0.6]],
+    lantern: [0.47, 0.62, 0.42],
+    cap: [[0.62, 0.56], [0.67, 0.48], [0.75, 0.3], [0.8, 0.09], [1, 0]],
+  },
+} as const;
+
+/** A church tower: shaft, belfry, cornice and spire (L5). */
+export function appendTower(m: Mesher, t: Tower, ground: number, churchWall: THREE.Color, detail: Mesher = m): void {
   const centres: Array<[number, number]> = t.twin
     ? [-1, 1].map((s): [number, number] => [t.x - (t.uz * s * (t.spacing ?? t.size * 1.4)) / 2, t.z + (t.ux * s * (t.spacing ?? t.size * 1.4)) / 2])
     : [[t.x, t.z]];
+  const wall = t.color === undefined ? churchWall : new THREE.Color(t.color);
   const spire = spireHeight(t);
   const shaftTop = ground + t.height - spire;
   const belfry = Math.min(t.size * 1.2, (shaftTop - ground) * 0.25);
-  const darker = wall.clone().multiplyScalar(0.82);
-  const roofColor = t.spire === 'onion' ? COPPER : ROOF_SLATE;
+  const darker = wall.clone().multiplyScalar(0.92);
+  const roofColor = t.roofColor !== undefined ? new THREE.Color(t.roofColor) : t.spire === 'onion' || t.spire === 'helm' ? COPPER : ROOF_SLATE;
   const angle = Math.atan2(t.uz, t.ux);
+  const sides = t.sides ?? 4;
+  const round = sides >= 12;
+  /** A piece of the shaft, with a lid. */
+  const block = (x: number, z: number, size: number, y0: number, y1: number, color: THREE.Color) => {
+    if (sides === 4) m.box(x, z, t.ux, t.uz, size, size, y0, y1, color);
+    else {
+      const r = size / 2 / Math.cos(Math.PI / sides);
+      m.lathe(x, z, y0, [[0, r], [y1 - y0, r]], sides, color, angle + Math.PI / sides, round);
+      m.lathe(x, z, y1, [[0, r], [0.01, 0]], sides, color, angle + Math.PI / sides);
+    }
+  };
   for (const [x, z] of centres) {
-    m.box(x, z, t.ux, t.uz, t.size, t.size, ground, shaftTop - belfry, wall);
-    m.box(x, z, t.ux, t.uz, t.size * 0.98, t.size * 0.98, shaftTop - belfry, shaftTop, darker);
+    block(x, z, t.size, ground, shaftTop - belfry, wall);
+    block(x, z, t.size * 0.98, shaftTop - belfry, shaftTop, t.plain ? wall : darker);
+    if (t.spire === 'flat' && t.roofColor !== undefined) block(x, z, t.size * 1.06, shaftTop - 0.05, shaftTop + 0.7, roofColor);
     const f = new Frame(x, z, t.ux, t.uz, ground);
     // Lighter corner strips and a string course under the belfry, on towers large enough to show them.
     const lighter = wall.clone().multiplyScalar(1.08);
-    if (t.size > 4) {
+    if (t.size > 4 && !t.plain && sides === 4) {
       const strip = t.size * 0.13;
       for (const a of [-1, 1]) for (const b of [-1, 1]) f.box(detail, a * (t.size - strip) * 0.51, b * (t.size - strip) * 0.51, strip, strip, 0, shaftTop - ground, lighter);
       detail.box(x, z, t.ux, t.uz, t.size * 1.07, t.size * 1.07, shaftTop - belfry - 0.45, shaftTop - belfry, lighter);
@@ -73,25 +106,49 @@ export function appendTower(m: Mesher, t: Tower, ground: number, wall: THREE.Col
     const clockY = shaftTop - ground - belfry - t.size * 0.45;
     const head = t.spire === 'needle' ? 'pointed' : 'round';
     for (const side of [[1, 0], [-1, 0], [0, 1], [0, -1]] as Array<[number, number]>) {
-      clock(detail, f, 0, 0, side, t.size / 2, clockY, t.size * 0.22);
-      for (const q of [-1, 1]) opening(detail, f, 0, 0, side, t.size * 0.49, q * t.size * 0.17, t.size * 0.105, clockY + t.size * 0.55, shaftTop - ground - belfry * 0.12, head, LOUVRE);
+      if (!t.plain) {
+        clock(detail, f, 0, 0, side, t.size / 2, clockY, t.size * 0.22);
+        for (const q of [-1, 1]) opening(detail, f, 0, 0, side, t.size * 0.49, q * t.size * 0.17, t.size * 0.105, clockY + t.size * 0.55, shaftTop - ground - belfry * 0.12, head, LOUVRE);
+      }
+      if (t.plain && t.spire === 'flat') continue;
       for (const y of [0.35, 0.6]) if (clockY * y > 5) opening(detail, f, 0, 0, side, t.size / 2, 0, t.size * 0.055, clockY * y, clockY * y + t.size * 0.32, head, LOUVRE);
     }
+    if (t.spire === 'flat' || t.spire === 'battlement') {
+      // The shaft ends in its parapet; merlons stand on it with gaps as wide as they are.
+      if (t.spire === 'flat') continue;
+      const n = 2 * Math.max(2, Math.round(t.size / 3)) + 1;
+      const w = (t.size * 1.04) / n;
+      const at = (i: number) => (i - (n - 1) / 2) * w;
+      for (let i = 0; i < n; i += 2) {
+        for (const s of [0, n - 1]) {
+          f.box(m, at(i), at(s), w, w, shaftTop - ground - 0.1, shaftTop - ground + 1.2, wall);
+          if (i > 0 && i < n - 1) f.box(m, at(s), at(i), w, w, shaftTop - ground - 0.1, shaftTop - ground + 1.2, wall);
+        }
+      }
+      continue;
+    }
     // Cornice: a slightly wider slab on top of the shaft.
-    m.box(x, z, t.ux, t.uz, t.size * 1.12, t.size * 1.12, shaftTop, shaftTop + 0.6, wall);
+    block(x, z, t.size * 1.12, shaftTop, shaftTop + 0.6, wall);
     const base = shaftTop + 0.6;
     const half = (t.size * 1.12) / 2;
     if (spire <= 0) continue;
     if (t.spire === 'needle') {
-      m.lathe(x, z, base, [[0, half * 1.05], [spire, 0]], 8, roofColor, angle + Math.PI / 8);
+      m.lathe(x, z, base, [[0, half * 1.05], [spire, 0]], Math.max(8, sides), roofColor, angle + Math.PI / 8, round);
     } else if (t.spire === 'pyramid') {
-      m.lathe(x, z, base, [[0, half * Math.SQRT2], [spire, 0]], 4, roofColor, angle + Math.PI / 4);
+      m.lathe(x, z, base, [[0, half / Math.cos(Math.PI / sides)], [spire, 0]], sides, roofColor, angle + Math.PI / sides, round);
     } else {
-      // Onion: bulb, neck, lantern and point, as fractions of the spire height and the half side.
-      const profile: Array<[number, number]> = [
-        [0, 0.95], [0.1, 1.08], [0.24, 1.12], [0.38, 0.85], [0.48, 0.3], [0.56, 0.28], [0.64, 0.5], [0.74, 0.45], [0.8, 0.12], [1, 0],
-      ];
-      m.lathe(x, z, base, profile.map(([h, r]) => [h * spire, r * half]), 16, roofColor, angle + Math.PI / 8, true);
+      const { bulb, lantern, cap } = DOMES[t.spire];
+      const scaled = (p: readonly (readonly [number, number])[]) => p.map(([h, r]): [number, number] => [h * spire, r * half]);
+      m.lathe(x, z, base, scaled(bulb), 16, roofColor, angle + Math.PI / 8, true);
+      const [l0, l1, r] = lantern;
+      m.lathe(x, z, base, scaled([[l0, r], [l1, r]]), 8, LOUVRE, angle + Math.PI / 8);
+      // Posts between the openings of the lantern.
+      for (let k = 0; k < 8; k++) {
+        const a = angle + (k * Math.PI) / 4 + Math.PI / 8;
+        const [px, pz] = [x + Math.cos(a) * r * half, z + Math.sin(a) * r * half];
+        detail.beam([px, base + l0 * spire, pz], [px, base + l1 * spire, pz], half * 0.12, roofColor);
+      }
+      m.lathe(x, z, base, scaled(cap), 12, roofColor, angle + Math.PI / 8, true);
     }
   }
 }
@@ -106,86 +163,6 @@ function gableRoof(m: Mesher, r: Rect, eave: number, ridge: number, roof: THREE.
     m.face([P(-ol, low, s * ow), P(ol, low, s * ow), P(ol, ridge, 0), P(-ol, ridge, 0)], [-r.uz * s, 1, r.ux * s], roof);
     m.face([P(s * r.halfLength, eave, -r.halfWidth), P(s * r.halfLength, eave, r.halfWidth), P(s * r.halfLength, ridge, 0)], [r.ux * s, 0, r.uz * s], wall);
   }
-}
-
-/** Triangles of a roof over a free outline: always split above the first length, never below the second, metres. */
-const ROOF_EDGE = [14, 2];
-/** How far a roof edge may leave the true roof before it is split, metres. */
-const ROOF_BEND = 0.3;
-
-/**
- * Hipped roof over any outline, wings and courtyards included: it rises with the distance from the nearest edge at
- * `slope`, up to `rise`, so ridges form in the middle of each wing.
- */
-export function wingRoof(m: Mesher, rings: Ring[], eave: number, rise: number, roof: THREE.Color, slope = 0.9): void {
-  const flat: number[] = [];
-  const holes: number[] = [];
-  rings.forEach((ring, i) => {
-    if (i > 0) holes.push(flat.length / 2);
-    for (const [x, z] of ring) flat.push(x, z);
-  });
-  const edges = rings.flatMap((ring) => ring.map((a, i) => [a, ring[(i + 1) % ring.length]] as const));
-  const distance = (x: number, z: number): number => {
-    let best = Infinity;
-    for (const [[ax, az], [bx, bz]] of edges) {
-      const [dx, dz] = [bx - ax, bz - az];
-      const s = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
-      best = Math.min(best, Math.hypot(x - ax - s * dx, z - az - s * dz));
-    }
-    return best;
-  };
-  const lift = ([x, z]: [number, number]): Vec3 => [x, eave + Math.min(rise, distance(x, z) * slope), z];
-  const points = Array.from({ length: flat.length / 2 }, (_, i): [number, number] => [flat[i * 2], flat[i * 2 + 1]]);
-  const length = (a: number, b: number): number => Math.hypot(points[a][0] - points[b][0], points[a][1] - points[b][1]);
-  const key = (a: number, b: number): string => (a < b ? `${a},${b}` : `${b},${a}`);
-  /** Whether an edge is too long, or its roof line bends over a ridge or valley. */
-  const bends = (a: number, b: number): boolean => {
-    const l = length(a, b);
-    if (l > ROOF_EDGE[0] || l < ROOF_EDGE[1]) return l > ROOF_EDGE[0];
-    const [p, q] = [points[a], points[b]];
-    const [y0, y1] = [lift(p)[1], lift(q)[1]];
-    return [0.25, 0.5, 0.75].some((t) => Math.abs(lift([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t])[1] - y0 - (y1 - y0) * t) > ROOF_BEND);
-  };
-  // Longest-edge refinement (Rivara): a triangle is always halved over its longest edge first. That ends, keeps the
-  // triangles from getting thin, and both sides of an edge get the same middle point, so no gaps open.
-  let tris: [number, number, number][] = [];
-  const cut = earcut(flat, holes, 2);
-  for (let i = 0; i < cut.length; i += 3) tris.push([cut[i], cut[i + 1], cut[i + 2]]);
-  const known = new Map<string, boolean>();
-  for (;;) {
-    // Every triangle starts at its longest edge.
-    tris = tris.map(([a, b, c]) => {
-      const [ab, bc, ca] = [length(a, b), length(b, c), length(c, a)];
-      return ab >= bc && ab >= ca ? [a, b, c] : bc >= ca ? [b, c, a] : [c, a, b];
-    });
-    const middle = new Map<string, number>();
-    const halve = (a: number, b: number): void => {
-      middle.set(key(a, b), points.length);
-      points.push([(points[a][0] + points[b][0]) / 2, (points[a][1] + points[b][1]) / 2]);
-    };
-    for (const [a, b, c] of tris) {
-      for (const [p, q] of [[a, b], [b, c], [c, a]]) {
-        const k = key(p, q);
-        if (!known.has(k)) known.set(k, bends(p, q));
-        if (known.get(k) && !middle.has(k)) halve(p, q);
-      }
-    }
-    if (middle.size === 0) break;
-    for (let before = -1; before !== middle.size; ) {
-      before = middle.size;
-      for (const [a, b, c] of tris) if (!middle.has(key(a, b)) && (middle.has(key(b, c)) || middle.has(key(c, a)))) halve(a, b);
-    }
-    tris = tris.flatMap(([a, b, c]): [number, number, number][] => {
-      const m0 = middle.get(key(a, b));
-      if (m0 === undefined) return [[a, b, c]];
-      const [m1, m2] = [middle.get(key(b, c)), middle.get(key(c, a))];
-      return [
-        ...(m1 === undefined ? [[m0, b, c]] : [[m0, b, m1], [m0, m1, c]]),
-        ...(m2 === undefined ? [[m0, c, a]] : [[m0, c, m2], [m0, m2, a]]),
-      ] as [number, number, number][];
-    });
-  }
-  for (const [a, b, c] of tris) m.face([lift(points[a]), lift(points[b]), lift(points[c])], [0, 1, 0], roof);
 }
 
 /** Rectangle corners as a ring, optionally shrunk. */
@@ -204,6 +181,12 @@ function glassWalls(m: Mesher, rings: Ring[], y0: number, y1: number, glass = GL
   }
 }
 
+/** Splits a simple ring into triangles. */
+function triangles(ring: Ring): Array<[Ring[number], Ring[number], Ring[number]]> {
+  const t = earcut(ring.flat());
+  return Array.from({ length: t.length / 3 }, (_, i) => [ring[t[i * 3]], ring[t[i * 3 + 1]], ring[t[i * 3 + 2]]]);
+}
+
 function footprintFlat(l: Landmark): number[] {
   return l.rings[0].flat();
 }
@@ -211,7 +194,9 @@ function footprintFlat(l: Landmark): number[] {
 /** Appends one landmark's opaque and glass parts (L5). The AEC facade goes to `glow`, walls with windows to `windows`, church walls to `arches`. */
 export function appendLandmark(l: Landmark, opaque: Mesher, glass: Mesher, glow: Mesher, windows: Mesher = opaque, arches: Mesher = opaque, detail: Mesher = opaque): void {
   const wall = new THREE.Color(l.color);
+  const roof = l.roofColor === undefined ? undefined : new THREE.Color(l.roofColor);
   const eave = l.top;
+  for (const t of l.towers ?? []) appendTower(opaque, t, l.base, wall, detail);
   switch (l.kind) {
     case 'church': {
       if (l.model && l.tower) {
@@ -220,15 +205,29 @@ export function appendLandmark(l: Landmark, opaque: Mesher, glass: Mesher, glow:
       }
       const r = minAreaRect(footprintFlat(l));
       arches.walls(l.rings, l.base, eave, wall);
-      if (l.roofHeight > 0) gableRoof(opaque, r, eave, eave + l.roofHeight, ROOF_TILE, wall);
+      if (l.roofHeight > 0) gableRoof(opaque, r, eave, eave + l.roofHeight, roof ?? ROOF_TILE, wall);
       else opaque.cap(l.rings, eave, CONCRETE);
       if (l.tower) appendTower(opaque, l.tower, l.base, wall, detail);
       return;
     }
     case 'stone': {
       windows.walls(l.rings, l.base, eave, wall);
-      if (l.roofHeight > 0) wingRoof(opaque, l.rings, eave, l.roofHeight, ROOF_TILE);
-      else opaque.cap(l.rings, eave, CONCRETE);
+      if (l.roofHeight > 0) wingRoof(opaque, l.rings, eave, l.roofHeight, roof ?? ROOF_TILE);
+      else opaque.cap(l.rings, eave, roof ?? CONCRETE);
+      return;
+    }
+    case 'bands': {
+      // Behrens' factory: storeys of a white band under a band of windows with turquoise frames.
+      const storeys = l.params?.storeys ?? 6;
+      const h = (eave - l.base) / storeys;
+      for (let k = 0; k < storeys; k++) {
+        const y = l.base + k * h;
+        opaque.walls(l.rings, y, y + h * 0.42, wall);
+        opaque.walls(l.rings, y + h * 0.42, y + h * 0.48, TURQUOISE);
+        glass.walls(l.rings, y + h * 0.48, y + h * 0.9, TURQUOISE_GLASS);
+        opaque.walls(l.rings, y + h * 0.9, y + h, wall);
+      }
+      opaque.cap(l.rings, eave, roof ?? CONCRETE);
       return;
     }
     case 'lentos': {
@@ -254,38 +253,54 @@ export function appendLandmark(l: Landmark, opaque: Mesher, glass: Mesher, glow:
       return;
     }
     case 'aec': {
-      // Glass prism whose roof slopes down along the long axis; the facade glows (L5).
-      const r = minAreaRect(footprintFlat(l));
-      const low = l.base + (eave - l.base) * 0.62;
-      const ring = l.rings[0];
+      // A glass cube whose roof slopes down along the long axis; the facade glows (L5). The rest of the outline is
+      // the walk-on deck, which rises to the low second building at its far end.
+      const ring: Ring = l.main ?? l.rings[0];
+      const r = minAreaRect(ring.flat());
+      const low = eave - (l.params?.slope ?? 2);
       const heightAt = (x: number, z: number) => {
         const u = (x - r.cx) * r.ux + (z - r.cz) * r.uz;
         return low + ((eave - low) * (u + r.halfLength)) / (2 * r.halfLength);
       };
-      for (let i = 0; i < ring.length; i++) {
-        const [ax, az] = ring[i];
+      glow.walls([ring], l.base, low, GLASS);
+      ring.forEach(([ax, az], i) => {
         const [bx, bz] = ring[(i + 1) % ring.length];
-        const len = Math.hypot(bx - ax, bz - az);
-        if (len < 1e-3) continue;
-        // Facing: away from the rectangle centre.
-        const mx = (ax + bx) / 2 - r.cx;
-        const mz = (az + bz) / 2 - r.cz;
-        let nx = (bz - az) / len;
-        let nz = -(bx - ax) / len;
-        if (nx * mx + nz * mz < 0) [nx, nz] = [-nx, -nz];
-        glow.face([[ax, l.base, az], [bx, l.base, bz], [bx, heightAt(bx, bz), bz], [ax, heightAt(ax, az), az]], [nx, 0, nz], GLASS);
+        const out: Vec3 = [(ax + bx) / 2 - r.cx, 0, (az + bz) / 2 - r.cz];
+        glow.face([[ax, low, az], [bx, low, bz], [bx, heightAt(bx, bz), bz], [ax, heightAt(ax, az), az]], out, GLASS);
+      });
+      opaque.face(ring.map(([x, z]): Vec3 => [x, heightAt(x, z), z]), [0, 1, 0], METAL);
+      if (!l.main) return;
+      const deck = minAreaRect(footprintFlat(l));
+      const along = (x: number, z: number) => (x - deck.cx) * deck.ux + (z - deck.cz) * deck.uz;
+      // Away from the cube.
+      const s = along(r.cx, r.cz) > 0 ? -1 : 1;
+      const rise = l.params?.deck ?? 8;
+      const [from, to] = [(l.params?.from ?? 0) * deck.halfLength, (l.params?.to ?? 0.7) * deck.halfLength];
+      const deckAt = (x: number, z: number) => l.base + 0.6 + rise * Math.min(1, Math.max(0, (s * along(x, z) - from) / (to - from)));
+      // Split where the slope begins and ends.
+      const [nx, nz] = [s * deck.ux, s * deck.uz];
+      const offset = deck.cx * nx + deck.cz * nz;
+      const cuts = [-Infinity, from, to, Infinity].map((d) => d + offset);
+      for (let k = 1; k < cuts.length; k++) {
+        const strip = clipStrip(l.rings[0], nx, nz, Math.max(cuts[k - 1], -1e6), Math.min(cuts[k], 1e6));
+        if (strip.length < 3) continue;
+        for (const [a, b, c] of triangles(strip)) opaque.face([a, b, c].map(([x, z]): Vec3 => [x, deckAt(x, z), z]), [0, 1, 0], CONCRETE);
+        strip.forEach(([ax, az], i) => {
+          const [bx, bz] = strip[(i + 1) % strip.length];
+          const len = Math.hypot(bx - ax, bz - az);
+          if (len < 1e-3) return;
+          let [ox, oz] = [(bz - az) / len, -(bx - ax) / len];
+          if (insideRing((ax + bx) / 2 + ox * 0.05, (az + bz) / 2 + oz * 0.05, strip)) [ox, oz] = [-ox, -oz];
+          // Edges inside the outline are cuts, not walls.
+          if (insideRing((ax + bx) / 2 + ox * 0.05, (az + bz) / 2 + oz * 0.05, l.rings[0])) return;
+          glass.face([[ax, l.base, az], [bx, l.base, bz], [bx, deckAt(bx, bz), bz], [ax, deckAt(ax, az), az]], [ox, 0, oz], GLASS);
+        });
       }
-      const P = (u: number, v: number): Vec3 => {
-        const x = r.cx + u * r.ux - v * r.uz;
-        const z = r.cz + u * r.uz + v * r.ux;
-        return [x, heightAt(x, z) + 0.05, z];
-      };
-      opaque.face([P(-r.halfLength, -r.halfWidth), P(r.halfLength, -r.halfWidth), P(r.halfLength, r.halfWidth), P(-r.halfLength, r.halfWidth)], [0, 1, 0], GLASS_DARK);
       return;
     }
     case 'bruckner': {
       // The curved glass foyer around the great hall, whose walls rise set back above its roof.
-      const foyer = l.base + (eave - l.base) * 0.66;
+      const foyer = l.base + (eave - l.base) * 0.73;
       glassWalls(glass, l.rings, l.base, foyer - 1);
       const middle = l.rings[0].reduce((s, [x, z]) => [s[0] + x / l.rings[0].length, s[1] + z / l.rings[0].length], [0, 0]);
       const scaled = (k: number): Ring => l.rings[0].map(([x, z]) => [middle[0] + (x - middle[0]) * k, middle[1] + (z - middle[1]) * k]);
@@ -295,21 +310,28 @@ export function appendLandmark(l: Landmark, opaque: Mesher, glass: Mesher, glow:
       return;
     }
     case 'rathaus': {
-      // Stepped terraces with green roofs (L5): the full footprint, then shrinking rectangles.
+      // Stepped terraces with green roofs (L5) around a courtyard; low wings cover the rest of the outline.
       const steps = l.params?.steps ?? RATHAUS_STEPS;
       const inset = l.params?.inset ?? RATHAUS_INSET;
-      const stepHeight = (eave - l.base) / steps;
-      const r = minAreaRect(footprintFlat(l));
-      windows.walls(l.rings, l.base, l.base + stepHeight, wall);
-      opaque.cap(l.rings, l.base + stepHeight, GREEN_ROOF);
-      for (let k = 1; k < steps; k++) {
-        const hw = r.halfWidth - inset * k;
-        const hl = r.halfLength - inset * k;
+      const outer: Ring = l.main ?? l.rings[0];
+      const r = minAreaRect(outer.flat());
+      const court = l.main ? l.rings.slice(1).filter(([p]) => insideRing(p[0], p[1], outer)) : [];
+      const low = l.base + (l.params?.low ?? 9);
+      if (l.main) {
+        windows.walls(l.rings, l.base, low, wall);
+        opaque.cap([l.rings[0], ...l.rings.slice(1).filter((h) => !court.includes(h))], low, GREEN_ROOF);
+      }
+      // The first storeys up to `first` of the height are upright, then the terraces begin.
+      const first = l.main ? low - l.base + (eave - low) * 0.6 : (eave - l.base) / steps;
+      const stepHeight = (eave - l.base - first) / (steps - 1);
+      for (let k = 0; k < steps; k++) {
+        const [hw, hl] = [r.halfWidth - inset * k, r.halfLength - inset * k];
         if (hw < 4 || hl < 4) break;
-        const ring = rectRing(r, hl, hw);
-        const y0 = l.base + stepHeight * k;
-        windows.walls([ring], y0, y0 + stepHeight, wall);
-        opaque.cap([ring], y0 + stepHeight, GREEN_ROOF);
+        const ring = k === 0 ? outer : rectRing(r, hl, hw);
+        const y0 = k === 0 ? (l.main ? low : l.base) : l.base + first + stepHeight * (k - 1);
+        const y1 = l.base + first + stepHeight * k;
+        windows.walls([ring, ...court], y0, y1, wall);
+        opaque.cap([ring, ...court], y1, GREEN_ROOF);
       }
       return;
     }

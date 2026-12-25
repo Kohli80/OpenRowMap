@@ -1,0 +1,131 @@
+import { readFileSync } from 'node:fs';
+import * as THREE from 'three';
+import { describe, expect, it } from 'vitest';
+import type { BuildingPart, Landmark, RouteMeta, Tower } from '../src/route/routeFormat';
+import { appendLandmark, appendTower } from '../src/world/landmarks';
+import { Mesher } from '../src/world/mesher';
+import { appendPart } from '../src/world/parts';
+import { appendSign } from '../src/world/signs';
+import { placeListedTowers, validateLandmarkList, type LandmarkList } from '../tools/build-route/lib/landmarks';
+import { makePart } from '../tools/build-route/lib/parts';
+
+const WHITE = new THREE.Color(1, 1, 1);
+const points = (m: Mesher) => Array.from({ length: m.positions.length / 3 }, (_, i) => [m.positions[i * 3], m.positions[i * 3 + 1], m.positions[i * 3 + 2]]);
+/** Width in x of everything between two heights. */
+const width = (m: Mesher, y0: number, y1: number) => {
+  const xs = points(m).filter(([, y]) => y >= y0 && y <= y1).map(([x]) => x);
+  return Math.max(...xs) - Math.min(...xs);
+};
+const tower = (t: Partial<Tower>): Tower => ({ x: 0, z: 0, ux: 1, uz: 0, size: 8, height: 50, spire: 'onion', ...t });
+const drawn = (t: Partial<Tower>) => {
+  const m = new Mesher();
+  appendTower(m, tower(t), 0, WHITE);
+  for (let i = 0; i < m.normals.length; i += 3) expect(Math.hypot(m.normals[i], m.normals[i + 1], m.normals[i + 2])).toBeCloseTo(1, 4);
+  return m;
+};
+const landmarks: Landmark[] = JSON.parse(readFileSync('public/routes/linz-ottensheim/landmarks.json', 'utf8'));
+const byName = (name: string) => landmarks.find((l) => l.name === name)!;
+const draw = (l: Landmark) => {
+  const m = { opaque: new Mesher(), glass: new Mesher(), glow: new Mesher(), windows: new Mesher(), arches: new Mesher(), detail: new Mesher() };
+  appendLandmark(l, m.opaque, m.glass, m.glow, m.windows, m.arches, m.detail);
+  return m;
+};
+
+describe('towers (correct-landmarks)', () => {
+  it('have slim onion domes with a lantern', () => {
+    // The spire is 2.3 x 8 = 18.4 m high, over a shaft of 31.6 m.
+    const m = drawn({});
+    expect(width(m, 33, 38)).toBeLessThan(9.4);
+    expect(width(m, 39.5, 41)).toBeLessThan(5);
+    expect(width(m, 47, 51)).toBeLessThan(1);
+  });
+
+  it('end in battlements or a flat top at their height', () => {
+    expect(Math.max(...points(drawn({ spire: 'flat' })).map(([, y]) => y))).toBeLessThan(50.1);
+    expect(Math.max(...points(drawn({ spire: 'battlement' })).map(([, y]) => y))).toBeCloseTo(51.2, 5);
+  });
+
+  it('can be round, with a roof of a given height', () => {
+    const m = drawn({ sides: 16, spire: 'needle', roofHeight: 12, plain: true });
+    for (const [x, y, z] of points(m)) if (y < 37) expect(Math.hypot(x, z)).toBeLessThan(4.2);
+    expect(Math.max(...points(m).filter(([x]) => Math.abs(x) > 3).map(([, y]) => y))).toBeCloseTo(38.6, 1);
+  });
+
+  it('stand where the list says, with heights from the ground beside them', () => {
+    const [t] = placeListedTowers([{ at: [2, 10], size: 5, height: 30, spire: 'onion', color: '#102030' }], [0, 0, 40, 0, 40, 10, 0, 10], 260, ({ lat, lon }) => ({ x: lat, z: lon }), () => 263);
+    expect(t).toMatchObject({ x: 2, z: 10, ux: 1, height: 33, color: 0x102030 });
+  });
+
+  it('with an unknown spire or colour fail the build', () => {
+    const list = (t: object) => ({ buildings: [], bridges: [], churches: { w1: { towers: [{ at: [0, 0], size: 4, height: 20, spire: 'onion', ...t }] } } }) as unknown as LandmarkList;
+    expect(() => validateLandmarkList(list({}))).not.toThrow();
+    expect(() => validateLandmarkList(list({ spire: 'onoin' }))).toThrow(/spire/);
+    expect(() => validateLandmarkList(list({ roofColor: 'green' }))).toThrow(/colour/);
+  });
+});
+
+describe('sights of Linz (correct-landmarks)', () => {
+  it('Ars Electronica Center is a cube of glass beside a low deck', () => {
+    const l = byName('Ars Electronica Center');
+    const m = draw(l);
+    const xs = points(m.glow).map(([x]) => x);
+    expect(Math.max(...xs) - Math.min(...xs)).toBeLessThan(50);
+    for (const [, y] of points(m.glass)) expect(y).toBeLessThan(l.base + 9);
+  });
+
+  it('church towers have their measured heights', () => {
+    const top = (name: string) => Math.max(...points(draw(byName(name)).opaque).map(([, y]) => y)) - byName(name).base;
+    expect(top('Pfarrkirche Urfahr')).toBeGreaterThan(33);
+    expect(top('Pfarrkirche Urfahr')).toBeLessThan(40);
+    expect(byName('Pfarrkirche Urfahr').towers).toHaveLength(1);
+    // The modern church of Puchenau is low; it had been given a tower of 60 m.
+    expect(top('St. Andreas')).toBeLessThan(14);
+  });
+
+  it('Neues Rathaus keeps its courtyard open', () => {
+    const l = byName('Neues Rathaus');
+    const court = l.rings.slice(1).reduce((a, b) => (b.length > a.length ? b : a));
+    const [cx, cz] = [0, 1].map((k) => court.reduce((s, p) => s + p[k] / court.length, 0));
+    for (const [x, , z] of points(draw(l).opaque)) expect(Math.hypot(x - cx, z - cz)).toBeGreaterThan(5);
+  });
+
+  it('Tabakfabrik has bands of turquoise windows on every storey', () => {
+    const l = landmarks.find((k) => k.kind === 'bands')!;
+    const heights = new Set(points(draw({ ...l, towers: undefined }).glass).map(([, y]) => y.toFixed(1)));
+    expect(heights.size).toBe(2 * l.params!.storeys);
+  });
+});
+
+describe('sights of London (correct-landmarks)', () => {
+  const ring = [{ x: 0, z: 0 }, { x: 60, z: 0 }, { x: 60, z: 12 }, { x: 12, z: 12 }, { x: 12, z: 50 }, { x: 0, z: 50 }];
+  const make = (tags: Record<string, string>, look: 'palace' | 'strata' | 'auto') => makePart(tags, [ring], { parent: {}, ground: 5, look })!;
+
+  it('give stone fronts, terraces and high windowless blocks their own walls', () => {
+    expect(make({ height: '20' }, 'palace').surface).toBe('palace');
+    expect(make({ height: '20' }, 'strata').surface).toBe('strata');
+    expect(make({ height: '34' }, 'strata').surface).toBe('plain');
+  });
+
+  it('put hipped roofs over the wings, not over the yard between them', () => {
+    const [walls, plain] = [new Mesher(), new Mesher()];
+    appendPart(make({ height: '20', 'roof:shape': 'hipped', 'roof:height': '4' }, 'auto') as BuildingPart, walls, plain);
+    for (const [x, , z] of points(plain)) expect(x > 12.01 && z > 12.01).toBe(false);
+    expect(Math.max(...points(plain).map(([, y]) => y))).toBeCloseTo(25, 5);
+  });
+
+  it('show the clock of Shell Mex House and the letters of the OXO Tower just in front of the wall', () => {
+    const meta: RouteMeta = JSON.parse(readFileSync('public/routes/london-thames/route.json', 'utf8'));
+    expect(meta.signs!.map((s) => s.kind).sort()).toEqual(['clock', 'oxo', 'oxo', 'oxo', 'oxo']);
+    for (const s of meta.signs!) {
+      const m = new Mesher();
+      appendSign(m, s);
+      for (const [x, y, z] of points(m)) {
+        const out = (x - s.x) * s.nx + (z - s.z) * s.nz;
+        // The back of the hands may sink into the clock face.
+        expect(out).toBeGreaterThan(-0.05);
+        expect(out).toBeLessThan(0.6);
+        expect(Math.abs(y - s.y)).toBeLessThan(s.radius * 3.5);
+      }
+    }
+  });
+});

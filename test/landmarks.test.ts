@@ -45,7 +45,7 @@ describe('church towers (add-linz-landmarks 2.2)', () => {
   });
 
   it('mixes spires by OSM id', () => {
-    const counts = { needle: 0, onion: 0, pyramid: 0 };
+    const counts: Record<string, number> = { needle: 0, onion: 0, pyramid: 0 };
     for (let id = 1; id <= 1000; id++) counts[defaultSpire(id)]++;
     expect(counts.needle).toBeGreaterThan(350);
     expect(counts.onion).toBeGreaterThan(200);

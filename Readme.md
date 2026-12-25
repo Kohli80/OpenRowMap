@@ -83,14 +83,17 @@ npm run build:route -- linz-ottensheim
 - **Landmarks:** [tools/build-route/routes/linz-ottensheim.landmarks.json](tools/build-route/routes/linz-ottensheim.landmarks.json) is a hand-written list:
   - **`buildings`:** OSM elements (`w<id>` or `r<id>`) drawn with their own model instead of the generic building (up to 2.5 km from the river):
     - `lentos`: a glass box with an open passage;
-    - `aec`: glass with a slowly changing glowing facade;
+    - `aec`: a glass cube (`main`: its corners) with a slowly changing glowing facade, beside the rising deck;
     - `bruckner`: a curved glass foyer with the hall set back above it;
-    - `rathaus`: stepped terraces with green roofs;
+    - `rathaus`: stepped terraces with green roofs around a courtyard;
+    - `bands`: storeys of white bands and turquoise windows (Tabakfabrik);
     - `stone`: walls in the given colour with a hipped roof over each wing, also around courtyards.
+  - **`towers`:** towers of buildings and churches at their measured place `[lat, lon]`, with size, height above the ground there, `spire` (`needle`, `pyramid`, `onion`, `helm`, `flat`, `battlement`), colours and, for round ones, `sides`. Places and heights are read off the laser scan. An empty list means no tower.
+  - **`drop`:** pieces of a landmark that OSM maps a second time as a building.
   - **`churches`:** every OSM church, cathedral and chapel gets arched windows and a tower with clock and belfry at the west end of its footprint, with a pointed spire, a pyramid roof or an onion dome. This list overrides:
     - tower height, spire, size, twin towers or no tower (`tower: 0`);
     - `front: "east"`: towers at the east end;
-    - `color`: wall colour;
+    - `color`, `roofColor`, `height` and `roofHeight` of the nave;
     - `model`: a model of its own (`src/world/greatChurches.ts`), `mariendom` (neo-Gothic, stepped tower with a stone spire, flying buttresses) or `poestling` (white and pale rose front towards Linz, two black helms).
   - **`bridges`:** gives crossings a structure by name, or by a point and radius for bridges without a name in OSM:
     - `girder`: steel side girders with stone piers (Nibelungenbrücke);
@@ -117,6 +120,7 @@ npm run build:route -- linz-ottensheim
   - **Danube:** decks follow the laser scan surface. The build fits the curve most points lie on, so arches, cables and vehicles do not count (`tools/build-route/lib/bridgeDecks.ts`).
   - **Thames:** deck heights in the definition follow the [clearances of the Port of London Authority](https://pla.co.uk/node/464).
   - **Check:** `test/clearance.test.ts` sends every ship under every bridge as drawn and requires 0.3 m of room.
+- **After a change of the landmark list:** `node tools/build-route/build.ts linz-ottensheim --buildings` rebuilds only `buildings.bin` and `landmarks.json`, in about a minute.
 - **Cache:** downloads are cached in `tools/build-route/cache/` (not committed), so rebuilds run offline. Delete the folder to fetch fresh data.
 
 ### Rower
@@ -146,7 +150,8 @@ npm run build:city -- london-thames
 - **Definition:** [tools/build-route/routes/london-thames.city.json](tools/build-route/routes/london-thames.city.json) lists the bridges in rowing order (ends, width, deck heights, style and colours), the London Eye, corrected tags, elements to leave out, water colour and ship lanes.
 - **Buildings:** OSM building parts ([Simple 3D Buildings](https://wiki.openstreetmap.org/wiki/Simple_3D_Buildings)) with their own heights, roof shapes, colours and materials (`parts.bin`), for example the Palace of Westminster, St Paul's, the Shard, the Tower of London and HMS Belfast. Other buildings are drawn as on the Danube. Moored ships and pontoons, which OSM maps only as outlines, get a simple hull or pier.
 - **Curved towers:** OSM maps them as piles of slices. The app joins at least four matching slices to one smooth skin (`src/world/loft.ts`), for example One Blackfriars, 20 Fenchurch Street and City Hall. Wider steps count as terraces and stay. Steep glass roofs, as on the Shard, are drawn as facades. The Gherkin has a lattice of its own (`src/world/bullet.ts`).
-- **Surfaces:** `surfaces` in the definition chooses the walls of a building by OSM id: `gothic`, `classic` (two storeys of pilasters and arched windows, St Paul's) or `plain`.
+- **Surfaces:** `surfaces` in the definition chooses the walls of a building by OSM id: `gothic`, `classic` (two storeys of pilasters and arched windows, St Paul's), `palace` (an arcade under storeys of framed windows, for example Custom House), `strata` (concrete terraces over dark glass, National Theatre), `windows` or `plain`.
+- **Corrections:** `tags`, `partTags` and `colours` replace mapped heights and colours that are missing or wrong. `pieces` adds what is not mapped: turrets, domes, chimneys, the front of the Royal Festival Hall, the barrel roof of Hay's Galleria. Their sizes are read off photographs. `signs` puts the clock on Shell Mex House and O X O on the OXO Tower (`src/world/signs.ts`).
 - **Own models:** the bridges (`src/world/cityBridges.ts`) and the London Eye (`src/world/wheel.ts`). Piers stand where OSM maps them, else at even spans.
 - **HMS Belfast:** the app replaces the boxes of the map with its own model in the same places (`src/world/belfast.ts`).
 - **Ground:** a picture drawn from OSM (roads, parks, squares, roofs), not a photo. Embankment walls replace stones and reeds.

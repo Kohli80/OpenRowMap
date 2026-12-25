@@ -20,7 +20,7 @@ import { buildingHeight, buildingKind, chooseRoof, fetchBuildings, parseColour, 
 import { fetchCyclePaths, selectPaths } from './lib/cyclePaths.ts';
 import { clipToWater, crossesWater, crossingHeights, crossingWidth, fetchCrossings, pathDistanceAt } from './lib/crossings.ts';
 import { loadTerrarium } from './lib/dem.ts';
-import { CHURCH_BUILDINGS, churchWallHeight, hexColour, placeTower, styleCrossings, validateLandmarkList, type LandmarkList } from './lib/landmarks.ts';
+import { CHURCH_BUILDINGS, churchWallHeight, hexColour, placeListedTowers, placeTower, styleCrossings, validateLandmarkList, type LandmarkList } from './lib/landmarks.ts';
 import { minAreaRect } from '../../src/route/footprint.ts';
 import { dist, makeProjection, pointInRing, type LonLat, type Vec2 } from './lib/geo.ts';
 import { fetchRiverAreas, fetchRiverLines, toPolygons, type BBox } from './lib/osm.ts';
@@ -97,7 +97,9 @@ const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, '..', '..');
 
 async function main(): Promise<void> {
-  const id = process.argv[2] ?? 'linz-ottensheim';
+  const id = process.argv.slice(2).find((a) => !a.startsWith('--')) ?? 'linz-ottensheim';
+  /** Writes only buildings.bin and landmarks.json, after a change of the landmark list; the rest does not depend on them. */
+  const buildingsOnly = process.argv.includes('--buildings');
   const def: RouteDefinition = JSON.parse(readFileSync(join(here, 'routes', `${id}.json`), 'utf8'));
   const cache = join(here, 'cache');
   const debugDir = join(cache, id);
@@ -278,12 +280,11 @@ async function main(): Promise<void> {
   const sizeX = (grid.width - 1) * def.cellSize;
   const sizeZ = (grid.height - 1) * def.cellSize;
   const orthoDir = join(outDir, 'ortho');
-  rmSync(orthoDir, { recursive: true, force: true });
+  if (!buildingsOnly) rmSync(orthoDir, { recursive: true, force: true });
   mkdirSync(join(orthoDir, 'detail'), { recursive: true });
   const orthoCache = join(cache, 'ortho');
   const base = { minX, minZ, width: Math.ceil(sizeX / ORTHO_BASE_MPP), height: Math.ceil(sizeZ / ORTHO_BASE_MPP), metresPerPixel: ORTHO_BASE_MPP };
   const baseImage = await orthoImage(orthoCache, proj, base, ORTHO_BASE_ZOOM);
-  writeFileSync(join(orthoDir, 'base.avif'), await encodeAvif(baseImage));
 
   const detailChunks = chunksNear(
     samples.filter((_, i) => i % 10 === 0),
@@ -299,7 +300,7 @@ async function main(): Promise<void> {
     detail: { pattern: 'ortho/detail/{row}_{col}.avif', size: chunkSize, pixels: ORTHO_DETAIL_PIXELS, chunks: detailChunks },
   };
   const startChunk = [Math.floor((startLocal.z - minZ) / chunkSize), Math.floor((startLocal.x - minX) / chunkSize)];
-  for (const [row, col] of detailChunks) {
+  for (const [row, col] of buildingsOnly ? [] : detailChunks) {
     const rect = { minX: minX + col * chunkSize, minZ: minZ + row * chunkSize, width: ORTHO_DETAIL_PIXELS, height: ORTHO_DETAIL_PIXELS, metresPerPixel: chunkSize / ORTHO_DETAIL_PIXELS };
     const img = await orthoImage(orthoCache, proj, rect, ORTHO_DETAIL_ZOOM);
     writeFileSync(join(outDir, detailFile(ortho, row, col)), await encodeAvif(img));
@@ -309,9 +310,12 @@ async function main(): Promise<void> {
       writeFileSync(join(debugDir, 'ortho-check.jpg'), await encodeJpeg(img, 90));
     }
   }
-  for (const p of clipped) for (const ring of [p.outer, ...p.holes]) drawPolyline(baseImage, base, [...ring, ring[0]], [255, 0, 0]);
-  drawPolyline(baseImage, base, samples.filter((_, i) => i % 4 === 0), [255, 255, 0]);
-  writeFileSync(join(debugDir, 'ortho-base.jpg'), await encodeJpeg(baseImage, 85));
+  if (!buildingsOnly) {
+    writeFileSync(join(orthoDir, 'base.avif'), await encodeAvif(baseImage));
+    for (const p of clipped) for (const ring of [p.outer, ...p.holes]) drawPolyline(baseImage, base, [...ring, ring[0]], [255, 0, 0]);
+    drawPolyline(baseImage, base, samples.filter((_, i) => i % 4 === 0), [255, 255, 0]);
+    writeFileSync(join(debugDir, 'ortho-base.jpg'), await encodeJpeg(baseImage, 85));
+  }
   console.log(`  imagery: base ${base.width} x ${base.height} px, ${detailChunks.length} detail chunks of ${ORTHO_DETAIL_PIXELS} px`);
 
   // 9. Buildings within the corridor (design R4).
@@ -336,7 +340,7 @@ async function main(): Promise<void> {
   const landmarkEntries = new Map(landmarkList.buildings.map((e) => [e.osm, e]));
   const foundLandmarks = new Set<string>();
   const toPairs = (r: Vec2[]): Array<[number, number]> => r.map((p) => [round(p.x, 2), round(p.z, 2)]);
-  const osmBuildings = await fetchBuildings(join(cache, 'osm'), corridorBox);
+  const osmBuildings = (await fetchBuildings(join(cache, 'osm'), corridorBox)).filter((b) => !landmarkList.drop?.includes(b.osm));
   // Heights measured in the laser scan for buildings without a height tag (G8), grouped by chunk.
   const measuredHeights = new Map<number, number>();
   const heightCounts = { candidates: 0, measured: 0, rejected: 0 };
@@ -408,19 +412,22 @@ async function main(): Promise<void> {
         top: round(top, 1),
         roofHeight: entry.roofHeight ?? 0,
         color: entry.color ? hexColour(entry.color) : wallColour(b.tags, buildingKind(b.tags), b.id),
+        ...(entry.roofColor ? { roofColor: hexColour(entry.roofColor) } : {}),
+        ...(entry.towers ? { towers: placeListedTowers(entry.towers, flat, round(base, 1), proj.toLocal, terrainAt) } : {}),
+        ...(entry.main ? { main: toPairs(entry.main.map(([lat, lon]) => proj.toLocal({ lat, lon }))) } : {}),
         ...(entry.params ? { params: entry.params } : {}),
       });
       continue;
     }
-    if (CHURCH_BUILDINGS.has(b.tags.building)) {
-      const override = landmarkList.churches[b.osm];
+    const override = landmarkList.churches[b.osm];
+    if (CHURCH_BUILDINGS.has(b.tags.building) || override) {
       if (override) foundLandmarks.add(b.osm);
       const rect = minAreaRect(flat);
       const tagged = parseMetres(b.tags.height);
-      const roofHeight = Math.min(rect.halfWidth * Math.tan((50 * Math.PI) / 180), 16);
-      const wall = tagged !== undefined ? Math.max(4, tagged - roofHeight) : churchWallHeight(b.tags.building, rect.halfLength * 2);
+      const roofHeight = override?.roofHeight ?? Math.min(rect.halfWidth * Math.tan((50 * Math.PI) / 180), 16);
+      const wall = override?.height ?? (tagged !== undefined ? Math.max(4, tagged - roofHeight) : churchWallHeight(b.tags.building, rect.halfLength * 2));
       const { base, top } = placeOnTerrain(outer, wall, terrainAt);
-      const tower = placeTower(flat, b.tags.building, b.id, override);
+      const tower = override?.towers ? undefined : placeTower(flat, b.tags.building, b.id, override);
       landmarks.push({
         kind: 'church',
         ...(b.tags.name ? { name: b.tags.name } : {}),
@@ -429,6 +436,8 @@ async function main(): Promise<void> {
         top: round(top, 1),
         roofHeight: round(roofHeight, 1),
         color: override?.color ? hexColour(override.color) : wallColour(b.tags, 'religious', b.id),
+        ...(override?.roofColor ? { roofColor: hexColour(override.roofColor) } : {}),
+        ...(override?.towers?.length ? { towers: placeListedTowers(override.towers, flat, round(base, 1), proj.toLocal, terrainAt) } : {}),
         ...(override?.model ? { model: override.model } : {}),
         ...(tower ? { tower } : {}),
       });
@@ -459,9 +468,19 @@ async function main(): Promise<void> {
   const missingLandmarks = [...landmarkEntries.keys(), ...Object.keys(landmarkList.churches)].filter((osm) => !foundLandmarks.has(osm));
   for (const osm of missingLandmarks) console.warn(`  WARNING: landmark ${osm} not found among the buildings in the corridor`);
   const churches = landmarks.filter((l) => l.kind === 'church');
-  console.log(`  landmarks: ${landmarks.length - churches.length} named, ${churches.length} churches (${churches.filter((c) => c.tower).length} with towers)`);
+  console.log(`  landmarks: ${landmarks.length - churches.length} named, ${churches.length} churches (${churches.filter((c) => c.tower || c.towers).length} with towers)`);
   const pitchedShare = buildings.length ? (roofCounts.gabled + roofCounts.hipped) / buildings.length : 0;
   console.log(`  buildings: ${buildings.length} within ${CORRIDOR} m of the path; roofs ${roofCounts.gabled} gabled, ${roofCounts.hipped} hipped, ${roofCounts.flat} flat; ${taggedColours} with a tagged colour`);
+
+  if (buildingsOnly) {
+    const file = join(outDir, 'route.json');
+    const meta: RouteMeta = JSON.parse(readFileSync(file, 'utf8'));
+    meta.buildings!.count = buildings.length;
+    meta.landmarks!.count = landmarks.length;
+    writeFileSync(file, JSON.stringify(meta, null, 2) + '\n');
+    als?.dsm.release();
+    return;
+  }
 
   // 10. Vegetation: OSM forest, wood and scrub on a 10 m grid, without water, within the corridor (design R5).
   const vegGrid = {

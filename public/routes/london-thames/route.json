@@ -99,11 +99,11 @@
   },
   "buildings": {
     "file": "buildings.bin",
-    "count": 15822
+    "count": 15808
   },
   "parts": {
     "file": "parts.bin",
-    "count": 7527
+    "count": 7566
   },
   "crossings": {
     "file": "crossings.json"
@@ -181,6 +181,53 @@
       "reach": 38,
       "stance": 13,
       "capsules": 32
+    }
+  ],
+  "signs": [
+    {
+      "kind": "clock",
+      "x": -1447.5,
+      "y": 56.07,
+      "z": -542.67,
+      "nx": 0.58645,
+      "nz": 0.80999,
+      "radius": 3.5
+    },
+    {
+      "kind": "oxo",
+      "x": -572.37,
+      "y": 48.4,
+      "z": -431.47,
+      "nx": 0.9917,
+      "nz": -0.12854,
+      "radius": 1.9
+    },
+    {
+      "kind": "oxo",
+      "x": -579.33,
+      "y": 48.4,
+      "z": -430.57,
+      "nx": -0.9917,
+      "nz": 0.12854,
+      "radius": 1.9
+    },
+    {
+      "kind": "oxo",
+      "x": -575.4,
+      "y": 48.4,
+      "z": -427.55,
+      "nx": 0.12854,
+      "nz": 0.9917,
+      "radius": 1.9
+    },
+    {
+      "kind": "oxo",
+      "x": -576.3,
+      "y": 48.4,
+      "z": -434.49,
+      "nx": -0.12854,
+      "nz": -0.9917,
+      "radius": 1.9
     }
   ],
   "waterColors": [

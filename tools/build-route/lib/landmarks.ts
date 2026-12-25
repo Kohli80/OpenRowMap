@@ -16,6 +16,20 @@ import {
 import type { Vec2 } from './geo.ts';
 
 /** `tools/build-route/routes/<id>.landmarks.json`, hand-written per route. */
+/** A tower at its measured place; the height counts from the ground beside it. */
+export interface ListedTower {
+  at: [number, number];
+  size: number;
+  height: number;
+  spire: Spire;
+  sides?: number;
+  spacing?: number;
+  roofHeight?: number;
+  color?: string;
+  roofColor?: string;
+  plain?: boolean;
+}
+
 export interface LandmarkList {
   buildings: Array<{
     /** OSM element: "w<id>" for a way, "r<id>" for a relation. */
@@ -26,10 +40,19 @@ export interface LandmarkList {
     roofHeight?: number;
     /** Wall colour as "#rrggbb". */
     color?: string;
+    roofColor?: string;
+    towers?: ListedTower[];
+    /** Corners of the high main block, [lat, lon]. */
+    main?: Array<[number, number]>;
     params?: Record<string, number>;
   }>;
-  /** Overrides for churches by OSM element. `tower: 0` means no tower, `front: "east"` puts it at the east end. */
-  churches: Record<string, { tower?: number; spire?: Spire; twin?: boolean; size?: number; front?: 'east'; color?: string; model?: ChurchModel }>;
+  /** Overrides for churches by OSM element, and further buildings to draw as churches. `tower: 0` means no tower, `front: "east"` puts it at the east end. */
+  churches: Record<
+    string,
+    { tower?: number; spire?: Spire; twin?: boolean; size?: number; front?: 'east'; color?: string; roofColor?: string; model?: ChurchModel; height?: number; roofHeight?: number; towers?: ListedTower[] }
+  >;
+  /** Buildings to leave out: pieces of a landmark mapped a second time. */
+  drop?: string[];
   bridges: Array<{
     /** Exact crossing name, or every crossing within `radius` metres of `near` ([lat, lon]). */
     name?: string;
@@ -49,17 +72,50 @@ export function validateLandmarkList(list: LandmarkList): void {
   for (const b of list.buildings) {
     if (!/^[wr]\d+$/.test(b.osm)) throw new Error(`landmarks: bad OSM element "${b.osm}"`);
     if (!(LANDMARK_KINDS as readonly string[]).includes(b.kind) || (b.kind as string) === 'church') throw new Error(`landmarks: bad kind "${b.kind}" for ${b.osm}`);
+    checkColours(b.osm, b);
   }
   for (const [osm, c] of Object.entries(list.churches)) {
     if (!/^[wr]\d+$/.test(osm)) throw new Error(`landmarks: bad OSM element "${osm}"`);
     if (c.spire && !(SPIRES as readonly string[]).includes(c.spire)) throw new Error(`landmarks: bad spire "${c.spire}" for ${osm}`);
     if (c.model && !(CHURCH_MODELS as readonly string[]).includes(c.model)) throw new Error(`landmarks: bad model "${c.model}" for ${osm}`);
-    if (c.color) hexColour(c.color);
+    checkColours(osm, c);
   }
   for (const b of list.bridges) {
     if (!(BRIDGE_STYLES as readonly string[]).includes(b.style)) throw new Error(`landmarks: bad bridge style "${b.style}"`);
     if (!b.name && !b.near) throw new Error('landmarks: a bridge needs a name or a near point');
   }
+}
+
+function checkColours(osm: string, e: { color?: string; roofColor?: string; towers?: ListedTower[] }): void {
+  for (const c of [e.color, e.roofColor, ...(e.towers ?? []).flatMap((t) => [t.color, t.roofColor])]) if (c) hexColour(c);
+  for (const t of e.towers ?? []) if (!(SPIRES as readonly string[]).includes(t.spire)) throw new Error(`landmarks: bad spire "${t.spire}" for ${osm}`);
+}
+
+/** Puts listed towers in place, in line with the building; `base` is the height the building's own heights count from. */
+export function placeListedTowers(
+  towers: ListedTower[],
+  outer: ArrayLike<number>,
+  base: number,
+  toLocal: (p: { lat: number; lon: number }) => Vec2,
+  terrainAt: (p: Vec2) => number,
+): Tower[] {
+  const r = minAreaRect(outer);
+  return towers.map(({ at, color, roofColor, height, spacing, ...rest }) => {
+    const p = toLocal({ lat: at[0], lon: at[1] });
+    // u points from the tower into the building.
+    const s = (r.cx - p.x) * r.ux + (r.cz - p.z) * r.uz < 0 ? -1 : 1;
+    return {
+      x: round(p.x, 2),
+      z: round(p.z, 2),
+      ux: round(r.ux * s, 4),
+      uz: round(r.uz * s, 4),
+      ...rest,
+      height: round(terrainAt(p) + height - base, 1),
+      ...(spacing ? { twin: true, spacing } : {}),
+      ...(color ? { color: hexColour(color) } : {}),
+      ...(roofColor ? { roofColor: hexColour(roofColor) } : {}),
+    };
+  });
 }
 
 /** Building values that make a church landmark with a tower. */

@@ -35,15 +35,86 @@
   "waypoints": { "London Bridge": [[51.50735, -0.0815]] },
   "surfaces": {
     "gothic": ["r1567699", "w123557148", "w367642704", "w364313092", "w367652741", "w367652746", "w367654296", "w367654912", "w934173812", "w934173814", "w26183417"],
-    "plain": ["w367652791", "w367652787", "w5006061", "r3374550", "w369135772"],
-    "classic": ["w369161987"]
+    "plain": ["w367652791", "w367652787", "w5006061", "r3374550", "w369135772", "w25913653"],
+    "classic": ["w369161987"],
+    "palace": ["r23096607", "w159590822", "w143415208", "r1924304", "w145631775"],
+    "strata": ["r2023676"],
+    "windows": ["r1789966", "w5987419", "w95199889", "r5485985", "w369231406", "w27051948", "w145631777", "w183993052", "w28967337", "r5485995"]
   },
   "grounds": { "w147969007": 3.8 },
   "tags": {
     "w147969007": { "building:material": "glass" },
-    "r1789966": { "height": "36", "roof:height": "8", "building:material": "stone", "building:colour": "#d3cbb8", "roof:colour": "#8d6a56" },
-    "w5006061": { "building:colour": "#a3adb4", "roof:colour": "#a9adab" }
+    "r1789966": { "height": "36", "roof:height": "8", "building:material": "stone", "building:colour": "#dfd9cb", "roof:colour": "#86604c" },
+    "w5006061": { "building:colour": "#a3adb4", "roof:colour": "#a9adab" },
+    "w5987419": { "height": "20", "building:colour": "#e3ded2", "roof:colour": "#b9b8b0" },
+    "w25913653": { "height": "16", "building:colour": "#b3aea4", "roof:colour": "#a19d95" },
+    "r23096607": { "height": "23.6", "building:colour": "#d6d1c5", "roof:shape": "hipped", "roof:height": "4", "roof:colour": "#7c8184" },
+    "w95199889": { "height": "34", "building:colour": "#ebe5d8", "roof:shape": "hipped", "roof:height": "4", "roof:colour": "#66786f" },
+    "w159590822": { "height": "33", "building:colour": "#dad4c6", "roof:colour": "#a9a69d" },
+    "r5485985": { "height": "38", "building:colour": "#e2ddd0", "roof:shape": "mansard", "roof:height": "6", "roof:colour": "#6d7276" },
+    "w369231406": { "height": "37", "building:colour": "#e2dccd", "roof:shape": "mansard", "roof:height": "6", "roof:colour": "#6d7276" },
+    "w143415208": { "height": "19.7", "building:colour": "#dcd7ca", "roof:colour": "#a9a69d" },
+    "r1924304": { "height": "18.3", "building:colour": "#e0dbce", "roof:shape": "hipped", "roof:height": "3", "roof:colour": "#85898b" },
+    "w145631775": { "height": "21.7", "building:colour": "#cdb58a", "roof:shape": "mansard", "roof:height": "6.5", "roof:colour": "#8b9195" },
+    "w27051948": { "height": "19", "building:colour": "#c4ab82", "roof:colour": "#8a857c" },
+    "w145631777": { "height": "43", "building:colour": "#dedace", "roof:colour": "#a9a69d" },
+    "w183993052": { "height": "33", "building:colour": "#e2ddd0", "roof:colour": "#a9a69d" },
+    "w28967337": { "height": "45", "building:colour": "#e6e3da", "roof:colour": "#b0aea6" },
+    "r5485995": { "height": "30", "building:colour": "#ddd6c6", "roof:shape": "mansard", "roof:height": "6", "roof:colour": "#6d7276" }
   },
+  "partTags": {
+    "r2023676": { "building:colour": "#c2bdb1", "roof:colour": "#aaa69c" },
+    "r78595": { "building:colour": "#e6e1d4" },
+    "w30656117": { "roof:material": "lead" }
+  },
+  "colours": { "#ccffcc": "#a3b3a8", "#bb9966": "#b5b0a4", "#AF5F37": "#80604f" },
+  "pieces": [
+    { "on": "r1789966", "parts": [
+      { "at": [0, 23], "size": [7, 7], "from": 30, "to": 46, "color": "#dfd9cb" },
+      { "at": [0, 23], "size": [5, 5], "from": 46, "to": 64, "sides": 8, "roof": "pyramidal", "roofHeight": 11, "color": "#86a093" },
+      { "at": [-98, 40], "size": [5, 2.4], "from": 28, "to": 43, "color": "#dfd9cb" },
+      { "at": [-74, 42], "size": [5, 2.4], "from": 28, "to": 43, "color": "#dfd9cb" },
+      { "at": [-50, 43], "size": [5, 2.4], "from": 28, "to": 43, "color": "#dfd9cb" },
+      { "at": [50, 34], "size": [5, 2.4], "from": 28, "to": 43, "color": "#dfd9cb" },
+      { "at": [74, 24], "size": [5, 2.4], "from": 28, "to": 43, "color": "#dfd9cb" },
+      { "at": [98, 0], "size": [5, 2.4], "from": 28, "to": 43, "color": "#dfd9cb" }
+    ] },
+    { "on": "w5987419", "parts": [
+      { "at": [0, 0], "size": [62, 44], "from": 20, "to": 29, "roof": "round", "roofHeight": 5, "ridge": "u", "color": "#d8d3c6", "roofColor": "#98a09c" },
+      { "at": [41, 1], "size": [2, 62], "from": 4.5, "to": 16.5, "color": "#8fa6b0", "look": "glass" },
+      { "at": [41.5, 1], "size": [4, 66], "from": 16.5, "to": 18.5, "color": "#ece8de" },
+      { "at": [41.5, 1], "size": [4, 66], "from": 3.6, "to": 4.5, "color": "#ece8de" }
+    ] },
+    { "on": "r23096607", "parts": [
+      { "at": [0, -44], "size": [11, 11], "from": 20, "to": 27, "color": "#d6d1c5" },
+      { "at": [0, -44], "size": [9, 9], "from": 27, "to": 34, "sides": 16, "roof": "dome", "roofHeight": 5, "color": "#d6d1c5", "roofColor": "#86a093" }
+    ] },
+    { "on": "r5485985", "parts": [
+      { "at": [-44, 13], "size": [13, 13], "from": 32, "to": 55, "roof": "pyramidal", "roofHeight": 14, "color": "#e2ddd0", "roofColor": "#666d71" },
+      { "at": [-18.5, 19], "size": [7, 7], "from": 32, "to": 52, "roof": "pyramidal", "roofHeight": 11, "color": "#e2ddd0", "roofColor": "#666d71" },
+      { "at": [14, 19], "size": [7, 7], "from": 32, "to": 52, "roof": "pyramidal", "roofHeight": 11, "color": "#e2ddd0", "roofColor": "#666d71" },
+      { "at": [31, 19], "size": [7, 7], "from": 32, "to": 52, "roof": "pyramidal", "roofHeight": 11, "color": "#e2ddd0", "roofColor": "#666d71" },
+      { "at": [49, 9], "size": [12, 12], "from": 32, "to": 55, "roof": "pyramidal", "roofHeight": 14, "color": "#e2ddd0", "roofColor": "#666d71" }
+    ] },
+    { "on": "w369231406", "parts": [
+      { "at": [26, -14], "size": [9, 9], "from": 0, "to": 58, "sides": 8, "roof": "pyramidal", "roofHeight": 15, "color": "#e2dccd", "roofColor": "#666d71", "look": "windows" },
+      { "at": [-25, -19], "size": [7, 7], "from": 0, "to": 50, "sides": 8, "roof": "pyramidal", "roofHeight": 11, "color": "#e2dccd", "roofColor": "#666d71", "look": "windows" }
+    ] },
+    { "on": "w145631775", "parts": [
+      { "at": [-25, -25.5], "size": [9, 9.6], "from": 0, "to": 27.7, "roof": "pyramidal", "roofHeight": 8, "color": "#cdb58a", "roofColor": "#6d7276", "look": "palace" },
+      { "at": [22, -25.5], "size": [9, 9.6], "from": 0, "to": 27.7, "roof": "pyramidal", "roofHeight": 8, "color": "#cdb58a", "roofColor": "#6d7276", "look": "palace" }
+    ] },
+    { "on": "w27051948", "parts": [
+      { "at": [2, -3], "size": [100, 17], "from": 17, "to": 27, "roof": "round", "roofHeight": 8, "ridge": "u", "color": "#8fa6b0", "roofColor": "#8fa6b0", "look": "glass" }
+    ] },
+    { "on": "r1924304", "parts": [
+      { "at": [1, 14], "size": [34, 9], "from": 0, "to": 19.8, "color": "#e6e1d5", "roofColor": "#a9a69d", "look": "palace" }
+    ] }
+  ],
+  "signs": [
+    { "on": "w1395618330", "sides": ["v+"], "y": 51.8, "radius": 3.5, "kind": "clock" },
+    { "on": "w310173231", "sides": ["u+", "u-", "v+", "v-"], "y": 43, "radius": 1.9, "kind": "oxo" }
+  ],
   "waterColors": [5195578, 7037258],
   "dropRanges": [[1133013729, 1133014026], [1133007190, 1133007304]],
   "wheels": [

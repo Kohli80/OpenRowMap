@@ -29,6 +29,7 @@ import { buildSky, setSkyTime } from './sky';
 import { buildTerrain } from './terrain';
 import { buildStreets } from './streets';
 import { buildShips } from './traffic';
+import { buildSigns } from './signs';
 import { buildWheels } from './wheel';
 import { buildTrees } from './trees';
 import { buildWater } from './water';
@@ -153,6 +154,8 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
   scene.add(buildCrossings(route, terrain.heightAt));
   const parts = buildParts(route);
   scene.add(parts.group);
+  const signs = buildSigns(route);
+  if (signs) scene.add(signs);
   const wheels = buildWheels(route);
   if (wheels) scene.add(wheels);
   const landmarks = buildLandmarks(route);

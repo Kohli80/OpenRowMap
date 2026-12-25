@@ -7,12 +7,15 @@ import type { Vec2 } from './geo.ts';
 /** Metres per storey in a city centre with many offices. */
 export const CITY_LEVEL = 3.4;
 
+/** Terraced concrete buildings: parts higher than this are plain, metres. */
+const STRATA_TOP = 24;
+
 const MATERIALS: Record<string, number> = {
-  glass: 0x86a0b0, stone: 0xcbc1aa, sandstone: 0xd0b98a, limestone: 0xd8d0bc, brick: 0xa07256, concrete: 0xb5b1a8, plaster: 0xe2dccf,
-  wood: 0x8a6a48, timber_framed: 0xe6dcc6, timber_framing: 0xe6dcc6, metal: 0xa8adb0, steel: 0xa8adb0, iron: 0x6f7274, copper: 0x6fa08a, masonry: 0xbfb49c,
+  glass: 0x86a0b0, stone: 0xcbc1aa, sandstone: 0xd0b98a, limestone: 0xd8d0bc, brick: 0x887269, concrete: 0xb5b1a8, plaster: 0xe2dccf,
+  wood: 0x8a6a48, timber_framed: 0xe6dcc6, timber_framing: 0xe6dcc6, metal: 0xa8adb0, steel: 0xa8adb0, iron: 0x6f7274, copper: 0x7f9a8d, masonry: 0xbfb49c,
 };
 const ROOF_MATERIALS: Record<string, number> = {
-  slate: 0x596068, tile: 0x8d5b45, roof_tiles: 0x8d5b45, copper: 0x74a48f, metal: 0x9aa1a5, lead: 0x868c90, glass: 0x7f98a6, concrete: 0xa5a29a,
+  slate: 0x596068, tile: 0x8d5b45, roof_tiles: 0x8d5b45, copper: 0x84a093, metal: 0x9aa1a5, lead: 0x868c90, glass: 0x7f98a6, concrete: 0xa5a29a,
   stone: 0xbdb39d, gold: 0xd9b24a, gravel: 0x9d978a, tar_paper: 0x5d5d5b, thatch: 0x9a835a, wood: 0x8a6a48, zinc: 0x90989c, grass: 0x6d8a4c,
 };
 /** CSS colour words as mappers mean them on buildings: "brown" is brick, not pure CSS brown. */
@@ -56,7 +59,7 @@ export interface PartContext {
   /** Where walls starting at the ground end below it, metres above sea level; default 1.5 m under the ground. */
   footing?: number;
   /** How large walls look: 'auto' chooses windows or glass, the others are forced for the whole building. */
-  look: 'auto' | 'plain' | 'gothic' | 'classic';
+  look: 'auto' | 'plain' | 'gothic' | 'classic' | 'palace' | 'strata';
 }
 
 /** Total height above the ground, from the height or the levels, or undefined. */
@@ -107,6 +110,9 @@ export function makePart(tags: Record<string, string>, rings: Vec2[][], c: PartC
     const big = wallHeight >= 4.5 && longest >= 4;
     if (material === 'glass') surface = 'glass';
     else if (c.look === 'gothic') surface = wallHeight >= 6 && longest >= 3.4 ? 'gothic' : 'plain';
+    else if (c.look === 'palace') surface = wallHeight >= 9 && longest >= 3.8 ? 'palace' : 'plain';
+    // The high towers over a stage have no windows.
+    else if (c.look === 'strata') surface = wallHeight >= 4 && height <= STRATA_TOP && longest >= 4 ? 'strata' : 'plain';
     else if (c.look === 'classic') surface = wallHeight >= 14 && longest >= 5.5 ? 'classic' : 'plain';
     else if (big) surface = 'windows';
   }
