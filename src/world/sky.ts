@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CLOUD_LIT_COLOR, CLOUD_SHADE_COLOR, HORIZON_COLOR, SUN_COLOR, SUN_DIRECTION, SUN_HAZE_COLOR, ZENITH_COLOR } from './atmosphere';
+import { CLOUD_LIT_COLOR, CLOUD_SHADE_COLOR, HAZE_TINT_GLSL, HORIZON_COLOR, SUN_COLOR, SUN_DIRECTION, SUN_HAZE_COLOR, ZENITH_COLOR } from './atmosphere';
 
 const RADIUS = 8000;
 /** Cloud layer (G7): height above the camera, metres, and how fast it drifts, m/s. */
@@ -58,7 +58,7 @@ export function buildSky(): THREE.Mesh {
       uniform sampler2D noise;
       uniform vec2 cloudOffset;
       varying vec3 vDir;
-
+      ${HAZE_TINT_GLSL}
       // The noise texture with rounded instead of linear steps between its texels, one per unit of p.
       vec2 smoothNoise2(vec2 p) {
         vec2 i = floor(p);
@@ -79,11 +79,8 @@ export function buildSky(): THREE.Mesh {
         vec3 dir = normalize(vDir);
         float h = max(dir.y, 0.0);
         vec3 color = mix(horizon, zenith, pow(h, 0.55));
-        // Warmer, brighter haze low in the sky towards the sun; exactly the horizon colour at the horizon,
-        // where the fog meets it.
-        vec2 across = normalize(dir.xz + 1e-5);
-        float toSun = max(dot(across, normalize(sunDirection.xz)), 0.0);
-        color = mix(color, sunHaze, pow(toSun, 3.0) * smoothstep(0.0, 0.06, h) * (1.0 - smoothstep(0.06, 0.45, h)) * 0.45);
+        // Warmer, brighter haze low in the sky towards the sun; at the horizon exactly the colour of the fog.
+        color = mix(color, sunHaze, hazeTint(dir) * (1.0 - smoothstep(0.06, 0.45, h)));
         float s = max(dot(dir, sunDirection), 0.0);
         color += sunColor * (pow(s, 1200.0) * 3.0 + pow(s, 60.0) * 0.35 + pow(s, 6.0) * 0.12);
 

@@ -427,7 +427,8 @@ async function main(): Promise<void> {
         base: round(base, 1),
         top: round(top, 1),
         roofHeight: round(roofHeight, 1),
-        color: wallColour(b.tags, 'religious', b.id),
+        color: override?.color ? hexColour(override.color) : wallColour(b.tags, 'religious', b.id),
+        ...(override?.model ? { model: override.model } : {}),
         ...(tower ? { tower } : {}),
       });
       continue;

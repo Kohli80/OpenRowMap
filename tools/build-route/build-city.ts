@@ -73,7 +73,7 @@ interface CityDefinition {
   bridges: CityBridge[];
   /** Extra path points after a bridge. */
   waypoints: Record<string, Array<[number, number]>>;
-  surfaces: { gothic: string[]; plain: string[] };
+  surfaces: { gothic: string[]; plain: string[]; classic: string[] };
   /** Ground height for buildings that do not stand on the terrain. */
   grounds: Record<string, number>;
   /** OSM elements to leave out. */
@@ -294,7 +294,7 @@ async function main(): Promise<void> {
     if (owner) partsOf.set(owner, [...(partsOf.get(owner) ?? []), p]);
     else orphans.push(p);
   }
-  const lookOf = (name: string) => (def.surfaces.gothic.includes(name) ? 'gothic' : def.surfaces.plain.includes(name) ? 'plain' : 'auto') as 'gothic' | 'plain' | 'auto';
+  const lookOf = (name: string) => (['gothic', 'plain', 'classic'] as const).find((look) => def.surfaces[look].includes(name)) ?? 'auto';
   const groundOf = (s: Shape): number => {
     if (def.grounds[s.osm] !== undefined) return def.grounds[s.osm];
     const middle = centroid(s.rings[0]);

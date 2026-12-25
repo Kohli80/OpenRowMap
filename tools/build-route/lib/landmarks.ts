@@ -2,9 +2,11 @@
 import { minAreaRect } from '../../../src/route/footprint.ts';
 import {
   BRIDGE_STYLES,
+  CHURCH_MODELS,
   LANDMARK_KINDS,
   SPIRES,
   type BridgeStyle,
+  type ChurchModel,
   type Crossing,
   type LandmarkKind,
   type Spire,
@@ -25,8 +27,8 @@ export interface LandmarkList {
     color?: string;
     params?: Record<string, number>;
   }>;
-  /** Overrides for church towers by OSM element. `tower: 0` means no tower. */
-  churches: Record<string, { tower?: number; spire?: Spire; twin?: boolean; size?: number }>;
+  /** Overrides for churches by OSM element. `tower: 0` means no tower, `front: "east"` puts it at the east end. */
+  churches: Record<string, { tower?: number; spire?: Spire; twin?: boolean; size?: number; front?: 'east'; color?: string; model?: ChurchModel }>;
   bridges: Array<{
     /** Exact crossing name, or every crossing within `radius` metres of `near` ([lat, lon]). */
     name?: string;
@@ -48,6 +50,8 @@ export function validateLandmarkList(list: LandmarkList): void {
   for (const [osm, c] of Object.entries(list.churches)) {
     if (!/^[wr]\d+$/.test(osm)) throw new Error(`landmarks: bad OSM element "${osm}"`);
     if (c.spire && !(SPIRES as readonly string[]).includes(c.spire)) throw new Error(`landmarks: bad spire "${c.spire}" for ${osm}`);
+    if (c.model && !(CHURCH_MODELS as readonly string[]).includes(c.model)) throw new Error(`landmarks: bad model "${c.model}" for ${osm}`);
+    if (c.color) hexColour(c.color);
   }
   for (const b of list.bridges) {
     if (!(BRIDGE_STYLES as readonly string[]).includes(b.style)) throw new Error(`landmarks: bad bridge style "${b.style}"`);
@@ -94,6 +98,7 @@ export function placeTower(
   // u points from the west end into the nave.
   let [ux, uz] = [r.ux, r.uz];
   if (ux < 0 || (ux === 0 && uz < 0)) [ux, uz] = [-ux, -uz];
+  if (override.front === 'east') [ux, uz] = [-ux, -uz];
   const twin = override.twin ?? false;
   const size = override.size ?? (twin ? Math.min(width * 0.3, 9) : Math.min(width * 0.45, 12, length * 0.4));
   const end = { x: r.cx - ux * r.halfLength, z: r.cz - uz * r.halfLength };

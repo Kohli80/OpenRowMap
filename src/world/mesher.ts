@@ -24,13 +24,18 @@ export class Mesher {
   readonly normals: number[] = [];
   readonly colors: number[] = [];
   readonly indices: number[] = [];
+  /** Per vertex: metres along the wall and height, for the facade patterns (addWallGrid). */
+  readonly grid: number[] = [];
 
   get vertexCount(): number {
     return this.positions.length / 3;
   }
 
-  /** A convex polygon (3 or more points, in order), wound so its front faces along `facing`. */
-  face(pts: Vec3[], facing: Vec3, color: THREE.Color): void {
+  /**
+   * A convex polygon (3 or more points, in order), wound so its front faces along `facing`. `normals` per point
+   * make it look curved; `grid` places the facade pattern, by default measured from the world origin.
+   */
+  face(pts: Vec3[], facing: Vec3, color: THREE.Color, normals?: Vec3[], grid?: Array<[number, number]>): void {
     const [a, b, c] = pts;
     let nx = (b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]);
     let ny = (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]);
@@ -40,11 +45,15 @@ export class Mesher {
     const len = Math.hypot(nx, ny, nz);
     if (len < 1e-9) return;
     const v0 = this.vertexCount;
-    for (const p of pts) {
+    const across = Math.hypot(nx, nz) || 1;
+    pts.forEach((p, i) => {
       this.positions.push(p[0], p[1], p[2]);
-      this.normals.push(nx / len, ny / len, nz / len);
+      if (normals) this.normals.push(...normals[i]);
+      else this.normals.push(nx / len, ny / len, nz / len);
       this.colors.push(color.r, color.g, color.b);
-    }
+      if (grid) this.grid.push(...grid[i]);
+      else this.grid.push((-nz * p[0] + nx * p[2]) / across, p[1]);
+    });
     for (let k = 1; k + 1 < pts.length; k++) {
       if (flip) this.indices.push(v0, v0 + k + 1, v0 + k);
       else this.indices.push(v0, v0 + k, v0 + k + 1);
@@ -127,9 +136,15 @@ export class Mesher {
 
   /**
    * A solid of revolution around a vertical axis at (cx, cz): `profile` is [height above y0, radius]
-   * from bottom to top, `segments` facets around. Used for onion domes and spires.
+   * from bottom to top, `segments` facets around, shaded as a round body if `smooth`. Used for onion domes and spires.
    */
-  lathe(cx: number, cz: number, y0: number, profile: Array<[number, number]>, segments: number, color: THREE.Color, angle = 0): void {
+  lathe(cx: number, cz: number, y0: number, profile: Array<[number, number]>, segments: number, color: THREE.Color, angle = 0, smooth = false): void {
+    // Slope of the profile at each point, as an outward and an upward part.
+    const slopes = profile.map((_, i): [number, number] => {
+      const [a, b] = [profile[Math.max(0, i - 1)], profile[Math.min(profile.length - 1, i + 1)]];
+      const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+      return [(b[0] - a[0]) / l, (a[1] - b[1]) / l];
+    });
     for (let k = 0; k < segments; k++) {
       const a0 = angle + (k / segments) * Math.PI * 2;
       const a1 = angle + ((k + 1) / segments) * Math.PI * 2;
@@ -142,16 +157,23 @@ export class Mesher {
         const facing: Vec3 = [Math.cos(am) * (h1 - h0), r0 - r1, Math.sin(am) * (h1 - h0)];
         if (Math.abs(facing[0]) + Math.abs(facing[1]) + Math.abs(facing[2]) < 1e-9) continue;
         const pts: Vec3[] = r0 < 1e-6 ? [p(h0, 0, am), p(h1, r1, a1), p(h1, r1, a0)] : r1 < 1e-6 ? [p(h0, r0, a0), p(h0, r0, a1), p(h1, 0, am)] : [p(h0, r0, a0), p(h0, r0, a1), p(h1, r1, a1), p(h1, r1, a0)];
-        this.face(pts, facing, color);
+        if (!smooth) {
+          this.face(pts, facing, color);
+          continue;
+        }
+        const n = (k2: number, a: number): Vec3 => [Math.cos(a) * slopes[k2][0], slopes[k2][1], Math.sin(a) * slopes[k2][0]];
+        this.face(pts, facing, color, r0 < 1e-6 ? [n(i, am), n(i + 1, a1), n(i + 1, a0)] : r1 < 1e-6 ? [n(i, a0), n(i, a1), n(i + 1, am)] : [n(i, a0), n(i, a1), n(i + 1, a1), n(i + 1, a0)]);
       }
     }
   }
 
-  geometry(): THREE.BufferGeometry {
+  /** `withGrid` for materials with a facade pattern (addWallGrid). */
+  geometry(withGrid = false): THREE.BufferGeometry {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.positions, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(this.normals, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.colors, 3));
+    if (withGrid) g.setAttribute('wallGrid', new THREE.Float32BufferAttribute(this.grid, 2));
     g.setIndex(this.indices);
     g.computeBoundingSphere();
     return g;

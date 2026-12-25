@@ -11,6 +11,7 @@ import { Session } from './session/session';
 import { TabletMode } from './tabletMode';
 import { DistanceSmoother } from './world/distanceSmoother';
 import { QualityController, defaultQuality } from './world/qualityController';
+import { ResolutionController } from './world/resolutionController';
 import { LIGHT_MOODS, isLightMood, type LightMood } from './world/atmosphere';
 import { createWorld } from './world/world';
 
@@ -69,8 +70,23 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
     }
   };
   // Automatic quality (design R9): drops a level after 5 s below 30 fps; ?quality= forces a level.
-  const quality = new QualityController(startQuality, params.quality !== undefined, performance.now(), (level) => world.setQuality(level));
-  document.addEventListener('visibilitychange', () => quality.reset(performance.now()));
+  // Before that, the resolution goes down in steps, and up again when there is room.
+  const forced = params.quality !== undefined;
+  const quality = new QualityController(startQuality, forced, performance.now(), (level) => {
+    world.setQuality(level);
+    resolution.reset(performance.now());
+  });
+  const resolution = new ResolutionController(performance.now(), (scale) => world.setResolution(scale));
+  const adaptToFrameRate = (now: number) => {
+    if (forced) return;
+    resolution.frame(now);
+    if (resolution.exhausted) quality.frame(now);
+    else quality.reset(now);
+  };
+  document.addEventListener('visibilitychange', () => {
+    quality.reset(performance.now());
+    resolution.reset(performance.now());
+  });
   const endLabel = route.meta.end.label;
   hud.setRoute(route.meta.name, endLabel, route.meta.attribution);
 
@@ -248,8 +264,9 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
     const strokeRate = session.state === 'rowing' ? store.metrics.strokeRate : 0;
+    // Before drawing, because a new resolution clears the canvas.
+    adaptToFrameRate(now);
     world.frame(dt * clock.scale, smoother.valueAt(now), strokeRate);
-    quality.frame(now);
 
     frames++;
     if (now - fpsSince >= 1000) {

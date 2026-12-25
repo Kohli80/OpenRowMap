@@ -76,28 +76,62 @@ const MIST_HEIGHT = 8;
 /** Height of the chase camera above the water, metres. */
 const CAMERA_HEIGHT = 5;
 
+/**
+ * How fast the haze builds up per colour channel. Air scatters blue light most, so distant hills first
+ * turn blue and only then fade away (after Inigo Quilez, "Better Fog").
+ */
+const HAZE_SPREAD = 'vec3( 0.85, 1.0, 1.4 )';
+
+const sunAcross = new THREE.Vector2(SUN_DIRECTION.x, SUN_DIRECTION.z).normalize();
+/** GLSL: `hazeTint(dir)` is the share of the warm sun haze at the horizon in direction dir. Sky and fog share it, so they meet. */
+export const HAZE_TINT_GLSL = /* glsl */ `
+float hazeTint(vec3 dir) {
+  float toSun = max(dot(dir.xz, vec2(${sunAcross.x.toFixed(6)}, ${sunAcross.y.toFixed(6)})) / max(length(dir.xz), 1e-4), 0.0);
+  return toSun * toSun * toSun * 0.45;
+}
+`;
+
+/** A colour that three.js passes on by reference when it copies the uniforms for each material, linear or as shown on screen. */
+function liveColour(c: THREE.Color, space: THREE.ColorSpace) {
+  const out = { r: 0, g: 0, b: 0 };
+  return { get r() { return c.getRGB(out, space).r; }, get g() { return c.getRGB(out, space).g; }, get b() { return c.getRGB(out, space).b; } };
+}
+
 let fogPatched = false;
 /**
- * Adds mist over the water to the fog of every material. The mist depends on the height relative to the
- * camera, and its strength comes from the haze density, so materials need no extra uniform.
+ * Replaces the fog of every material: haze that scatters blue most and turns warmer towards the sun, and
+ * mist over the water. The mist depends on the height relative to the camera, and its strength comes from
+ * the haze density. Must run before any material is created.
  */
-export function installMist(): void {
+export function installHaze(): void {
   if (fogPatched) return;
   fogPatched = true;
+  const uniforms = { hazeSun: { value: liveColour(SUN_HAZE_COLOR, THREE.SRGBColorSpace) }, hazeSunLinear: { value: liveColour(SUN_HAZE_COLOR, THREE.LinearSRGBColorSpace) } };
+  Object.assign(THREE.UniformsLib.fog, uniforms);
+  for (const shader of Object.values(THREE.ShaderLib)) if ('fogColor' in shader.uniforms) Object.assign(shader.uniforms, uniforms);
+
   const chunk = THREE.ShaderChunk as Record<string, string>;
   const patch = (name: string, from: string, to: string) => {
-    if (!chunk[name].includes(from)) throw new Error(`Fog shader ${name} has changed; adapt installMist`);
+    if (!chunk[name].includes(from)) throw new Error(`Fog shader ${name} has changed; adapt installHaze`);
     chunk[name] = chunk[name].replace(from, to);
   };
-  patch('fog_pars_vertex', 'varying float vFogDepth;', 'varying float vFogDepth;\n\tvarying float vFogUp;');
-  patch('fog_vertex', 'vFogDepth = - mvPosition.z;', 'vFogDepth = - mvPosition.z;\n\tvFogUp = dot( viewMatrix[ 1 ].xyz, mvPosition.xyz );');
-  patch('fog_pars_fragment', 'varying float vFogDepth;', 'varying float vFogDepth;\n\tvarying float vFogUp;');
+  // From the camera to the point, in world axes.
+  patch('fog_pars_vertex', 'varying float vFogDepth;', `varying vec3 vFogRay;\n\tvarying float vHazeTint;\n${HAZE_TINT_GLSL}`);
+  patch('fog_vertex', 'vFogDepth = - mvPosition.z;', 'vFogRay = ( vec4( mvPosition.xyz, 0.0 ) * viewMatrix ).xyz;\n\tvHazeTint = hazeTint( vFogRay );');
+  patch('fog_pars_fragment', 'varying float vFogDepth;', 'varying vec3 vFogRay;\n\tvarying float vHazeTint;\n\tuniform vec3 hazeSun;\n\tuniform vec3 hazeSunLinear;');
   patch(
     'fog_fragment',
     'float fogFactor = 1.0 - exp( - fogDensity * fogDensity * vFogDepth * vFogDepth );',
-    `float mist = max( fogDensity - ${BASE_FOG}, 0.0 ) * ${MIST_GAIN.toFixed(1)} * exp( - max( vFogUp + ${CAMERA_HEIGHT.toFixed(1)}, 0.0 ) / ${MIST_HEIGHT.toFixed(1)} );
-		float fogFactor = 1.0 - exp( - fogDensity * fogDensity * vFogDepth * vFogDepth - mist * vFogDepth );`,
+    `float fogDistance2 = dot( vFogRay, vFogRay );
+		float mist = max( fogDensity - ${BASE_FOG}, 0.0 ) * ${MIST_GAIN.toFixed(1)} * exp( - max( vFogRay.y + ${CAMERA_HEIGHT.toFixed(1)}, 0.0 ) / ${MIST_HEIGHT.toFixed(1)} );
+		vec3 fogFactor = 1.0 - exp( - fogDensity * fogDensity * fogDistance2 * ${HAZE_SPREAD} - mist * sqrt( fogDistance2 ) );
+		// three.js gives fogColor in the colour space of the output; the reflection is drawn in linear colours.
+		bool linearOutput = linearToOutputTexel( vec4( 0.5 ) ).g < 0.6;
+		vec3 hazeColor = mix( fogColor, linearOutput ? hazeSunLinear : hazeSun, vHazeTint );`,
   );
+  // The other fog type is not used; it would not compile with the uniforms above.
+  patch('fog_fragment', 'float fogFactor = smoothstep( fogNear, fogFar, vFogDepth );', '#error Only FogExp2 is supported, see installHaze');
+  patch('fog_fragment', 'mix( gl_FragColor.rgb, fogColor, fogFactor )', 'mix( gl_FragColor.rgb, hazeColor, fogFactor )');
 }
 
 /** GLSL: `glassSky(R)` is what glass mirrors in direction R: sky with clouds, the far bank, water below. */
@@ -114,8 +148,9 @@ vec3 glassSky(vec3 R) {
   float n = texture2D(skyNoise, p * 0.05).r * 0.6 + texture2D(skyNoise, p * 0.14 + 0.3).r * 0.4;
   c = mix(c, vec3(0.92, 0.93, 0.94), smoothstep(0.48, 0.72, n) * smoothstep(0.03, 0.2, h) * 0.7);
   float bank = texture2D(skyNoise, vec2(atan(R.z, R.x) * 0.6, 0.5)).r * 0.07;
-  vec3 low = mix(vec3(0.07, 0.11, 0.10), vec3(0.10, 0.14, 0.07), smoothstep(-0.03, 0.0, R.y));
-  c = mix(low, c, smoothstep(0.02 + bank, 0.045 + bank, R.y));
+  // The far bank, hazy and out of focus: a sharp dark edge would look like a painted forest on high towers.
+  vec3 low = mix(vec3(0.09, 0.12, 0.12), mix(vec3(0.15, 0.18, 0.15), skyHorizon, 0.18), smoothstep(-0.12, 0.02, R.y));
+  c = mix(low, c, smoothstep(0.0, 0.05 + bank, R.y));
   return c + skySun * pow(max(dot(R, skySunDirection), 0.0), 500.0) * 3.0;
 }
 `;

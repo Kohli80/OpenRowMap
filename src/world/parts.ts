@@ -3,7 +3,9 @@ import * as THREE from 'three';
 import { minAreaRect } from '../route/footprint';
 import type { LoadedRoute } from '../route/route';
 import { PART_SURFACES, type BuildingPart, type PartSurface } from '../route/routeFormat';
+import { appendBullet, findBullets } from './bullet';
 import { addWallGrid } from './facade';
+import { findLofts, loftQuads, orient, roundedNormals, type Loft } from './loft';
 import { Mesher, type Ring, type Vec3 } from './mesher';
 
 // Detailed buildings from OSM building parts (add-london-test-route): walls, and the roof shapes of the
@@ -11,7 +13,12 @@ import { Mesher, type Ring, type Vec3 } from './mesher';
 
 /** Edge of the tiles the parts are merged by, metres, so tiles out of view are skipped. */
 const TILE = 640;
-const DOME_STEPS = 6;
+/** Domes over this radius get more steps and, like lead roofs, ribs. */
+const BIG_DOME = 8;
+/** Glass roofs steeper than this (rise over run) are facades, as on the Shard. */
+const STEEP = 1.2;
+/** Outlines with at least this many points may be round. */
+const ROUND_POINTS = 10;
 const ROUND_STEPS = 6;
 
 const toRing = (flat: Float32Array): Ring => {
@@ -96,6 +103,8 @@ export function appendPart(p: BuildingPart, walls: Mesher, plain: Mesher): void 
       });
     }
   }
+  /** The roof is a leaning glass wall. */
+  const steep = p.surface === 'glass' && profile?.length === 2 && rise > STEEP * (profile[1][0] - profile[0][0]);
   const heightAt = (x: number, z: number): number => {
     if (!profile) return eave;
     const d = x * nx + z * nz;
@@ -107,12 +116,27 @@ export function appendPart(p: BuildingPart, walls: Mesher, plain: Mesher): void 
   };
 
   // Walls, split where the roof profile bends.
-  rings.forEach((ring, ri) => {
+  // 'classic' counts heights from the ground, which is 1.5 m above the bottom of walls that stand on it.
+  const foot = p.surface === 'classic' ? p.bottom + 1.5 : 0;
+  rings.forEach((input, ri) => {
+    const round = ri === 0 && input.length >= ROUND_POINTS;
+    const ring = round ? orient(input) : input;
     const flip = clockwise(ring) === (ri === 0);
+    // Round walls: shaded without edges, with the pattern running around them.
+    const rounded = round
+      ? roundedNormals(ring.map(([ax, az], i): Vec3 => {
+          const [bx, bz] = ring[(i + 1) % ring.length];
+          const l = Math.hypot(bx - ax, bz - az) || 1;
+          return [(bz - az) / l, 0, -(bx - ax) / l];
+        }))
+      : undefined;
+    let run = 0;
     for (let i = 0; i < ring.length; i++) {
       const [ax, az] = ring[i];
       const [bx, bz] = ring[(i + 1) % ring.length];
       const len = Math.hypot(bx - ax, bz - az);
+      const start = run;
+      run += len;
       if (len < 1e-3) continue;
       const out: Vec3 = flip ? [(bz - az) / len, 0, -(bx - ax) / len] : [-(bz - az) / len, 0, (bx - ax) / len];
       const cuts = [0, 1];
@@ -134,7 +158,10 @@ export function appendPart(p: BuildingPart, walls: Mesher, plain: Mesher): void 
         const pts: Vec3[] = [[x0, p.bottom, z0], [x1, p.bottom, z1]];
         if (h1 > p.bottom + 1e-3) pts.push([x1, h1, z1]);
         if (h0 > p.bottom + 1e-3) pts.push([x0, h0, z0]);
-        if (pts.length > 2) walls.face(pts, out, wall);
+        if (pts.length < 3) continue;
+        const share = (q: Vec3) => Math.hypot(q[0] - ax, q[2] - az) / len;
+        const grid = pts.map((q): [number, number] => [rounded ? start + share(q) * len : -out[2] * q[0] + out[0] * q[2], q[1] - foot]);
+        walls.face(pts, out, wall, rounded && pts.map((q) => rounded[i][share(q) < 0.5 ? 0 : 1]), grid);
       }
     }
   });
@@ -161,7 +188,7 @@ export function appendPart(p: BuildingPart, walls: Mesher, plain: Mesher): void 
   };
   if (profile) {
     for (let k = 1; k < profile.length; k++) {
-      if (profile.length === 2) surface(plain, rings, heightAt, roof);
+      if (profile.length === 2) surface(steep ? walls : plain, rings, heightAt, steep ? wall : roof);
       else {
         const strip = clipStrip(outer, nx, nz, profile[k - 1][0], profile[k][0]);
         if (strip.length >= 3) surface(plain, [strip], heightAt, roof);
@@ -169,10 +196,32 @@ export function appendPart(p: BuildingPart, walls: Mesher, plain: Mesher): void 
     }
   } else if (rise > 0.05 && p.roof === 'pyramidal') skirt(1, eave, 0, p.top);
   else if (rise > 0.05 && p.roof === 'dome') {
-    for (let k = 0; k < DOME_STEPS; k++) {
-      const a0 = (k / DOME_STEPS) * (Math.PI / 2);
-      const a1 = ((k + 1) / DOME_STEPS) * (Math.PI / 2);
-      skirt(Math.cos(a0), eave + rise * Math.sin(a0), k === DOME_STEPS - 1 ? 0 : Math.cos(a1), eave + rise * Math.sin(a1));
+    const radius = Math.max(...outer.map(([x, z]) => Math.hypot(x - cx, z - cz)));
+    const big = radius > BIG_DOME && outer.length >= ROUND_POINTS;
+    const steps = big ? 12 : 6;
+    // Glass domes are glass, without the ribs of a lead roof.
+    const glazed = p.surface === 'glass';
+    // Smooth like an ellipsoid if the outline is round, else in flat strips.
+    const at = (i: number, a: number): Vec3 => [cx + (outer[i][0] - cx) * Math.cos(a), eave + rise * Math.sin(a), cz + (outer[i][1] - cz) * Math.cos(a)];
+    const normal = (i: number, a: number): Vec3 => {
+      const [dx, dz] = [outer[i][0] - cx, outer[i][1] - cz];
+      const r = Math.hypot(dx, dz) || 1;
+      const v: Vec3 = [((dx / r) * Math.cos(a)) / r, Math.sin(a) / rise, ((dz / r) * Math.cos(a)) / r];
+      const l = Math.hypot(...v);
+      return [v[0] / l, v[1] / l, v[2] / l];
+    };
+    for (let k = 0; k < steps; k++) {
+      const [a0, a1] = [(k / steps) * (Math.PI / 2), ((k + 1) / steps) * (Math.PI / 2)];
+      for (let i = 0; i < outer.length; i++) {
+        const j = (i + 1) % outer.length;
+        const pts = k === steps - 1 ? [at(i, a0), at(j, a0), at(i, a1)] : [at(i, a0), at(j, a0), at(j, a1), at(i, a1)];
+        const facing: Vec3 = [normal(i, a0)[0] + normal(j, a0)[0], normal(i, a0)[1] + 0.01, normal(i, a0)[2] + normal(j, a0)[2]];
+        const smooth = k === steps - 1 ? [normal(i, a0), normal(j, a0), normal(i, a1)] : [normal(i, a0), normal(j, a0), normal(j, a1), normal(i, a1)];
+        const around = (q: Vec3, n: number): [number, number] => [(n / outer.length) * 2 * Math.PI * radius, q[1]];
+        const grid = pts.map((q, n) => around(q, n === 1 || (n === 2 && pts.length === 4) ? i + 1 : i));
+        (glazed ? walls : plain).face(pts, facing, glazed ? wall : roof, outer.length >= ROUND_POINTS ? smooth : undefined, glazed ? grid : undefined);
+        if (big && !glazed && k < steps - 1) plain.beam(at(i, a0), at(i, a1), 0.45, roof);
+      }
     }
   } else if (rise > 0.05 && (p.roof === 'mansard' || p.roof === 'hipped')) {
     // About 45 degrees, also on large blocks.
@@ -180,6 +229,14 @@ export function appendPart(p: BuildingPart, walls: Mesher, plain: Mesher): void 
     skirt(1, eave, f, p.top);
     plain.cap([scaled(f)], p.top, roof);
   } else plain.cap(rings, eave, roof);
+}
+
+/** Appends a pile of slices as one smooth skin with a lid. */
+export function appendLoft(loft: Loft, walls: Mesher, plain: Mesher): void {
+  const top = loft.parts[loft.parts.length - 1];
+  const color = new THREE.Color(loft.parts[0].wallColor);
+  for (const q of loftQuads(loft)) walls.face(q.points, q.normals[0], color, q.normals, q.grid);
+  plain.cap([loft.rings[loft.rings.length - 1]], top.top, new THREE.Color(top.roofColor));
 }
 
 export interface Parts {
@@ -199,17 +256,24 @@ export function buildParts(route: Pick<LoadedRoute, 'parts'>): Parts {
     materials[kind] = m;
   }
   const tiles = new Map<string, Record<PartSurface, Mesher>>();
-  for (const p of route.parts) {
+  const tileOf = (p: BuildingPart) => {
     const key = `${Math.floor(p.rings[0][0] / TILE)}_${Math.floor(p.rings[0][1] / TILE)}`;
     let t = tiles.get(key);
-    if (!t) tiles.set(key, (t = { plain: new Mesher(), glass: new Mesher(), windows: new Mesher(), gothic: new Mesher() }));
-    appendPart(p, t[p.surface], t.plain);
-  }
+    if (!t) tiles.set(key, (t = { plain: new Mesher(), glass: new Mesher(), windows: new Mesher(), gothic: new Mesher(), classic: new Mesher() }));
+    return t;
+  };
+  const bullets = findBullets(route.parts);
+  const joined = new Set(bullets.flatMap((b) => b.parts));
+  const lofts = findLofts(route.parts.filter((p) => !joined.has(p)));
+  for (const l of lofts) for (const p of [...l.parts, ...l.fillers]) joined.add(p);
+  for (const b of bullets) appendBullet(b, tileOf(b.parts[0]).glass, tileOf(b.parts[0]).plain);
+  for (const l of lofts) appendLoft(l, tileOf(l.parts[0])[l.parts[0].surface], tileOf(l.parts[0]).plain);
+  for (const p of route.parts) if (!joined.has(p)) appendPart(p, tileOf(p)[p.surface], tileOf(p).plain);
   let triangles = 0;
   for (const t of tiles.values()) {
     for (const kind of PART_SURFACES) {
       if (t[kind].indices.length === 0) continue;
-      const mesh = new THREE.Mesh(t[kind].geometry(), materials[kind]);
+      const mesh = new THREE.Mesh(t[kind].geometry(kind !== 'plain'), materials[kind]);
       mesh.matrixAutoUpdate = false;
       group.add(mesh);
       triangles += t[kind].indices.length / 3;

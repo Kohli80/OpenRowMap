@@ -331,8 +331,8 @@ export function decodeBuildings(data: Float32Array, count: number): Building[] {
 export const PART_ROOFS = ['flat', 'skillion', 'gabled', 'hipped', 'round', 'pyramidal', 'dome', 'mansard'] as const;
 export type PartRoof = (typeof PART_ROOFS)[number];
 
-/** Wall surfaces of building parts: bare, curtain wall, wall with windows, tall Gothic windows. */
-export const PART_SURFACES = ['plain', 'glass', 'windows', 'gothic'] as const;
+/** Wall surfaces of building parts: bare, curtain wall, wall with windows, tall Gothic windows, classical pilasters. */
+export const PART_SURFACES = ['plain', 'glass', 'windows', 'gothic', 'classic'] as const;
 export type PartSurface = (typeof PART_SURFACES)[number];
 
 /** One building part in parts.bin. Heights are metres above sea level. Rings are open; the first is the outer ring. */
@@ -442,6 +442,9 @@ export interface Tower {
   spacing?: number;
 }
 
+export const CHURCH_MODELS = ['mariendom', 'poestling'] as const;
+export type ChurchModel = (typeof CHURCH_MODELS)[number];
+
 /** landmarks.json entry: a building drawn with its own model instead of the generic extrusion. */
 export interface Landmark {
   kind: LandmarkKind;
@@ -456,6 +459,8 @@ export interface Landmark {
   /** Wall colour, 24-bit RGB. */
   color: number;
   tower?: Tower;
+  /** Church with a model of its own instead of nave and tower from the footprint. */
+  model?: ChurchModel;
   params?: Record<string, number>;
 }
 

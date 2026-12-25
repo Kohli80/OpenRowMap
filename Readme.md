@@ -79,10 +79,14 @@ npm run build:route -- linz-ottensheim
   - **`buildings`:** OSM elements (`w<id>` or `r<id>`) drawn with their own model instead of the generic building (up to 2.5 km from the river):
     - `lentos`: a glass box with an open passage;
     - `aec`: glass with a slowly changing glowing facade;
-    - `bruckner`: a glass front;
+    - `bruckner`: a curved glass foyer with the hall set back above it;
     - `rathaus`: stepped terraces with green roofs;
-    - `stone`: walls in the given colour with a hipped roof.
-  - **`churches`:** every OSM church, cathedral and chapel gets a tower at the west end of its footprint, with a pointed spire, a pyramid roof or an onion dome. This list overrides tower height, spire, twin towers or no tower (`tower: 0`), for example the Mariendom at 134.8 m.
+    - `stone`: walls in the given colour with a hipped roof over each wing, also around courtyards.
+  - **`churches`:** every OSM church, cathedral and chapel gets arched windows and a tower with clock and belfry at the west end of its footprint, with a pointed spire, a pyramid roof or an onion dome. This list overrides:
+    - tower height, spire, size, twin towers or no tower (`tower: 0`);
+    - `front: "east"`: towers at the east end;
+    - `color`: wall colour;
+    - `model`: a model of its own (`src/world/greatChurches.ts`), `mariendom` (neo-Gothic, stepped tower with a stone spire, flying buttresses) or `poestling` (white and pale rose front towards Linz, two black helms).
   - **`bridges`:** gives crossings a structure by name, or by a point and radius for bridges without a name in OSM:
     - `girder`: steel side girders with stone piers (Nibelungenbrücke);
     - `arch`: steel arches above the deck (Eisenbahnbrücke);
@@ -114,6 +118,8 @@ npm run build:city -- london-thames
 
 - **Definition:** [tools/build-route/routes/london-thames.city.json](tools/build-route/routes/london-thames.city.json) lists the bridges in rowing order (ends, width, deck heights, style and colours), the London Eye, corrected tags, elements to leave out, water colour and ship lanes.
 - **Buildings:** OSM building parts ([Simple 3D Buildings](https://wiki.openstreetmap.org/wiki/Simple_3D_Buildings)) with their own heights, roof shapes, colours and materials (`parts.bin`), for example the Palace of Westminster, St Paul's, the Shard, the Tower of London and HMS Belfast. Other buildings are drawn as on the Danube. Moored ships and pontoons, which OSM maps only as outlines, get a simple hull or pier.
+- **Curved towers:** OSM maps them as piles of slices. The app joins at least four matching slices to one smooth skin (`src/world/loft.ts`), for example One Blackfriars, 20 Fenchurch Street and City Hall. Wider steps count as terraces and stay. Steep glass roofs, as on the Shard, are drawn as facades. The Gherkin has a lattice of its own (`src/world/bullet.ts`).
+- **Surfaces:** `surfaces` in the definition chooses the walls of a building by OSM id: `gothic`, `classic` (two storeys of pilasters and arched windows, St Paul's) or `plain`.
 - **Own models:** the bridges (`src/world/cityBridges.ts`) and the London Eye (`src/world/wheel.ts`). Piers stand where OSM maps them, else at even spans.
 - **Ground:** a picture drawn from OSM (roads, parks, squares, roofs), not a photo. Embankment walls replace stones and reeds.
 - **Simplified:** the tidal Thames has one fixed level (2.2 m above sea level). Bridge deck heights are estimates. Building heights without a tag are guessed from the building type. Facades are generic windows, not the real ones.
@@ -160,13 +166,17 @@ Keyboard:
 | `?at=3500` | Show the world standing at 3500 m along the route, without a rower, to check views |
 | `?route=london-thames` | Route for this visit: `linz-ottensheim` or `london-thames`; without it the one chosen last, at first the Danube |
 | `?light=morning` | Light mood for this visit: `morning`, `noon` or `evening` |
-| `?debug=1` | Overlay with frames per second, quality level, detail textures held, draw calls, triangles, trees, session state and raw rower data |
-| `?quality=low\|medium\|high` | Force a quality level and turn off the automatic adjustment |
+| `?debug=1` | Overlay with frames per second, quality level, resolution, detail textures held, draw calls, triangles, trees, session state and raw rower data |
+| `?quality=low\|medium\|high` | Force a quality level and turn off the automatic adjustment of quality and resolution |
 | `?view=x,y,z,tx,ty,tz` | Fixed camera at the boat position plus (x, y, z) metres (east, up, south), looking at the boat plus (tx, ty, tz); combine with `?at=` to look at the banks |
 
 Rendering: neutral tone mapping, which keeps the photo colours. Near-black slopes in the photo are lifted to a dark green, and the banks up to a few metres above the water become riprap with patches of moss, wet and dark at the waterline. Within 400 m of the boat, single stones and reeds stand along the shore (`src/world/bank.ts`). Steep slopes and bare embankments, where the photo is stretched, get grass and rock projected from the side (`src/world/meadow.ts`). The boat draws a V-shaped wake of short staggered crests that get longer with its speed, and each stroke leaves whirls, broken foam and widening rings (`src/world/water.ts`). The terrain is drawn at 20 m and switches to the full 10 m grid for chunks within 700 m of the camera (back beyond 900 m); edges between the two match, so no cracks open. The water is lighter and calmer within 25 m of the banks. Clouds drift on a layer 1,500 m up and show in the water reflection.
 
-Quality levels: the app starts at **medium** on touch devices and **high** otherwise. If the frame rate stays below 30 fps for 5 seconds, it drops one level (never back up during a session). **high** has water reflections, 12 detail images and trees up to 1,600 m; **medium** 8 images and 1,100 m; **low** 5 images, 400 m and a pixel ratio of 1.
+Haze: it scatters blue light most, so distant hills turn blue before they fade, and it is warmer towards the sun (`installHaze` in `src/world/atmosphere.ts`). Sky and haze share the formula.
+
+Resolution: below 45 fps the app draws fewer pixels, in steps down to 70 %, and returns to full resolution when there is room (`src/world/resolutionController.ts`). If fewer pixels do not help, it goes back to 100 %.
+
+Quality levels: the app starts at **medium** on touch devices and **high** otherwise. If the frame rate stays below 30 fps for 5 seconds although the resolution can do no more, it drops one level (never back up during a session). **high** has water reflections, 12 detail images and trees up to 1,600 m; **medium** 8 images and 1,100 m; **low** 5 images, 400 m and a pixel ratio of 1.
 
 ### Nextcloud sync
 

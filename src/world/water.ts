@@ -168,10 +168,11 @@ const fragmentShader = /* glsl */ `
 
     // Short waves fade out with distance, where they would only shimmer.
     vec2 g = vec2(0.0);
+    vec3 waveFade = clamp(1.0 - dist / vec3(1200.0, 700.0, 400.0), 0.0, 1.0);
     wave(g, q, vec2(0.96, 0.28), 11.0, 0.018, 1.0);
-    wave(g, q, vec2(-0.55, 0.83), 6.7, 0.016, clamp(1.0 - dist / 1200.0, 0.0, 1.0));
-    wave(g, q, vec2(0.62, -0.78), 3.9, 0.018, clamp(1.0 - dist / 700.0, 0.0, 1.0));
-    wave(g, q, vec2(-0.93, -0.37), 2.3, 0.02, clamp(1.0 - dist / 400.0, 0.0, 1.0));
+    wave(g, q, vec2(-0.55, 0.83), 6.7, 0.016, waveFade.x);
+    wave(g, q, vec2(0.62, -0.78), 3.9, 0.018, waveFade.y);
+    wave(g, q, vec2(-0.93, -0.37), 2.3, 0.02, waveFade.z);
     g *= patchy;
     // Irregular ripples: two octaves of scrolling noise.
     float near1 = clamp(1.0 - dist / 300.0, 0.0, 1.0);
@@ -180,7 +181,13 @@ const fragmentShader = /* glsl */ `
     if (near1 > 0.0) g += noised(q * 0.55 + vec2(time * 0.05, -time * 0.04)).yz * 0.045 * near1 * patchy;
     if (near2 > 0.0) g += noised(q * 1.7 - vec2(time * 0.08, time * 0.06)).yz * 0.03 * near2 * patchy;
     // Calmer water near the banks (G6).
-    g *= mix(0.4, 1.0, smoothstep(0.0, SHORE_CALM, vShore));
+    float calm = mix(0.4, 1.0, smoothstep(0.0, SHORE_CALM, vShore));
+    g *= calm;
+    // The faded waves are still there, only too small to draw: their slope variance per axis goes into the
+    // Fresnel term below. A sine wave has steepness^2 / 4, the noise 0.17 x factor^2.
+    float hidden = dot(1.0 - waveFade * waveFade, vec3(6.4e-5, 8.1e-5, 1.0e-4))
+      + (1.0 - near1 * near1) * 3.5e-4 + (1.0 - near2 * near2) * 1.6e-4;
+    float roughness = sqrt(hidden) * patchy * calm;
 
     // Boat wake and oar ripples (design R11), only near the boat.
     float foam = 0.0;
@@ -288,7 +295,10 @@ const fragmentShader = /* glsl */ `
     vec3 N = normalize(vec3(-g.x, 1.0, -g.y));
 
     float cosTheta = max(dot(N, V), 0.0);
-    float fresnel = 0.02 + 0.98 * pow(1.0 - cosTheta, 5.0);
+    // Mean Fresnel reflectance of rough water (Bruneton, Neyret, Holzschuch 2010, eq. 26); Schlick's formula
+    // where all waves are drawn. Without it, distant water mirrors like glass.
+    // The roughness stays below 0.04, where two terms of the series of exp() are enough.
+    float fresnel = 0.02 + 0.98 * pow(1.0 - cosTheta, 5.0 - (13.45 - 18.1 * roughness) * roughness) / (1.0 + 22.7 * roughness * sqrt(roughness));
     vec3 R = reflect(-V, N);
 
     vec3 skyColor = mix(horizon, zenith, pow(max(R.y, 0.0), 0.55));

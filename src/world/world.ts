@@ -13,7 +13,7 @@ import { ChaseCamera } from './chaseCamera';
 import { StrokeAnimator } from './strokeAnimator';
 import { OrthoStreamer, loadImageTexture } from './orthoStreamer';
 import { QUALITY_SETTINGS, type QualityLevel } from './quality';
-import { BASE_FOG, HORIZON_COLOR, MOODS, SUN_COLOR, SUN_DIRECTION, installMist, setMoodColours, type LightMood } from './atmosphere';
+import { BASE_FOG, HORIZON_COLOR, MOODS, SUN_COLOR, SUN_DIRECTION, installHaze, setMoodColours, type LightMood } from './atmosphere';
 import { buildBirds } from './birds';
 import { buildCyclists } from './cyclists';
 import { buildSky, setSkyTime } from './sky';
@@ -35,6 +35,8 @@ export interface World {
   stats(): string;
   /** Switch the quality level at runtime (design R9). */
   setQuality(level: QualityLevel): void;
+  /** Draw fewer pixels: a factor on the pixel ratio of the quality level. Call before `frame`, as it clears the canvas. */
+  setResolution(scale: number): void;
   /** Switch the light mood at runtime. */
   setMood(mood: LightMood): void;
 }
@@ -52,11 +54,13 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
   let level = options.quality;
   let quality = QUALITY_SETTINGS[level];
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, quality.maxPixelRatio));
+  let resolution = 1;
+  const applyPixelRatio = () => renderer.setPixelRatio(Math.min(window.devicePixelRatio, quality.maxPixelRatio) * resolution);
+  applyPixelRatio();
 
   const scene = new THREE.Scene();
   scene.background = HORIZON_COLOR;
-  installMist();
+  installHaze();
   const fog = new THREE.FogExp2(HORIZON_COLOR, BASE_FOG);
   scene.fog = fog;
   const sky = buildSky();
@@ -151,14 +155,18 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
       if (next === level) return;
       level = next;
       quality = QUALITY_SETTINGS[next];
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio, quality.maxPixelRatio));
-      resize();
+      applyPixelRatio();
       streamer.setLimit(quality.detailTextures);
       trees.setRange(quality.treeRange);
       water.setReflection(quality.reflection);
     },
+    setResolution(scale) {
+      if (scale === resolution) return;
+      resolution = scale;
+      applyPixelRatio();
+    },
     stats: () =>
-      [`quality        ${level}`, `detail tex     ${streamer.count}/${quality.detailTextures}`, `draw calls     ${renderer.info.render.calls}`, `triangles      ${renderer.info.render.triangles}`, `render passes  ${1 + water.extraPasses}`, `trees          ${trees.count}`, `terrain fine   ${terrain.fineChunks}`, `landmark tris  ${landmarks.triangles + parts.triangles}`].join('\n'),
+      [`quality        ${level}`, `resolution     ${Math.round(resolution * 100)} %`, `detail tex     ${streamer.count}/${quality.detailTextures}`, `draw calls     ${renderer.info.render.calls}`, `triangles      ${renderer.info.render.triangles}`, `render passes  ${1 + water.extraPasses}`, `trees          ${trees.count}`, `terrain fine   ${terrain.fineChunks}`, `landmark tris  ${landmarks.triangles + parts.triangles}`].join('\n'),
     frame(dt, distance, strokeRate) {
       time += dt;
       const pose = route.path.poseAt(distance);
@@ -203,7 +211,7 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
       water.setShips(ships.update(dt, distance, time));
       birds.update(pose.x, pose.z, pose.y, pose.dirX, pose.dirZ, dt, time);
       cyclists.update(pose.x, pose.z, time);
-      landmarks.update(time);
+      landmarks.update(time, pose.x, pose.z);
       bank?.update(pose.x, pose.z, time);
       // Far below, so the ground shows no riprap in a city.
       setBankWaterLevel(quay ? -1e4 : pose.y);

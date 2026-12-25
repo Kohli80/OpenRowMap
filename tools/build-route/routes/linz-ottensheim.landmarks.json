@@ -13,11 +13,11 @@
     { "osm": "r1346333", "kind": "stone", "height": 16, "roofHeight": 5, "color": "#efe3c2" }
   ],
   "churches": {
-    "w13961069": { "tower": 134.8, "spire": "needle", "size": 16 },
-    "w90522176": { "tower": 42, "spire": "onion", "twin": true },
+    "w13961069": { "tower": 134.8, "spire": "needle", "size": 16, "color": "#aca496", "model": "mariendom" },
+    "w90522176": { "tower": 48, "spire": "onion", "twin": true, "size": 6.6, "front": "east", "color": "#f4f1ea", "model": "poestling" },
     "w35916696": { "tower": 45, "spire": "onion", "twin": true },
     "w88454113": { "tower": 58, "spire": "onion" },
-    "w14039246": { "tower": 50, "spire": "onion" },
+    "w14039246": { "tower": 50, "spire": "onion", "twin": true, "size": 7.5, "color": "#bcc6b6" },
     "w14039247": { "tower": 42, "spire": "onion", "twin": true },
     "w143121798": { "tower": 0 },
     "w153838021": { "tower": 48, "spire": "needle" }

@@ -162,25 +162,98 @@ export function createFacadeMaterial(): THREE.MeshLambertMaterial {
   return material;
 }
 
+/** Wall with round-headed windows, shared by churches and classical fronts; needs f, fw, size, tone and the window's box. */
+const ARCHED_GLSL = /* glsl */ `
+// 1 inside an upright window of half width w (metres) from y0 to the crown of its round head at y1.
+float arched(vec2 p, float w, float y0, float y1, vec2 fw) {
+  float head = y1 - w;
+  float d = p.y > head ? length(vec2(p.x, p.y - head)) - w : abs(p.x) - w;
+  return (1.0 - smoothstep(-fw.x, fw.x, d)) * smoothstep(y0 - fw.y, y0 + fw.y, p.y);
+}
+`;
+
+export type WallGrid = 'glass' | 'windows' | 'gothic' | 'classic' | 'church';
+
 /**
- * Adds a facade grid to the walls of the landmark models, from the world position alone:
+ * Adds a facade pattern to walls, placed by the attribute wallGrid (Mesher.geometry(true)):
  * 'glass' is a curtain wall of panes, 'windows' a masonry wall with a window every 3.2 m, 'gothic' stone
- * tracery: narrow tall windows between vertical ribs.
+ * tracery: narrow tall windows between vertical ribs, 'classic' two storeys of pilasters with arched windows
+ * below and framed windows above (heights from the ground), 'church' a row of tall arched windows (heights from
+ * 0 at the ground to 1 at the eaves).
  */
-export function addWallGrid(material: THREE.MeshPhongMaterial | THREE.MeshLambertMaterial, kind: 'glass' | 'windows' | 'gothic'): void {
+export function addWallGrid(material: THREE.MeshPhongMaterial | THREE.MeshLambertMaterial, kind: WallGrid): void {
   const body =
-    kind === 'glass'
+    kind === 'classic'
+      ? `
+  vec2 size = vec2(6.4, 15.5);
+  vec2 id = floor(q / size);
+  vec2 p = vec2((fract(q.x / size.x) - 0.5) * size.x, mod(q.y, size.y));
+  float vis = smoothstep(5.0, 12.0, size.x / fw.x);
+  float tone = fract(sin(dot(id, vec2(12.9898, 78.233))) * 43758.5453);
+  float upper = step(0.5, id.y);
+  float on = step(0.0, q.y);
+  vec3 stone = diffuseColor.rgb;
+  // Paired pilasters at the cell borders, with capitals; courses of ashlar between them.
+  float side = size.x * 0.5 - abs(p.x);
+  float pilaster = band(side, 0.18, 1.0, fw.x) * band(p.y, 0.9, 12.6, fw.y);
+  float capital = band(side, 0.08, 1.12, fw.x) * band(p.y, 11.6, 12.6, fw.y);
+  float joint = (1.0 - band(fract(q.y / 0.62), 0.06, 0.94, fw.y / 0.62)) * smoothstep(0.3, 0.12, fw.y);
+  vec3 wall = stone * (0.90 - 0.13 * joint);
+  wall = mix(wall, stone * 1.05, pilaster);
+  // Shadow beside each pilaster and under the entablature.
+  wall *= 1.0 - 0.16 * band(side, 1.0, 1.22, fw.x) * band(p.y, 0.9, 12.6, fw.y);
+  wall = mix(wall, stone * 1.1, capital);
+  wall = mix(wall, stone * 1.06, band(p.y, 12.6, 15.5, fw.y));
+  wall *= 1.0 - 0.3 * band(p.y, 14.1, 14.6, fw.y) - 0.16 * band(p.y, 12.5, 12.8, fw.y);
+  // Below round-headed windows, above smaller ones in a frame with a pediment.
+  float low = arched(vec2(p.x, p.y), 1.05, 3.6, 9.2, fw);
+  float frameLow = arched(vec2(p.x, p.y), 1.45, 3.2, 9.6, fw);
+  float high = band(p.x, -0.8, 0.8, fw.x) * band(p.y, 4.2, 7.8, fw.y);
+  float gable = band(p.y, 8.7, 10.1 - 0.75 * abs(p.x), fw.y) * band(p.x, -1.8, 1.8, fw.x);
+  float frameHigh = max(band(p.x, -1.5, 1.5, fw.x) * band(p.y, 3.2, 8.7, fw.y), gable);
+  float win = mix(low, high, upper) * on;
+  float frame = mix(frameLow, frameHigh, upper) * on;
+  vec3 glass = mix(vec3(0.05, 0.055, 0.06), vec3(0.16, 0.19, 0.21), tone);
+  vec3 detail = mix(mix(wall, stone * 1.08, frame), glass, win);
+  diffuseColor.rgb = mix(stone * 0.88, detail, vis);
+  glassPart = win * 0.5 * vis;
+  glassTone = tone * vis;`
+      : kind === 'church'
+        ? `
+  float bay = 5.2;
+  float cell = floor(q.x / bay);
+  vec2 p = vec2((fract(q.x / bay) - 0.5) * bay, q.y);
+  float vis = smoothstep(5.0, 12.0, bay / fw.x);
+  float tone = fract(sin(cell * 12.9898) * 43758.5453);
+  // The head is a half ellipse, because heights run from 0 to 1.
+  float head = clamp((p.y - 0.66) / 0.14, 0.0, 1.0);
+  float half2 = 0.75 * sqrt(max(1.0 - head * head, 0.0));
+  float up = band(p.y, 0.26, 0.80, fw.y);
+  float win = band(p.x, -half2, half2, fw.x) * up;
+  float frame = band(p.x, -half2 - 0.28, half2 + 0.28, fw.x) * band(p.y, 0.24, 0.83, fw.y);
+  float strip = 1.0 - band(abs(p.x), -1.0, bay * 0.5 - 0.38, fw.x);
+  vec3 wall = diffuseColor.rgb * (0.96 + 0.1 * strip);
+  wall *= 1.0 - 0.28 * smoothstep(0.9, 0.99, p.y) - 0.15 * (1.0 - smoothstep(0.0, 0.07, p.y));
+  vec3 glass = mix(vec3(0.05, 0.06, 0.07), vec3(0.17, 0.2, 0.23), tone);
+  float bars = 1.0 - band(p.x, -0.05, 0.05, fw.x);
+  vec3 detail = mix(mix(wall, diffuseColor.rgb * 1.12, frame), glass, win * bars);
+  diffuseColor.rgb = mix(diffuseColor.rgb * 0.93, detail, vis);
+  glassPart = win * bars * 0.6 * vis;
+  glassTone = tone * vis;`
+      : kind === 'glass'
       ? `
   vec2 size = vec2(1.6, 1.8);
   vec2 id = floor(q / size);
   vec2 f = fract(q / size);
   float vis = smoothstep(2.0, 5.0, min(size.x / fw.x, size.y / fw.y));
   float tone = fract(sin(dot(id, vec2(12.9898, 78.233))) * 43758.5453);
-  // Panes tilt a little differently, so each mirrors another part of the sky.
-  vec3 pane = mix(diffuseColor.rgb * 0.45, vec3(0.42, 0.52, 0.62), 0.15 + 0.5 * tone);
+  // Panes tilt a little differently, so each mirrors another part of the sky. Dark glass stays dark.
+  float clear = clamp(dot(diffuseColor.rgb, vec3(0.33)) * 6.0, 0.2, 1.0);
+  vec3 sheen = vec3(0.42, 0.52, 0.62) * clear;
+  vec3 pane = mix(diffuseColor.rgb * 0.45, sheen, 0.15 + 0.5 * tone);
   float line = 1.0 - band(f.x, 0.035, 0.965, fw.x / size.x) * band(f.y, 0.03, 0.97, fw.y / size.y);
-  diffuseColor.rgb = mix(mix(diffuseColor.rgb * 0.45, vec3(0.42, 0.52, 0.62), 0.4), mix(pane, vec3(0.6, 0.62, 0.62), line), vis);
-  glassPart = 1.0 - 0.75 * line * vis;
+  diffuseColor.rgb = mix(mix(diffuseColor.rgb * 0.45, sheen, 0.4), mix(pane, vec3(0.6, 0.62, 0.62) * clear, line), vis);
+  glassPart = (1.0 - 0.75 * line * vis) * mix(0.45, 1.0, clear);
   glassTone = tone * vis;`
       : kind === 'gothic'
         ? `
@@ -215,18 +288,17 @@ export function addWallGrid(material: THREE.MeshPhongMaterial | THREE.MeshLamber
   glassTone = tone * vis;`;
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vGridPos;\nvarying vec3 vGridNormal;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGridPos = position;\nvGridNormal = normal;');
+      .replace('#include <common>', '#include <common>\nattribute vec2 wallGrid;\nvarying vec2 vGrid;\nvarying vec3 vGridPos;\nvarying vec3 vGridNormal;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGrid = wallGrid;\nvGridPos = position;\nvGridNormal = normal;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vGridPos;\nvarying vec3 vGridNormal;\n${GLASS_SKY_GLSL}\nfloat band(float x, float a, float b, float aa) {\n  return smoothstep(a - aa, a + aa, x) * (1.0 - smoothstep(b - aa, b + aa, x));\n}`)
+      .replace('#include <common>', `#include <common>\nvarying vec2 vGrid;\nvarying vec3 vGridPos;\nvarying vec3 vGridNormal;\n${GLASS_SKY_GLSL}\nfloat band(float x, float a, float b, float aa) {\n  return smoothstep(a - aa, a + aa, x) * (1.0 - smoothstep(b - aa, b + aa, x));\n}${ARCHED_GLSL}`)
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
 float glassPart = 0.0;
 float glassTone = 0.0;
-if (abs(vGridNormal.y) < 0.5) {
-  vec2 along = normalize(vec2(-vGridNormal.z, vGridNormal.x) + 1e-6);
-  vec2 q = vec2(dot(vGridPos.xz, along), vGridPos.y);
+if (abs(vGridNormal.y) < ${kind === 'glass' ? '0.92' : '0.5'}) {
+  vec2 q = vGrid;
   vec2 fw = max(fwidth(q), vec2(1e-4));
 ${body}
 }`,
@@ -234,5 +306,5 @@ ${body}
       .replace('#include <opaque_fragment>', mirrorBody('glassPart', 'glassTone', kind === 'glass' ? 0.32 : 0.12, 'vGridPos', 'vGridNormal'));
     Object.assign(shader.uniforms, glassSkyUniforms());
   };
-  material.customProgramCacheKey = () => `wall-grid-v2-${kind}`;
+  material.customProgramCacheKey = () => `wall-grid-v4-${kind}`;
 }

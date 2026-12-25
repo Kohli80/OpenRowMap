@@ -56,7 +56,7 @@ export interface PartContext {
   /** Where walls starting at the ground end below it, metres above sea level; default 1.5 m under the ground. */
   footing?: number;
   /** How large walls look: 'auto' chooses windows or glass, the others are forced for the whole building. */
-  look: 'auto' | 'plain' | 'gothic';
+  look: 'auto' | 'plain' | 'gothic' | 'classic';
 }
 
 /** Total height above the ground, from the height or the levels, or undefined. */
@@ -107,6 +107,7 @@ export function makePart(tags: Record<string, string>, rings: Vec2[][], c: PartC
     const big = wallHeight >= 4.5 && longest >= 4;
     if (material === 'glass') surface = 'glass';
     else if (c.look === 'gothic') surface = wallHeight >= 6 && longest >= 3.4 ? 'gothic' : 'plain';
+    else if (c.look === 'classic') surface = wallHeight >= 14 && longest >= 5.5 ? 'classic' : 'plain';
     else if (big) surface = 'windows';
   }
   const round = (v: number, f: number) => Math.round(v * f) / f;
