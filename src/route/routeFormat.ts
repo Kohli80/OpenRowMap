@@ -423,6 +423,8 @@ export interface Crossing {
   group?: string;
   /** Style parameters, e.g. pylon height or number of arches. */
   params?: Record<string, number>;
+  /** Known piers as [x, z, top, width, angle of the bridge's axis] (fix-voest-piers); absent: spread evenly. An empty list: none of its own. */
+  piers?: Array<[number, number, number, number, number]>;
   /** What runs over it according to the map (none: a slip road that joins another bridge); absent: guessed from name and width. */
   traffic?: 'road' | 'rail' | 'tram' | 'bus' | 'foot' | 'none';
   /** Traffic runs only along the points (1) or only against them (-1). */

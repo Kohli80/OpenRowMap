@@ -12,6 +12,8 @@ import { CogRaster } from './lib/cog.ts';
 import { dist, makeProjection, type Vec2 } from './lib/geo.ts';
 import { toLaea } from './lib/laea.ts';
 import { overpass, type OsmWay } from './lib/osm.ts';
+import { applyLayout } from './lib/bridgeLayout.ts';
+import type { LandmarkList } from './lib/landmarks.ts';
 import { cutStreet, joinStreets, simplify, type StreetWay } from './lib/streets.ts';
 
 /** Roads and tracks are followed this far beyond a bridge, metres; one sees further on the open Danube. */
@@ -105,6 +107,8 @@ export async function buildBridges(id: string): Promise<void> {
     c.params = { ...list.find((b) => b.style === 'girder')!.params };
   }
 
+  if (!city) for (const layout of (json(join(here, 'routes', `${id}.landmarks.json`)) as LandmarkList).layouts ?? []) console.log(`  layout: ${applyLayout(bridges, layout, proj.toLocal)} bridges`);
+
   // 2. Roads and tracks beyond the ends.
   const box = [Infinity, Infinity, -Infinity, -Infinity];
   for (const c of bridges) for (const [x, z] of c.points) {
@@ -147,6 +151,16 @@ export async function buildBridges(id: string): Promise<void> {
     const other = (o: Crossing) => o !== c && !(o.name === c.name && o.width === c.width) && !o.area && (c.name ? !!o.name && o.width > c.width : o.width >= c.width || !!o.name);
     if (!city && c.width >= 5 && [p0, p1].some((p) => bridges.some((o) => other(o) && ends(o).some((q) => dist(p, q) < 1.5)))) c.traffic = 'none';
   }
+  // The other pieces of such a slip road are empty as well.
+  for (let more = !city; more; ) {
+    more = false;
+    for (const c of bridges) {
+      if (c.name || c.width < 5 || c.traffic !== 'road') continue;
+      if (!bridges.some((o) => !o.name && o.width === c.width && o.traffic === 'none' && ends(o).some((p) => ends(c).some((q) => dist(p, q) < 1.5)))) continue;
+      c.traffic = 'none';
+      more = true;
+    }
+  }
   // The use of every piece is known now.
   for (const c of bridges) {
     const [p0, p1] = ends(c);
@@ -165,6 +179,10 @@ export async function buildBridges(id: string): Promise<void> {
       const len = dist(end, next);
       const dir = { x: (end.x - next.x) / len, z: (end.z - next.z) / len };
       const lead = leadOn(end, dir, ways[use], city ? REACH.city : REACH.open, city ? 30 : 2);
+      // Never back over the river on another bridge.
+      const wetEnd = ground(end) < c.waterLevel - 0.3;
+      const wet = city || wetEnd ? -1 : lead.findIndex((p, i) => densify([i ? lead[i - 1] : end, p]).some((q) => ground(q) < c.waterLevel - 0.3));
+      if (wet >= 0) lead.length = wet;
       if (lead.length === 0) {
         console.warn(`  WARNING: nothing leads on from ${c.name} (${side})`);
         continue;

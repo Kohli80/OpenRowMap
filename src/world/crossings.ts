@@ -219,7 +219,17 @@ export function buildCrossings(route: LoadedRoute, groundAt: (x: number, z: numb
       }
     }
     parts.push(...leadParts(c, groundAt));
-    if (c.kind === 'bridge' && !city) {
+    for (const [x, z, top, width, angle] of c.piers ?? []) {
+      const bottom = groundAt(x, z) - 1;
+      const inRiver = bottom + 1 < c.waterLevel;
+      // In the river a wider foot up to above the water.
+      for (const [thick, wide, up] of [[2.6, width, top], ...(inRiver ? [[5, width + 3, c.waterLevel + 1.6]] : [])]) {
+        const pier = new THREE.BoxGeometry(thick, up - bottom, wide);
+        pier.rotateY(-angle).translate(x, (up + bottom) / 2, z);
+        parts.push(colored(pier, CONCRETE));
+      }
+    }
+    if (c.kind === 'bridge' && !city && !c.piers) {
       for (const p of pierPositions(c, groundAt, distanceToPath)) {
         // Styled bridges bring their own river piers, pylons or none (add-linz-landmarks L6); keep the land piers.
         if (c.style && groundAt(p.x, p.z) < c.waterLevel) continue;

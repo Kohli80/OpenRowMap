@@ -1,3 +1,4 @@
+import type { BridgeLayout } from './bridgeLayout.ts';
 // Landmark buildings, church towers and bridge styles (add-linz-landmarks L2, L3, L6).
 import { minAreaRect } from '../../../src/route/footprint.ts';
 import {
@@ -39,6 +40,8 @@ export interface LandmarkList {
     split?: boolean;
     params?: Record<string, number>;
   }>;
+  /** Known places of piers and pylons (fix-voest-piers). */
+  layouts?: BridgeLayout[];
 }
 
 /** Checks the hand-written list, so a typo fails the build instead of drawing nothing. */

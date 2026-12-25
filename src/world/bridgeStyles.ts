@@ -228,6 +228,20 @@ function cableStayed(m: Mesher, a: BridgeAxis, water: [number, number] | undefin
   }
 }
 
+/** A single pylon at a known place with one plane of parallel cables, as the VOEST-Brücke has (fix-voest-piers). */
+function mastBridge(m: Mesher, a: BridgeAxis, p: Record<string, number>, groundAt: (x: number, z: number) => number): void {
+  const { mastX: x, mastZ: z, dirX: ux, dirZ: uz, thick } = p;
+  const deckAt = (d: number) => a.deckAt((x + ux * d - a.ox) * a.ux + (z + uz * d - a.oz) * a.uz);
+  const deck = deckAt(0);
+  // Two boxes, the upper one slimmer.
+  m.box(x, z, ux, uz, thick * 1.7, thick, groundAt(x, z) - 1, deck + p.cable, STEEL_GREY);
+  m.box(x, z, ux, uz, thick * 1.2, thick * 0.75, deck + p.cable, deck + p.height, STEEL_GREY);
+  for (const reach of [-p.towardsStart, p.towardsEnd]) for (let k = 1; k <= p.cables; k++) {
+    const d = (reach * k) / p.cables;
+    m.beam([x, deck + (p.cable * k) / p.cables, z], [x + ux * d, deckAt(d) + 0.3, z + uz * d], 0.4, CABLE);
+  }
+}
+
 /** Main cables anchored in the slopes beyond both ends, sagging to the deck, with hangers; no pylons. */
 function suspension(m: Mesher, a: BridgeAxis, rise: number, groundAt: (x: number, z: number) => number): void {
   const e0 = a.t0 - 40;
@@ -295,6 +309,7 @@ export function appendBridgeStructures(m: Mesher, crossings: Crossing[], groundA
     const water = waterSpan(a, groundAt);
     if (style === 'girder') girder(m, a, water, params.girder ?? 3, clear);
     else if (style === 'arch') arches(m, a, water, Math.max(1, Math.round(params.arches ?? 3)), clear);
+    else if (style === 'cableStayed' && params.mastX !== undefined) mastBridge(m, a, params, groundAt);
     else if (style === 'cableStayed') cableStayed(m, a, water, params.pylon ?? 60, Math.max(2, Math.round(params.cables ?? 8)), (params.mast ?? 0) > 0, clear);
     else if (style === 'suspension') suspension(m, a, params.anchorRise ?? 25, groundAt);
   }

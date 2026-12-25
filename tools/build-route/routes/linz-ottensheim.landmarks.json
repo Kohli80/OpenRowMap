@@ -25,9 +25,21 @@
   "bridges": [
     { "near": [48.30825, 14.2848], "radius": 150, "style": "girder", "params": { "girder": 2.2 } },
     { "near": [48.31714, 14.29529], "radius": 230, "style": "arch", "params": { "arches": 3 } },
-    { "name": "VOEST-Brücke", "style": "cableStayed", "params": { "pylon": 69, "cables": 8 } },
-    { "name": "Bypass VOEST-Brücke", "style": "cableStayed", "split": true, "params": { "pylon": 40, "cables": 6, "mast": 1 } },
+    { "name": "VOEST-Brücke", "style": "cableStayed", "params": {} },
+    { "name": "Bypass VOEST-Brücke", "style": "cableStayed", "split": true, "params": {} },
     { "name": "Donautalbrücke", "style": "suspension", "params": { "anchorRise": 25 } },
     { "name": "Kraftwerk Ottensheim-Wilhering", "style": "weir", "params": { "spacing": 24 } }
+  ],
+  "layouts": [
+    {
+      "axis": [[48.318538, 14.300628], [48.320792, 14.296773]], "from": -30, "to": 440, "reach": 75,
+      "widths": { "VOEST-Brücke": 23 },
+      "piers": [{ "at": 82, "outside": 20 }, { "at": 214.5 }, { "at": 287 }, { "at": 347 }],
+      "masts": [
+        { "name": "VOEST-Brücke", "at": 214.5, "across": 0, "height": 69, "cable": 40, "towardsStart": 162, "towardsEnd": 177, "cables": 3, "thick": 2.6 },
+        { "name": "Bypass VOEST-Brücke", "at": 82, "across": -36.3, "height": 36, "cable": 24, "towardsStart": 80, "towardsEnd": 68, "cables": 3, "thick": 1.6 },
+        { "name": "Bypass VOEST-Brücke", "at": 82, "across": 36.5, "height": 36, "cable": 24, "towardsStart": 80, "towardsEnd": 68, "cables": 3, "thick": 1.6 }
+      ]
+    }
   ]
 }

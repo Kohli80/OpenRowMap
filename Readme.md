@@ -95,9 +95,11 @@ npm run build:route -- linz-ottensheim
   - **`bridges`:** gives crossings a structure by name, or by a point and radius for bridges without a name in OSM:
     - `girder`: steel side girders with stone piers (Nibelungenbrücke);
     - `arch`: steel arches above the deck (Eisenbahnbrücke);
-    - `cableStayed`: a pylon at the bank with harp cables (VOEST-Brücke and its bypass bridges);
+    - `cableStayed`: pylons with parallel cables (VOEST-Brücke and its bypass bridges);
     - `suspension`: cables anchored in the slopes, without pylons (Donautalbrücke);
     - `weir`: gate houses on the weir (Kraftwerk Ottensheim-Wilhering).
+
+  - **`layouts`:** known places of piers and pylons, in metres along and across an axis (`tools/build-route/lib/bridgeLayout.ts`). The VOEST-Brücke has one river pier, which carries its pylon, and each bypass two; positions and heights are read off the laser scan and agree with the published spans (215 + 72 + 60 + 60 m, bypass main span 132 m). `npm run build:bridges` applies them.
 
   No pier or pylon stands within 25 m of the rowing path. A typo in the list stops the build; an element that is not found prints a warning.
 - **Terrain:** a 10 m grid. Within 1.3 km of the path the heights come from the BEV laser scan terrain model (mean of 9 points ±3 m around each vertex), blending into the elevation tiles by 1.5 km. Under the river the ground is lowered 2 m below the water level as before.

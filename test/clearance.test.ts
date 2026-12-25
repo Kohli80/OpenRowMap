@@ -101,3 +101,38 @@ describe.each(['linz-ottensheim', 'london-thames'])('ships under the bridges of 
     expect([...new Set(hits)].slice(0, 12)).toEqual([]);
   });
 });
+
+describe('piers of the VOEST-Brücke (fix-voest-piers)', () => {
+  const { crossings, path, ground } = load('linz-ottensheim');
+  const own = crossings.filter((c) => c.piers);
+  const piers = own.flatMap((c) => c.piers!.map(([x, z, top, width]) => ({ name: c.name, x, z, top, width, river: ground(x, z) < c.waterLevel })));
+
+  it('has one river pier for the main bridge and two for each bypass', () => {
+    const river = piers.filter((p) => p.river);
+    expect(river.filter((p) => p.name === 'VOEST-Brücke')).toHaveLength(1);
+    expect(river).toHaveLength(5);
+  });
+
+  it('carries the pylon on that pier, 215 m from the right bank and 132 m beyond the bypass pylons', () => {
+    const main = own.find((c) => c.name === 'VOEST-Brücke')!.params!;
+    const pier = piers.find((p) => p.river && p.name === 'VOEST-Brücke')!;
+    expect(Math.hypot(pier.x - main.mastX, pier.z - main.mastZ)).toBeLessThan(1);
+    const bypass = own.filter((c) => c.name?.startsWith('Bypass')).map((c) => c.params!);
+    expect(new Set(bypass.map((p) => p.mastX)).size).toBe(2);
+    for (const p of bypass) expect((main.mastX - p.mastX) * p.dirX + (main.mastZ - p.mastZ) * p.dirZ).toBeCloseTo(132.5, 0);
+  });
+
+  it('keeps the rowing path clear', () => {
+    for (const p of piers) for (let d = 0; d < 700; d += 5) {
+      const at = path.poseAt(d);
+      expect(Math.hypot(at.x - p.x, at.z - p.z)).toBeGreaterThan(p.width / 2 + 15);
+    }
+  });
+
+  it('leads no road from a bank back over the river', () => {
+    for (const c of crossings) for (const [lead, end] of [[c.before, 0], [c.after, c.points.length - 1]] as const) {
+      if (!lead || ground(c.points[end][0], c.points[end][1]) < c.waterLevel - 0.5) continue;
+      expect(lead.filter(([x, z]) => ground(x, z) < c.waterLevel - 1.5)).toEqual([]);
+    }
+  });
+});
