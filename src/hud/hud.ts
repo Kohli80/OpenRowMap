@@ -30,6 +30,8 @@ export interface StartOptions {
   message?: string;
   /** Choice of the light mood. */
   light?: Choice;
+  /** Choice of the weather. */
+  weather?: Choice;
   /** Choice of the route. */
   route?: Choice;
 }
@@ -162,6 +164,7 @@ export class Hud {
     card.append(actions);
     if (o.route) card.append(choiceRow('Strecke', 'route', o.route));
     if (o.light) card.append(choiceRow('Licht', 'light', o.light));
+    if (o.weather) card.append(choiceRow('Wetter', 'weather', o.weather));
     if (!o.bluetooth.ok) {
       const p = el('p', 'warn', BLUETOOTH_PROBLEM[o.bluetooth.reason]);
       p.dataset.notice = 'unsupported';

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { SUN_COLOR, SUN_DIRECTION } from './atmosphere';
+import { HORIZON_COLOR, SUN_COLOR, SUN_DIRECTION } from './atmosphere';
 
 // Shadows of the sun and open sky for everything that stands still (add-shadows-and-sky-light). The sun never moves,
 // so for every spot there is one height above which the sun reaches it. A picture of the world from above gives that
@@ -36,6 +36,12 @@ export const shadeUniforms = {
   shadeBase: { value: 0 },
   /** Sunlight thrown back by the ground onto walls that face away from the sun. */
   shadeBounce: { value: new THREE.Color() },
+  /** 1: clouds spread the sun's light over the whole sky, so it throws no clear shadows (add-weather). */
+  shadeOvercast: { value: 0 },
+  /** 1: rain has wetted everything under the open sky. */
+  shadeWet: { value: 0 },
+  /** What wet ground mirrors. */
+  shadeWetSky: { value: HORIZON_COLOR },
 };
 
 export const SHADE_GLSL = /* glsl */ `
@@ -43,6 +49,9 @@ uniform highp sampler2D shadeMap;
 uniform highp vec4 shadeFrame;
 uniform float shadeBase;
 uniform vec3 shadeBounce;
+uniform float shadeOvercast;
+uniform float shadeWet;
+uniform vec3 shadeWetSky;
 // Share of the sun and of the sky's light at p; walls look a little in front of themselves.
 vec2 shadeAt(vec3 p, vec3 n, float reach) {
   vec2 at = vec2(p.x + n.x * reach - shadeFrame.x, shadeFrame.y - p.z - n.z * reach) * shadeFrame.z;
@@ -55,7 +64,7 @@ vec2 shadeAt(vec3 p, vec3 n, float reach) {
   float open = mix(t.g, 1.0, smoothstep(0.0, 1.0, (y - t.b) / max(t.a - t.b, 1.0)));
   // Under a deck or a crown.
   open = mix(open, 0.6, smoothstep(1.5, 6.0, t.b - y));
-  return mix(vec2(1.0), vec2(sun, open), known);
+  return mix(vec2(1.0), vec2(mix(sun, open, shadeOvercast), open), known);
 }
 // The edge of a shadow is warm, because the sky's blue light gives way last (after Inigo Quilez).
 vec3 shadeTint(float sun) {
@@ -108,6 +117,16 @@ vec3 shadeBack = vec3( 0.0 );
 		#endif
 		shadeSun = shadeTint( shade.x );
 		shadeSky = shade.y;
+	#endif
+	#ifndef SHADE_LEAVES
+		// Wet ground, decks and roofs are darker and mirror the sky at a flat angle.
+		float wet = shadeWet * smoothstep( 0.3, 0.9, shadeN.y ) * smoothstep( 0.3, 0.7, shadeSky );
+		material.diffuseColor *= 1.0 - 0.3 * wet;
+		#ifndef SHADE_PHOTO
+			totalEmissiveRadiance += shadeWetSky * ( 0.55 * wet * pow( 1.0 - max( dot( normalize( - vFogRay ), shadeN ), 0.0 ), 5.0 ) );
+		#endif
+	#else
+		material.diffuseColor *= 1.0 - 0.35 * shadeWet;
 	#endif
 	shadeBack = shadeBounce * max( 0.0, 0.25 - dot( shadeN, vec3( ${across.x.toFixed(5)}, 0.25, ${across.y.toFixed(5)} ) ) ) * shadeSky;
 }

@@ -1,8 +1,11 @@
+import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { joinLines, selectPaths } from '../tools/build-route/lib/cyclePaths';
 import { RoutePath } from '../src/route/route';
 import { PATH_STRIDE, type Crossing } from '../src/route/routeFormat';
-import { LIGHT_MOODS, MOODS, BASE_FOG, HORIZON_COLOR, setMoodColours } from '../src/world/atmosphere';
+import { parseAppParams } from '../src/appParams';
+import { buildRain } from '../src/world/rain';
+import { LIGHT_MOODS, MOODS, BASE_FOG, HORIZON_COLOR, SUN_COLOR, WEATHERS, conditions, isWeather, setMoodColours } from '../src/world/atmosphere';
 import { placeSwans, waterWidth } from '../src/world/birds';
 import { PIER_CLEARANCE } from '../src/world/crossings';
 import { pointOnLine, toLine } from '../src/world/cyclists';
@@ -132,6 +135,45 @@ describe('cycle paths', () => {
     const line = toLine([[0, 0], [10, 0], [10, 20]]);
     expect(line.length).toBe(30);
     expect(pointOnLine(line, 20)).toEqual({ x: 10, z: 10, dx: 0, dz: 1 });
+  });
+});
+
+describe('weather (add-weather)', () => {
+  it('goes with every light mood and leaves a clear day as it was', () => {
+    for (const mood of LIGHT_MOODS) {
+      expect(conditions(mood, 'clear')).toMatchObject(MOODS[mood]);
+      const [clear, mist, rain] = WEATHERS.map((w) => conditions(mood, w));
+      // One sees further in the rain than in the fog; both dim the sun.
+      expect(mist.fog).toBeGreaterThan(rain.fog);
+      expect(rain.fog).toBeGreaterThan(clear.fog);
+      expect(rain.sunIntensity).toBeLessThan(mist.sunIntensity);
+      expect(mist.sunIntensity).toBeLessThan(clear.sunIntensity);
+      expect([clear.rain, mist.rain, rain.rain]).toEqual([0, 0, 1]);
+    }
+  });
+
+  it('hides the sun disc behind rain clouds and brings it back', () => {
+    setMoodColours('noon', 'rain');
+    expect(SUN_COLOR.getHex()).toBe(0);
+    setMoodColours('noon');
+    expect(SUN_COLOR.getHex()).toBe(MOODS.noon.sun);
+  });
+
+  it('draws rain only when asked, fewer drops on lower quality', () => {
+    const rain = buildRain('high');
+    expect(rain.mesh.visible).toBe(false);
+    const drops = () => (rain.mesh.geometry as THREE.InstancedBufferGeometry).instanceCount;
+    const high = drops();
+    rain.setQuality('low');
+    expect(drops()).toBeLessThan(high / 2);
+    rain.update(3_600_000 * 5);
+    expect((rain.mesh.material as THREE.ShaderMaterial).uniforms.time.value).toBeLessThan(600);
+  });
+
+  it('is read from the address', () => {
+    expect(parseAppParams('?weather=Rain').weather).toBe('rain');
+    expect(parseAppParams('?weather=snow').weather).toBeUndefined();
+    expect(isWeather('mist')).toBe(true);
   });
 });
 

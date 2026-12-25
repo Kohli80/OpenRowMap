@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { buildShade, castShade, installShade, setBounce } from './shade';
+import { buildShade, castShade, installShade, setBounce, shadeUniforms } from './shade';
+import { buildRain } from './rain';
 import { fetchBinary, primeAsset } from '../assets/assets';
 import type { LoadedRoute } from '../route/route';
 import { buildBank } from './bank';
@@ -19,7 +20,7 @@ import { decodeRower, type RowerModel } from './rowerFormat';
 import { StrokeAnimator } from './strokeAnimator';
 import { OrthoStreamer, loadImageTexture } from './orthoStreamer';
 import { QUALITY_SETTINGS, type QualityLevel } from './quality';
-import { BASE_FOG, HORIZON_COLOR, MOODS, SUN_COLOR, SUN_DIRECTION, installHaze, setMoodColours, type LightMood } from './atmosphere';
+import { BASE_FOG, HORIZON_COLOR, SUN_DIRECTION, conditions, installHaze, setMoodColours, type LightMood, type Weather } from './atmosphere';
 import { buildBirds } from './birds';
 import { loadSurfaces, setSurfaceWater } from './surfaces';
 import { buildCyclists } from './cyclists';
@@ -46,8 +47,8 @@ export interface World {
   setQuality(level: QualityLevel): void;
   /** Draw fewer pixels: a factor on the pixel ratio of the quality level. Call before `frame`, as it clears the canvas. */
   setResolution(scale: number): void;
-  /** Switch the light mood at runtime. */
-  setMood(mood: LightMood): void;
+  /** Switch the light mood and the weather at runtime. */
+  setMood(mood: LightMood, weather: Weather): void;
 }
 
 const ROWER_FILE = `${import.meta.env.BASE_URL}models/rower.bin`;
@@ -74,6 +75,7 @@ export interface WorldOptions {
   dir: string;
   quality: QualityLevel;
   mood: LightMood;
+  weather: Weather;
   /** Debug: fixed camera at the boat position plus (x, y, z), looking at the boat plus (tx, ty, tz). */
   view?: [number, number, number, number, number, number];
 }
@@ -119,19 +121,26 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.shadowMap.autoUpdate = false;
   // Colours of sky, haze and light; the direction stays, because the shadows in the photo fit only this one.
-  const setMood = (mood: LightMood) => {
-    const m = MOODS[mood];
-    setMoodColours(mood);
+  const rain = buildRain(level);
+  scene.add(rain.mesh);
+  let overcast = 0;
+  const setMood = (mood: LightMood, weather: Weather) => {
+    const m = conditions(mood, weather);
+    setMoodColours(mood, weather);
+    overcast = m.overcast;
+    shadeUniforms.shadeOvercast.value = m.overcast;
+    shadeUniforms.shadeWet.value = m.rain;
+    rain.mesh.visible = m.rain > 0;
     fog.color.copy(HORIZON_COLOR);
     fog.density = m.fog;
     skyLight.color.set(m.skyLight);
     skyLight.groundColor.set(m.groundLight);
     skyLight.intensity = m.skyIntensity;
-    sun.color.copy(SUN_COLOR);
+    sun.color.set(m.sun);
     sun.intensity = m.sunIntensity;
     setBounce(m.bounce);
   };
-  setMood(options.mood);
+  setMood(options.mood, options.weather);
 
   const baseTexture = await loadImageTexture(options.dir + route.meta.ortho.base.file, renderer).catch((err: unknown) => {
     console.warn(err);
@@ -213,6 +222,7 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
       applyPixelRatio();
       streamer.setLimit(quality.detailTextures);
       trees.setRange(quality.treeRange);
+      rain.setQuality(next);
       water.setReflection(quality.reflection);
     },
     setResolution(scale) {
@@ -294,6 +304,7 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
       } else chase.update(pose, dt);
       sky.position.copy(camera.position);
       setSkyTime(sky, time);
+      rain.update(performance.now());
       camera.layers.enable(FINE_LAYER);
       camera.updateMatrixWorld();
       // The box of sharp shadows lies ahead of the boat; a small one only holds the boat.
@@ -302,7 +313,7 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
       sun.position.copy(SUN_DIRECTION).multiplyScalar(130).add(sun.target.position);
       renderer.shadowMap.needsUpdate = level !== 'low' || !shadowsDrawn;
       shadowsDrawn = true;
-      sun.shadow.intensity = level === 'low' ? 0 : 1;
+      sun.shadow.intensity = level === 'low' ? 0 : 1 - overcast;
       shade.update(pose.x, pose.z, dirX, dirZ, trees.growth);
       water.update(time, renderer, scene, camera, pose.y, {
         before: () => trees.setMaxDistance(REFLECTED_TREES),

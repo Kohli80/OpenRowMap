@@ -126,11 +126,13 @@ describe('traffic beyond the bridges (raise-bridges)', () => {
     let last = state(100);
     expect(last.length).toBeGreaterThan(50);
     expect(last.length).toBeLessThan(700);
+    const jumps: unknown[] = [];
     for (let k = 1; k < 200; k++) {
       const now = state(100 + k / 30);
-      for (const [a, b] of [[last, now], [now, last]]) for (const p of a) if (p.fade > 0.1) expect(b.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < 1)).toBe(true);
+      for (const [a, b] of [[last, now], [now, last]]) for (const p of a) if (p.fade > 0.1 && !b.some((q) => Math.abs(q.x - p.x) < 1 && Math.hypot(q.x - p.x, q.z - p.z) < 1)) jumps.push(p);
       last = now;
     }
+    expect(jumps).toEqual([]);
   });
 
   it('paves the road bridges', () => {

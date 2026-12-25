@@ -98,6 +98,7 @@ const fragmentShader = /* glsl */ `
   uniform vec2 waveScales[TABLES];
   uniform vec3 waveHulls[TABLES];     // reach, half-width at the bow, speed
   uniform sampler2D foamMap;
+  uniform highp float rainTime;
   varying vec3 vWorld;
   varying vec4 vReflectCoord;
   varying float vShore;
@@ -154,6 +155,20 @@ const fragmentShader = /* glsl */ `
     // Far away the pattern averages to a half: there the amount itself is right.
     float soft = 0.1 + 0.12 * lod;
     return smoothstep(-soft, soft, amount - need);
+  }
+
+  // Rings of rain drops: in every cell one after the other, each at a new place. Returns their slope.
+  vec2 rainRings(vec2 x, float size, float rate) {
+    vec2 c = x / size;
+    ivec2 cell = ivec2(floor(c));
+    float t = rainTime * rate + texelFetch(cornerNoise, cell & (NOISE_SIZE - 1), 0).x * 7.0;
+    int n = int(floor(t));
+    t = fract(t);
+    vec4 place = texelFetch(cornerNoise, (cell * 3 + ivec2(n * 37, n * 17)) & (NOISE_SIZE - 1), 0);
+    vec2 d = (fract(c) - 0.3 - 0.4 * place.xw) * size;
+    float r = length(d) + 1e-4;
+    float off = (r - (0.02 + 0.27 * t) * size) / 0.03;
+    return d / r * (-off * exp(-off * off) * (1.0 - t) * (1.0 - t) * smoothstep(0.0, 0.08, t));
   }
 
   float segmentDistance(vec2 p, vec2 a, vec2 b) {
@@ -377,12 +392,24 @@ const fragmentShader = /* glsl */ `
       foam += max(foamCover(q, white, 5.0, pixel), 0.8 * foamCover(q + 3.7, white * 0.9, 1.9, pixel));
     }
     g = g * (1.0 - slick) + made;
+    float rainRough = 0.0;
+    if (shadeWet > 0.0) {
+      // No rain under the bridges.
+      vec2 at = vec2(vWorld.x - shadeFrame.x, shadeFrame.y - vWorld.z) * shadeFrame.z;
+      float covered = shadeFrame.w * step(0.0, min(min(at.x, at.y), min(1.0 - at.x, 1.0 - at.y))) * smoothstep(1.0, 3.0, textureLod(shadeMap, at, 0.0).b + shadeBase - vWorld.y);
+      float wet = shadeWet * (1.0 - covered);
+      // Too small to draw further away; there they only make the water duller.
+      float seen = 1.0 - smoothstep(0.012, 0.05, pixel);
+      if (seen > 0.0) g += (rainRings(q, 0.7, 1.1) + rainRings(q + 0.37, 0.9, 0.9) + rainRings(q * 1.02 + 5.3, 0.55, 1.3)) * (0.55 * wet * seen);
+      rainRough = wet * (1.0 - seen);
+    }
 
     vec3 N = normalize(vec3(-g.x, 1.0, -g.y));
 
     float cosTheta = max(dot(N, V), 0.0);
     // Mean Fresnel reflectance of rough water (Bruneton, Neyret, Holzschuch 2010, eq. 26); Schlick's formula
     // where all waves are drawn. Without it, distant water mirrors like glass.
+    roughness = min(sqrt(roughness * roughness + 6e-4 * rainRough), 0.04);
     // The roughness stays below 0.04, where two terms of the series of exp() are enough.
     float fresnel = 0.02 + 0.98 * pow(1.0 - cosTheta, 5.0 - (13.45 - 18.1 * roughness) * roughness) / (1.0 + 22.7 * roughness * sqrt(roughness));
     vec3 R = reflect(-V, N);
@@ -417,9 +444,9 @@ const fragmentShader = /* glsl */ `
     body = mix(body, vec3(0.16, 0.24, 0.21), 0.55 * aerated);
     // In the shade less light comes back out of the water, and the sun does not glitter.
     vec2 shade = shadeAt(vWorld, vec3(0.0), 0.0);
-    shade.x *= 1.0 - shipShadow(p);
+    shade.x *= 1.0 - shipShadow(p) * (1.0 - 0.7 * shadeOvercast);
     float lit = 0.3 + 0.5 * shade.x + 0.2 * shade.y;
-    body *= lit;
+    body *= lit * (1.0 - 0.35 * shadeOvercast);
     vec3 color = mix(body, reflected, fresnel * (1.0 - 0.25 * shallow));
     float glint = pow(max(dot(R, sunDirection), 0.0), 400.0);
     color += sunColor * (glint * 2.5 * shade.x);
@@ -431,7 +458,7 @@ const fragmentShader = /* glsl */ `
       vec2 shift = -sunDirection.xz / sunDirection.y;
       // Waves bend the outline a little.
       vec2 b = vec2(dot(rel, perp), dot(rel, boat.zw)) + g * 0.35;
-      color *= 1.0 - 0.5 * boatShadow(b, vec2(dot(shift, perp), dot(shift, boat.zw)));
+      color *= 1.0 - 0.5 * (1.0 - 0.85 * shadeOvercast) * boatShadow(b, vec2(dot(shift, perp), dot(shift, boat.zw)));
     }
 
     gl_FragColor = vec4(color, 1.0);
@@ -529,6 +556,7 @@ export function buildWater(route: LoadedRoute, reflectionOn: boolean, tables: Wa
         waveScales: { value: [] },
         waveHulls: { value: [] },
         foamMap: { value: null },
+        rainTime: { value: 0 },
       },
     ]),
     defines: {
@@ -620,6 +648,7 @@ export function buildWater(route: LoadedRoute, reflectionOn: boolean, tables: Wa
     },
     update(time, renderer, scene, camera, waterLevel, hooks) {
       material.uniforms.time.value = time;
+      material.uniforms.rainTime.value = (performance.now() / 1000) % 600;
       // Follow the speed slowly: otherwise the crests far behind the boat would slide with every stroke.
       const dt = Math.min(0.1, Math.max(0, time - lastTime));
       lastTime = time;

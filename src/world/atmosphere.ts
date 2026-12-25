@@ -12,6 +12,14 @@ export function isLightMood(v: unknown): v is LightMood {
   return typeof v === 'string' && (LIGHT_MOODS as readonly string[]).includes(v);
 }
 
+/** Weather goes with every light mood (add-weather). */
+export type Weather = 'clear' | 'mist' | 'rain';
+export const WEATHERS: readonly Weather[] = ['clear', 'mist', 'rain'];
+
+export function isWeather(v: unknown): v is Weather {
+  return typeof v === 'string' && (WEATHERS as readonly string[]).includes(v);
+}
+
 export interface MoodSettings {
   horizon: number;
   zenith: number;
@@ -29,6 +37,17 @@ export interface MoodSettings {
   bounce: number;
   /** Haze density; everything above BASE_FOG also becomes mist over the water. */
   fog: number;
+}
+
+export interface Conditions extends MoodSettings {
+  /** 0: the sun casts clear shadows, 1: its light comes evenly from the whole sky. */
+  overcast: number;
+  /** How much further than on a fine day the clouds close, 0 to 1. */
+  clouds: number;
+  /** Share of the sun disc and its glitter that still shows. */
+  disc: number;
+  /** 0: dry, 1: it rains. */
+  rain: number;
 }
 
 /** Exponential haze of a clear day: about 9 % at 1 km, 43 % at 2.5 km, 76 % at 4 km, hiding the terrain edge. */
@@ -49,6 +68,33 @@ export const MOODS: Record<LightMood, MoodSettings> = {
   },
 };
 
+const blend = (a: number, b: number, t: number) => new THREE.Color(a).lerp(new THREE.Color(b), t).getHex();
+
+/** Colours and light of a mood in the given weather. */
+export function conditions(mood: LightMood, weather: Weather): Conditions {
+  const m = MOODS[mood];
+  if (weather === 'mist') {
+    // Light fog: about 30 % haze at 500 m, 75 % at 1 km. The sun still comes through, pale.
+    const horizon = blend(m.horizon, 0xd6d8d8, 0.7);
+    return {
+      ...m, horizon, zenith: blend(m.zenith, horizon, 0.8), sun: blend(m.sun, 0xf2efe8, 0.4), sunHaze: blend(m.sunHaze, horizon, 0.4),
+      cloudLit: blend(m.cloudLit, horizon, 0.65), cloudShade: blend(m.cloudShade, horizon, 0.8),
+      sunIntensity: m.sunIntensity * 0.6, skyLight: blend(m.skyLight, 0xd8dde0, 0.6), skyIntensity: m.skyIntensity * 1.3, bounce: m.bounce * 0.6,
+      fog: 0.0012, overcast: 0.45, clouds: 0.1, disc: 0.35, rain: 0,
+    };
+  }
+  if (weather === 'rain') {
+    const horizon = blend(m.horizon, 0xa3adb4, 0.82);
+    return {
+      ...m, horizon, zenith: blend(m.zenith, 0x727d87, 0.88), sun: blend(m.sun, 0xe4e9ee, 0.75), sunHaze: horizon,
+      cloudLit: blend(m.cloudLit, 0xa9b2ba, 0.85), cloudShade: blend(m.cloudShade, 0x6d7882, 0.85),
+      sunIntensity: m.sunIntensity * 0.3, skyLight: blend(m.skyLight, 0xcdd5db, 0.75), skyIntensity: m.skyIntensity * 1.35, bounce: 0,
+      fog: 0.0008, overcast: 1, clouds: 1, disc: 0, rain: 1,
+    };
+  }
+  return { ...m, overcast: 0, clouds: 0, disc: 1, rain: 0 };
+}
+
 /** Sun position (design R8, G1): shared with the route build through `sun.ts`. */
 const sun = sunDirection();
 export const SUN_DIRECTION = new THREE.Vector3(sun.x, sun.y, sun.z).normalize();
@@ -61,11 +107,15 @@ export const SUN_HAZE_COLOR = new THREE.Color();
 export const CLOUD_LIT_COLOR = new THREE.Color();
 export const CLOUD_SHADE_COLOR = new THREE.Color();
 
-export function setMoodColours(mood: LightMood): void {
-  const m = MOODS[mood];
+/** How far the clouds close, for the sky's shader. */
+export const CLOUD_COVER = { value: 0 };
+
+export function setMoodColours(mood: LightMood, weather: Weather = 'clear'): void {
+  const m = conditions(mood, weather);
+  CLOUD_COVER.value = m.clouds;
   HORIZON_COLOR.set(m.horizon);
   ZENITH_COLOR.set(m.zenith);
-  SUN_COLOR.set(m.sun);
+  SUN_COLOR.set(m.sun).multiplyScalar(m.disc);
   SUN_HAZE_COLOR.set(m.sunHaze);
   CLOUD_LIT_COLOR.set(m.cloudLit);
   CLOUD_SHADE_COLOR.set(m.cloudShade);
@@ -75,6 +125,8 @@ setMoodColours('noon');
 /** Mist density at the water per unit of haze density above BASE_FOG, and the height over which it thins out, metres. */
 const MIST_GAIN = 10;
 const MIST_HEIGHT = 8;
+/** The mist gets no denser than this; beyond it fog lies evenly over the land. */
+const MIST_LIMIT = 0.0002;
 /** Height of the chase camera above the water, metres. */
 const CAMERA_HEIGHT = 5;
 
@@ -125,7 +177,7 @@ export function installHaze(): void {
     'fog_fragment',
     'float fogFactor = 1.0 - exp( - fogDensity * fogDensity * vFogDepth * vFogDepth );',
     `float fogDistance2 = dot( vFogRay, vFogRay );
-		float mist = max( fogDensity - ${BASE_FOG}, 0.0 ) * ${MIST_GAIN.toFixed(1)} * exp( - max( vFogRay.y + ${CAMERA_HEIGHT.toFixed(1)}, 0.0 ) / ${MIST_HEIGHT.toFixed(1)} );
+		float mist = clamp( fogDensity - ${BASE_FOG}, 0.0, ${MIST_LIMIT} ) * ${MIST_GAIN.toFixed(1)} * exp( - max( vFogRay.y + ${CAMERA_HEIGHT.toFixed(1)}, 0.0 ) / ${MIST_HEIGHT.toFixed(1)} );
 		vec3 fogFactor = 1.0 - exp( - fogDensity * fogDensity * fogDistance2 * ${HAZE_SPREAD} - mist * sqrt( fogDistance2 ) );
 		// three.js gives fogColor in the colour space of the output; the reflection is drawn in linear colours.
 		bool linearOutput = linearToOutputTexel( vec4( 0.5 ) ).g < 0.6;
@@ -142,13 +194,14 @@ uniform vec3 skyHorizon;
 uniform vec3 skyZenith;
 uniform vec3 skySun;
 uniform vec3 skySunDirection;
+uniform vec3 skyCloud;
 uniform sampler2D skyNoise;
 vec3 glassSky(vec3 R) {
   float h = max(R.y, 0.0);
   vec3 c = mix(skyHorizon, skyZenith, pow(h, 0.55));
   vec2 p = R.xz / (h + 0.15);
   float n = texture2D(skyNoise, p * 0.05).r * 0.6 + texture2D(skyNoise, p * 0.14 + 0.3).r * 0.4;
-  c = mix(c, vec3(0.92, 0.93, 0.94), smoothstep(0.48, 0.72, n) * smoothstep(0.03, 0.2, h) * 0.7);
+  c = mix(c, skyCloud * 0.93, smoothstep(0.48, 0.72, n) * smoothstep(0.03, 0.2, h) * 0.7);
   float bank = texture2D(skyNoise, vec2(atan(R.z, R.x) * 0.6, 0.5)).r * 0.07;
   // The far bank, hazy and out of focus: a sharp dark edge would look like a painted forest on high towers.
   vec3 low = mix(vec3(0.09, 0.12, 0.12), mix(vec3(0.15, 0.18, 0.15), skyHorizon, 0.18), smoothstep(-0.12, 0.02, R.y));
@@ -164,6 +217,7 @@ export function glassSkyUniforms(): Record<string, THREE.IUniform> {
     skyZenith: { value: ZENITH_COLOR },
     skySun: { value: SUN_COLOR },
     skySunDirection: { value: SUN_DIRECTION },
+    skyCloud: { value: CLOUD_LIT_COLOR },
     skyNoise: { value: meadowNoiseTexture() },
   };
 }

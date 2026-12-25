@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CLOUD_LIT_COLOR, CLOUD_SHADE_COLOR, HAZE_TINT_GLSL, HORIZON_COLOR, SUN_COLOR, SUN_DIRECTION, SUN_HAZE_COLOR, ZENITH_COLOR } from './atmosphere';
+import { CLOUD_COVER, CLOUD_LIT_COLOR, CLOUD_SHADE_COLOR, HAZE_TINT_GLSL, HORIZON_COLOR, SUN_COLOR, SUN_DIRECTION, SUN_HAZE_COLOR, ZENITH_COLOR } from './atmosphere';
 
 const RADIUS = 8000;
 /** Cloud layer (G7): height above the camera, metres, and how fast it drifts, m/s. */
@@ -38,6 +38,7 @@ export function buildSky(): THREE.Mesh {
       sunDirection: { value: SUN_DIRECTION },
       noise: { value: cloudNoiseTexture() },
       cloudOffset: { value: new THREE.Vector2() },
+      closed: CLOUD_COVER,
     },
     defines: { CLOUD_HEIGHT: CLOUD_HEIGHT.toFixed(1) },
     vertexShader: /* glsl */ `
@@ -57,6 +58,7 @@ export function buildSky(): THREE.Mesh {
       uniform vec3 sunDirection;
       uniform sampler2D noise;
       uniform vec2 cloudOffset;
+      uniform float closed; // 0: fine day, 1: no gap in the clouds
       varying vec3 vDir;
       ${HAZE_TINT_GLSL}
       // The noise texture with rounded instead of linear steps between its texels, one per unit of p.
@@ -92,9 +94,9 @@ export function buildSky(): THREE.Mesh {
           p += (smoothNoise2(p / 330.0) - 0.5) * 210.0;
           float base = billow(p);
           // Clear sky needs no fine detail.
-          float fine = base > 0.43 ? smoothNoise(p / 88.0) * 0.6 + smoothNoise(p / 37.0 + 9.0) * 0.4 : 0.0;
+          float fine = base > 0.43 - closed * 0.5 ? smoothNoise(p / 88.0) * 0.6 + smoothNoise(p / 37.0 + 9.0) * 0.4 : 0.0;
           float n = base + fine * 0.11;
-          float cover = smoothstep(0.545, 0.70, n);
+          float cover = smoothstep(0.545, 0.70, n + closed * 0.5);
           // Fade out towards the horizon, where the layer would crowd into a band.
           cover *= smoothstep(0.015, 0.14, dir.y);
           if (cover > 0.0) {

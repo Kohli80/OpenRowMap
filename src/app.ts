@@ -13,13 +13,15 @@ import { TabletMode } from './tabletMode';
 import { DistanceSmoother } from './world/distanceSmoother';
 import { QualityController, defaultQuality } from './world/qualityController';
 import { ResolutionController } from './world/resolutionController';
-import { LIGHT_MOODS, isLightMood, type LightMood } from './world/atmosphere';
+import { LIGHT_MOODS, WEATHERS, isLightMood, isWeather, type LightMood, type Weather } from './world/atmosphere';
 import { createWorld, primeWorld } from './world/world';
 
 const HUD_INTERVAL_MS = 250;
 const LIGHT_KEY = 'openrowmap.light';
+const WEATHER_KEY = 'openrowmap.weather';
 const ROUTE_KEY = 'openrowmap.route';
 const LIGHT_LABELS: Record<LightMood, string> = { morning: 'Morgen', noon: 'Mittag', evening: 'Abend' };
+const WEATHER_LABELS: Record<Weather, string> = { clear: 'Klar', mist: 'Leichter Nebel', rain: 'Regen' };
 
 /** The light mood chosen last on this device; storage may be blocked. */
 function storedLight(): LightMood {
@@ -28,6 +30,16 @@ function storedLight(): LightMood {
     return isLightMood(v) ? v : 'noon';
   } catch {
     return 'noon';
+  }
+}
+
+/** The weather chosen last on this device; storage may be blocked. */
+function storedWeather(): Weather {
+  try {
+    const v = localStorage.getItem(WEATHER_KEY);
+    return isWeather(v) ? v : 'clear';
+  } catch {
+    return 'clear';
   }
 }
 
@@ -61,12 +73,22 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
   const route = await loadRoute(routeId, (meta) => primeAsset(routeDir(routeId) + meta.ortho.base.file));
   const startQuality = params.quality ?? defaultQuality();
   let light = params.light ?? storedLight();
-  const world = await createWorld(canvas, route, { dir: routeDir(routeId), quality: startQuality, mood: light, view: params.view });
+  let weather = params.weather ?? storedWeather();
+  const world = await createWorld(canvas, route, { dir: routeDir(routeId), quality: startQuality, mood: light, weather, view: params.view });
   const setLight = (next: LightMood) => {
     light = next;
-    world.setMood(next);
+    world.setMood(light, weather);
     try {
       localStorage.setItem(LIGHT_KEY, next);
+    } catch {
+      // Not remembered; the choice still applies now.
+    }
+  };
+  const setWeather = (next: Weather) => {
+    weather = next;
+    world.setMood(light, weather);
+    try {
+      localStorage.setItem(WEATHER_KEY, next);
     } catch {
       // Not remembered; the choice still applies now.
     }
@@ -204,6 +226,9 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
     } else if ((e.key === 'l' || e.key === 'L') && !e.ctrlKey && !e.metaKey && !e.altKey) {
       setLight(LIGHT_MOODS[(LIGHT_MOODS.indexOf(light) + 1) % LIGHT_MOODS.length]);
       if (startShown) void showStart();
+    } else if ((e.key === 'w' || e.key === 'W') && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      setWeather(WEATHERS[(WEATHERS.indexOf(weather) + 1) % WEATHERS.length]);
+      if (startShown) void showStart();
     }
   });
 
@@ -228,6 +253,13 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
         selected: light,
         onSelect: (id) => {
           if (isLightMood(id)) setLight(id);
+        },
+      },
+      weather: {
+        options: WEATHERS.map((id) => ({ id, label: WEATHER_LABELS[id] })),
+        selected: weather,
+        onSelect: (id) => {
+          if (isWeather(id)) setWeather(id);
         },
       },
       onBluetooth: () => {

@@ -172,6 +172,8 @@ The start screen offers the route (**Strecke**): **Donau: Linz** or **Themse: Lo
 
 The start screen also offers the light: **Morgen** (mist over the water), **Mittag** and **Abend**. The choice is remembered on the device. Only colours, haze and brightness change; the sun direction stays, because the shadows in the orthophoto fit only that one.
 
+And it offers the weather (**Wetter**), which goes with every light: **Klar**, **Leichter Nebel** and **Regen**. It is remembered as well.
+
 On the river the boat meets a barge and is overtaken by an excursion ship and a motorboat. Ships keep to their own lanes at least 8 m from the boat's centre line, and under bridges they stay inside the 25 m that are free of piers. Where the boat's arch is narrow, the Thames cruiser takes another one. Swans, gulls and cyclists are decoration as well; nothing of this affects the session.
 
 If the browser cannot use Bluetooth (no Web Bluetooth, not HTTPS/localhost, Bluetooth off), the connect button is disabled with an explanation, and the simulation is still available.
@@ -190,6 +192,7 @@ Keyboard:
 |---|---|
 | Arrow Up / Arrow Down | Simulation faster / slower, in the steps 1×, 2×, 5×, 10×, 20×, 50×, 100×. The connection label shows the factor (e.g. "Simulation ×10"). Session time and distance continue without a jump. No effect with a real rower. |
 | L | Next light: Mittag, Morgen, Abend |
+| W | Next weather: Klar, Leichter Nebel, Regen |
 | Esc | Ends the session, stops the simulation or the Bluetooth connection and shows the start screen. In fullscreen the first Esc only leaves fullscreen. |
 
 ### Debug parameters
@@ -201,6 +204,7 @@ Keyboard:
 | `?at=3500` | Show the world standing at 3500 m along the route, without a rower, to check views |
 | `?route=london-thames` | Route for this visit: `linz-ottensheim` or `london-thames`; without it the one chosen last, at first the Danube |
 | `?light=morning` | Light mood for this visit: `morning`, `noon` or `evening` |
+| `?weather=rain` | Weather for this visit: `clear`, `mist` or `rain` |
 | `?debug=1` | Overlay with frames per second, quality level, resolution, detail textures held, draw calls, triangles, trees, session state and raw rower data |
 | `?quality=low\|medium\|high` | Force a quality level and turn off the automatic adjustment of quality and resolution |
 | `?view=x,y,z,tx,ty,tz` | Fixed camera at the boat position plus (x, y, z) metres (east, up, south), looking at the boat plus (tx, ty, tz); combine with `?at=` to look at the banks |
@@ -208,6 +212,8 @@ Keyboard:
 Rendering: neutral tone mapping, which keeps the photo colours. Near-black slopes in the photo are lifted to a dark green, and the banks up to a few metres above the water become riprap with patches of moss, wet and dark at the waterline. Within 400 m of the boat, single stones and reeds stand along the shore (`src/world/bank.ts`). Steep slopes and bare embankments, where the photo is stretched, get grass and rock projected from the side (`src/world/meadow.ts`). The waves behind the boat and the ships come from ship-wave theory (Michell, Kelvin), worked out beforehand for each hull and speed; each stroke leaves puddles with two whirls, foam, drips and rings that spread like real water waves (`src/world/waveTables.ts`, `src/world/water.ts`). `npm run build:waves` works the tables out again (`public/models/waves.bin`). The terrain is drawn at 20 m and switches to the full 10 m grid for chunks within 700 m of the camera (back beyond 900 m); edges between the two match, so no cracks open. The water is lighter and calmer within 25 m of the banks. Clouds drift on a layer 1,500 m up and show in the water reflection.
 
 Shadows: the sun never moves, so `src/world/shade.ts` draws the world around the boat from above and works out, for every spot, the height above which the sun reaches it and how much sky is open. All lit materials read this picture; it is renewed every 100 m, a stage per frame. Boat, rower and ships use an ordinary shadow map. Cornices, sills and balconies of houses by the river (`src/world/wallDetails.ts`) follow the same rules as the facade shader (`src/world/facade.ts`); change both together.
+
+Weather: `conditions` in `src/world/atmosphere.ts` turns a light mood into fog or rain. Clouds spread the sun's light, so shadows get soft. Rain (`src/world/rain.ts`) falls in a box around the camera, not under bridges and roofs; the water shows rings where drops fall, and ground, decks and roofs are darker and mirror the sky.
 
 Haze: it scatters blue light most, so distant hills turn blue before they fade, and it is warmer towards the sun (`installHaze` in `src/world/atmosphere.ts`). Sky and haze share the formula.
 
