@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { minAreaRect } from '../route/footprint';
 import type { LoadedRoute } from '../route/route';
 import { PART_SURFACES, type BuildingPart, type PartSurface } from '../route/routeFormat';
+import { buildBelfast, isBelfast } from './belfast';
 import { appendBullet, findBullets } from './bullet';
 import { addWallGrid } from './facade';
 import { findLofts, loftQuads, orient, roundedNormals, type Loft } from './loft';
@@ -264,14 +265,20 @@ export function buildParts(route: Pick<LoadedRoute, 'parts'>): Parts {
     if (!t) tiles.set(key, (t = { plain: new Mesher(), glass: new Mesher(), windows: new Mesher(), gothic: new Mesher(), classic: new Mesher() }));
     return t;
   };
-  const bullets = findBullets(route.parts);
+  const parts = route.parts.filter((p) => !isBelfast(p));
+  const bullets = findBullets(parts);
   const joined = new Set(bullets.flatMap((b) => b.parts));
-  const lofts = findLofts(route.parts.filter((p) => !joined.has(p)));
+  const lofts = findLofts(parts.filter((p) => !joined.has(p)));
   for (const l of lofts) for (const p of [...l.parts, ...l.fillers]) joined.add(p);
   for (const b of bullets) appendBullet(b, tileOf(b.parts[0]).glass, tileOf(b.parts[0]).plain);
   for (const l of lofts) appendLoft(l, tileOf(l.parts[0])[l.parts[0].surface], tileOf(l.parts[0]).plain);
-  for (const p of route.parts) if (!joined.has(p)) appendPart(p, tileOf(p)[p.surface], tileOf(p).plain);
+  for (const p of parts) if (!joined.has(p)) appendPart(p, tileOf(p)[p.surface], tileOf(p).plain);
   let triangles = 0;
+  if (parts.length < route.parts.length) {
+    const ship = buildBelfast();
+    group.add(ship);
+    triangles += ship.geometry.index!.count / 3;
+  }
   for (const t of tiles.values()) {
     for (const kind of PART_SURFACES) {
       if (t[kind].indices.length === 0) continue;

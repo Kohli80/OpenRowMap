@@ -68,7 +68,10 @@ vec3 wallTilt = vec3(0.0);
   // Ways of building: offices with bands of windows, blocks of flats with balconies, old houses with ornament.
   bool office = kind == 2.0 && storeys > 3.5 && seed > 0.3;
   bool flats = !office && storeys > 4.5 && (kind == 0.0 || kind == 6.0) && fract(seed * 17.3) > 0.35;
-  bool old = !office && !flats && (kind == 0.0 || kind == 2.0 || kind == 6.0) && storeys > 1.5 && storeys < 6.5 && fract(seed * 23.9) > 0.35;
+  bool old = !office && !flats && (kind == 0.0 || kind == 2.0 || kind == 6.0) && storeys > 1.5 && storeys < 10.5 && fract(seed * 23.9) > (storeys < 6.5 ? 0.35 : 0.15);
+  // Long fronts are divided: strips between groups of windows, a heavy base, a lower top storey.
+  float group = 3.0 + floor(fract(seed * 13.7) * 3.0);
+  bool divided = !flats && kind != 3.0 && kind != 4.0 && kind != 5.0 && storeys > 2.5 && cells > 2.0 * group;
   // Every second or third cell of a block of flats is a loggia, in upright rows.
   bool balcony = flats && storey > 0.5 && wallLen > 9.0 && mod(column, seed > 0.7 ? 3.0 : 2.0) == 1.0;
 
@@ -121,6 +124,10 @@ vec3 wallTilt = vec3(0.0);
     winW = 0.36;
     winH = 0.56;
     bottom = 0.24;
+    if (storeys > 3.5 && storey > storeys - 1.5) {
+      winH = 0.4;
+      winW = 0.3;
+    }
   }
   // No windows below the ground or above the eaves (gable ends stay plain).
   has *= step(0.2, uv.y) * step(uv.y, wallH - 0.3);
@@ -186,6 +193,18 @@ vec3 wallTilt = vec3(0.0);
       // Edges of the floors.
       wall *= 1.0 - 0.13 * (1.0 - band(cy, 0.012, 0.988, aa.y));
     }
+    if (divided) {
+      float edge = min(mod(uv.x, group * cellW), group * cellW - mod(uv.x, group * cellW));
+      float strip = 1.0 - smoothstep(0.32 - fw.x, 0.32 + fw.x, edge);
+      float beside = band(edge, 0.32, 0.62, fw.x);
+      float base = step(uv.y, storeyH * (storeys > 6.5 ? 2.0 : 1.0));
+      wall *= 1.0 + (0.12 * strip - 0.14 * beside) * (1.0 - base) - 0.08 * base;
+      // Cornices above the base and below the top storey, each with its shadow.
+      float over = storeyH * (storeys > 6.5 ? 2.0 : 1.0);
+      float under2 = storeyH * (storeys - 1.0);
+      wall *= 1.0 + 0.16 * (band(uv.y, over - 0.1, over + 0.3, fw.y) + band(uv.y, under2 - 0.1, under2 + 0.3, fw.y));
+      wall *= 1.0 - 0.3 * (band(uv.y, over - 0.45, over - 0.1, fw.y) + band(uv.y, under2 - 0.45, under2 - 0.1, fw.y));
+    }
     wall *= 1.0 - 0.3 * smoothstep(wallH - 0.55, wallH - 0.05, uv.y) * (1.0 - smoothstep(wallH, wallH + 0.1, uv.y));
   } else {
     // Joints every 6 m.
@@ -246,7 +265,7 @@ export function createFacadeMaterial(): THREE.MeshLambertMaterial {
       .replace('#include <opaque_fragment>', mirrorBody('glassPart', 'glassTone', 0.12, 'vGlassPos', 'vGlassNormal'));
     Object.assign(shader.uniforms, glassSkyUniforms(), surfaceUniforms());
   };
-  material.customProgramCacheKey = () => 'facade-v5';
+  material.customProgramCacheKey = () => 'facade-v6';
   return material;
 }
 
@@ -367,12 +386,27 @@ export function addWallGrid(material: THREE.MeshPhongMaterial | THREE.MeshLamber
   vec2 f = fract(q / size);
   float vis = smoothstep(3.0, 7.0, min(size.x / fw.x, size.y / fw.y));
   float tone = fract(sin(dot(id, vec2(12.9898, 78.233))) * 43758.5453);
-  float win = band(f.x, 0.31, 0.69, fw.x / size.x) * band(f.y, 0.3, 0.8, fw.y / size.y);
-  float opening = band(f.x, 0.27, 0.73, fw.x / size.x) * band(f.y, 0.25, 0.83, fw.y / size.y);
+  vec2 px = fw / size;
+  float win = band(f.x, 0.32, 0.68, px.x) * band(f.y, 0.24, 0.8, px.y);
+  float opening = band(f.x, 0.27, 0.73, px.x) * band(f.y, 0.19, 0.84, px.y);
+  vec3 stone = diffuseColor.rgb * 1.12;
+  // Strips between groups of four windows, belts with a shadow under every fourth storey, a sill under each window.
+  float edge = min(mod(q.x, size.x * 4.0), size.x * 4.0 - mod(q.x, size.x * 4.0));
+  stone *= 1.0 + 0.1 * (1.0 - smoothstep(0.35 - fw.x, 0.35 + fw.x, edge)) - 0.13 * band(edge, 0.35, 0.65, fw.x);
+  float belt = mod(q.y - 1.5, size.y * 4.0);
+  stone *= 1.0 + 0.12 * band(belt, 0.02, 0.45, fw.y) - 0.26 * band(belt, size.y * 4.0 - 0.4, size.y * 4.0, fw.y);
+  stone *= 1.0 - 0.16 * band(f.x, 0.27, 0.73, px.x) * band(f.y, 0.08, 0.19, px.y);
   vec3 glass = mix(vec3(0.05, 0.06, 0.08), vec3(0.30, 0.38, 0.46), 0.6 * tone);
-  vec3 detail = mix(mix(diffuseColor.rgb, vec3(0.7, 0.68, 0.64), opening * 0.6), glass, win);
+  glass = mix(glass, vec3(0.5, 0.48, 0.43), step(0.82, fract(tone * 7.7)) * 0.6);
+  // The window lies back in the wall: shadow of its head and of the jamb towards the sun.
+  float sunN = dot(skySunDirection, vGridNormal);
+  float drop = sunN > 0.05 ? min(skySunDirection.y / sunN * 0.35, 1.2) : 0.5;
+  glass *= 1.0 - 0.5 * (1.0 - smoothstep(drop - fw.y, drop + fw.y, (0.8 - f.y) * size.y));
+  float bars = max(band(f.x, 0.49, 0.51, px.x), band(f.y, 0.51, 0.53, px.y));
+  glass = mix(glass, vec3(0.7, 0.68, 0.64), bars * 0.7);
+  vec3 detail = mix(mix(stone, mix(stone, vec3(0.78, 0.76, 0.71), 0.45), opening), glass, win);
   diffuseColor.rgb = mix(mix(diffuseColor.rgb, glass, 0.18), detail, vis);
-  glassPart = mix(0.15, win, vis);
+  glassPart = mix(0.15, win * (1.0 - bars), vis);
   glassTone = tone * vis;`;
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
@@ -394,5 +428,5 @@ ${body}
       .replace('#include <opaque_fragment>', mirrorBody('glassPart', 'glassTone', kind === 'glass' ? 0.32 : 0.12, 'vGridPos', 'vGridNormal'));
     Object.assign(shader.uniforms, glassSkyUniforms());
   };
-  material.customProgramCacheKey = () => `wall-grid-v4-${kind}`;
+  material.customProgramCacheKey = () => `wall-grid-v5-${kind}`;
 }

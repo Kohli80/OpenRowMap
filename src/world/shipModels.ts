@@ -17,7 +17,7 @@ const SKIN = C(0xd2a07c);
 const PANES = [GLASS, C(0x2a343a), C(0x1a242d), C(0x353a39), GLASS];
 
 /** Shape of a hull along its length; t runs from 0 at the stern to 1 at the bow. */
-interface Hull {
+export interface Hull {
   length: number;
   beam: number;
   /** Deck edge above the water. */
@@ -39,15 +39,15 @@ interface Hull {
 const ease = (x: number, power: number) => Math.max(0, 1 - Math.max(0, x) ** power) ** (1 / power);
 
 /** Half width at the deck. */
-function halfBeam(h: Hull, t: number): number {
+export function halfBeam(h: Hull, t: number): number {
   const s = t < h.stern ? h.transom + (1 - h.transom) * ease(1 - t / h.stern, 2.2) : t > 1 - h.bow ? h.stem + (1 - h.stem) * ease((t - 1 + h.bow) / h.bow, h.round) : 1;
   return (h.beam / 2) * s;
 }
 
 /** Stations along the hull, closer together at the ends, where it curves. */
-const STATIONS = [0, 0.01, 0.025, 0.05, 0.08, 0.12, 0.18, 0.3, 0.5, 0.7, 0.78, 0.84, 0.88, 0.91, 0.94, 0.96, 0.975, 0.988, 0.996, 1];
+const STATION_LIST = [0, 0.01, 0.025, 0.05, 0.08, 0.12, 0.18, 0.3, 0.5, 0.7, 0.78, 0.84, 0.88, 0.91, 0.94, 0.96, 0.975, 0.988, 0.996, 1];
 
-function appendHull(m: Mesher, h: Hull, deckColor: THREE.Color): void {
+export function appendHull(m: Mesher, h: Hull, deckColor: THREE.Color, STATIONS: readonly number[] = STATION_LIST): void {
   const z = (t: number, up: number) => (t - 0.5) * h.length - (t > 0.9 ? ((t - 0.9) / 0.1) * h.length * 0.022 * h.flare * (1 - up) : 0);
   const point = (side: number, t: number, up: number): Vec3 => {
     const bow = Math.max(0, (t - 1 + h.bow) / h.bow);
@@ -87,7 +87,7 @@ function appendHull(m: Mesher, h: Hull, deckColor: THREE.Color): void {
 }
 
 /** Parts placed by their middle along the ship. */
-class Fitter {
+export class Fitter {
   constructor(readonly m: Mesher) {}
   box(z: number, length: number, width: number, y0: number, y1: number, color: THREE.Color, x = 0): void {
     this.m.box(x, z, 0, 1, length, width, y0, y1, color);
@@ -184,6 +184,10 @@ class Fitter {
     m.lathe(x, z, y + hip + 0.58, [[0, 0.04], [0.06, 0.085], [0.13, 0.098], [0.2, 0.085]], 8, SKIN, 0, true);
     m.lathe(x - sin * 0.012, z - cos * 0.012, y + hip + 0.72, [[0, 0.106], [0.07, 0.1], [0.13, 0]], 8, C(hair), 0, true);
     m.surface = -1;
+  }
+  /** An open boat, bow to the front, its keel 0.6 m below y. */
+  boat(x: number, y: number, z: number, length: number, beam: number): void {
+    appendHull(shifted(this.m, x, y, z), { length, beam, stern: 0.35, bow: 0.5, transom: 0.4, stem: 0.05, round: 1.7, flare: 0.4, deck: () => 0.6, bands: [[1, C(0xdfe0dc)]] }, C(0x6d6250));
   }
   pole(x: number, z: number, y0: number, y1: number, r: number, color: THREE.Color): void {
     this.m.lathe(x, z, y0, [[0, r], [y1 - y0, r], [y1 - y0 + 0.001, 0]], 8, color, 0, true);

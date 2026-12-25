@@ -116,6 +116,10 @@ npm run build:route -- linz-ottensheim
 
 `npm run build:surfaces` creates `public/textures/surfaces.jpg`: eight photo-scanned surfaces (plaster, brick, concrete, stone, steel, sheet metal, wood, roof tiles) from [Poly Haven](https://polyhaven.com), released under CC0. Red and green hold the relief, blue the brightness, so walls, bridges and ships keep their own colours. The list is in [src/world/surfaceList.ts](src/world/surfaceList.ts), the shader in `src/world/surfaces.ts`; downloads are cached in `tools/build-surfaces/cache/`. Roof details (`src/world/roofDetails.ts`) and bridge railings are drawn only nearby and not in the water's mirror (`src/world/fineDetail.ts`).
 
+### Traffic
+
+Cars, buses, lorries, trains, trams and people cross the bridges on both routes (`src/world/bridgeTraffic.ts`). What runs over a bridge follows from its name and width. Along the Thames, lamps stand on the embankment wall and people walk behind it (`src/world/quay.ts`).
+
 ### City route: the Thames in London
 
 `london-thames` runs 4.1 km from 100 m before Westminster Bridge to 100 m after Tower Bridge, under eleven bridges. It has its own build, because the sights matter more here than the landscape and there is no laser scan or free aerial photo in it:
@@ -129,6 +133,7 @@ npm run build:city -- london-thames
 - **Curved towers:** OSM maps them as piles of slices. The app joins at least four matching slices to one smooth skin (`src/world/loft.ts`), for example One Blackfriars, 20 Fenchurch Street and City Hall. Wider steps count as terraces and stay. Steep glass roofs, as on the Shard, are drawn as facades. The Gherkin has a lattice of its own (`src/world/bullet.ts`).
 - **Surfaces:** `surfaces` in the definition chooses the walls of a building by OSM id: `gothic`, `classic` (two storeys of pilasters and arched windows, St Paul's) or `plain`.
 - **Own models:** the bridges (`src/world/cityBridges.ts`) and the London Eye (`src/world/wheel.ts`). Piers stand where OSM maps them, else at even spans.
+- **HMS Belfast:** the app replaces the boxes of the map with its own model in the same places (`src/world/belfast.ts`).
 - **Ground:** a picture drawn from OSM (roads, parks, squares, roofs), not a photo. Embankment walls replace stones and reeds.
 - **Simplified:** the tidal Thames has one fixed level (2.2 m above sea level). Bridge deck heights are estimates. Building heights without a tag are guessed from the building type. Facades are generic windows, not the real ones.
 

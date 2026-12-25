@@ -6,7 +6,8 @@ import { setBankWaterLevel } from './meadow';
 import { CURRENT, DRIPS, DRIP_INTERVAL, PUSH_SPEED, RippleField, flowAt, wakeSpeed } from './ripples';
 import { buildBuildings } from './buildings';
 import { buildParts } from './parts';
-import { buildQuay } from './quay';
+import { buildPromenade, buildQuay, promenades } from './quay';
+import { buildBridgeTraffic } from './bridgeTraffic';
 import { buildCrossings } from './crossings';
 import { FINE_LAYER } from './fineDetail';
 import { buildLandmarks } from './landmarks';
@@ -140,7 +141,9 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
   const quay = route.meta.banks?.kind === 'quay' ? route.meta.banks : undefined;
   const bank = quay ? undefined : buildBank(route, terrain.heightAt);
   if (bank) scene.add(bank.group);
-  if (quay) scene.add(buildQuay(route, quay.top, terrain.heightAt));
+  if (quay) scene.add(buildQuay(route, quay.top, terrain.heightAt), buildPromenade(promenades(route.water, 0.3), quay.top));
+  const traffic = buildBridgeTraffic(route.crossings, !!quay, quay ? promenades(route.water, 3) : [], quay?.top);
+  scene.add(traffic.group);
   const boat = buildBoat(await rowerModel);
   scene.add(boat.group);
   const ships = buildShips(route);
@@ -249,6 +252,7 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
       water.setShips(ships.update(dt, distance, time));
       birds.update(pose.x, pose.z, pose.y, pose.dirX, pose.dirZ, dt, time);
       cyclists.update(pose.x, pose.z, time);
+      traffic.update(pose.x, pose.z, time);
       landmarks.update(time, pose.x, pose.z);
       bank?.update(pose.x, pose.z, time);
       // Far below, so the ground shows no riprap in a city.
