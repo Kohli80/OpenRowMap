@@ -21,6 +21,7 @@ import { StrokeAnimator } from './strokeAnimator';
 import { OrthoStreamer, loadImageTexture } from './orthoStreamer';
 import { QUALITY_SETTINGS, type QualityLevel } from './quality';
 import { BASE_FOG, HORIZON_COLOR, SUN_DIRECTION, conditions, installHaze, setMoodColours, type LightMood, type Weather } from './atmosphere';
+import { buildAnimals } from './animals';
 import { buildBirds } from './birds';
 import { loadSurfaces, setSurfaceWater } from './surfaces';
 import { buildCyclists } from './cyclists';
@@ -174,7 +175,8 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
   const ships = buildShips(route);
   const birds = buildBirds(route);
   const cyclists = buildCyclists(route.cyclePaths, terrain.heightAt);
-  scene.add(ships.group, birds.group, cyclists.group);
+  const animals = buildAnimals(route, quay ? promenades(route.water, 4.6) : route.cyclePaths, quay ? () => quay.top : terrain.heightAt);
+  scene.add(ships.group, birds.group, cyclists.group, animals.group);
   for (const g of [boat.group, ships.group]) {
     g.traverse((o) => {
       if (o instanceof THREE.Mesh) o.castShadow = o.receiveShadow = true;
@@ -284,8 +286,10 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
           });
         }
       }
+      const underWay = ships.update(dt, distance, time);
+      animals.update(pose.x, pose.z, dirX, dirZ, dt, time, underWay, (x, z, strength) => ripples.add({ kind: 'catch', x, z, start: time, strength, shaftX: 1, shaftZ: 0, pushX: 0, pushZ: 0 }));
       water.setRipples(ripples.live(time), time);
-      water.setShips(ships.update(dt, distance, time));
+      water.setShips(underWay);
       birds.update(pose.x, pose.z, pose.y, pose.dirX, pose.dirZ, dt, time);
       cyclists.update(pose.x, pose.z, time);
       traffic.update(pose.x, pose.z, time);

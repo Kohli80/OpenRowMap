@@ -6,6 +6,7 @@ import { decodeParts, type Crossing, type RouteMeta } from '../src/route/routeFo
 import { BELFAST, belfastModel, isBelfast } from '../src/world/belfast';
 import { VEHICLES, VEHICLE_LENGTH, buildBridgeTraffic, joinPieces, lanesOf, sampleTrack, vehicleModel } from '../src/world/bridgeTraffic';
 import { toLine } from '../src/world/cyclists';
+import { detailedModels } from '../src/world/vehicleModels';
 import { promenades } from '../src/world/quay';
 
 const crossings = (route: string): Crossing[] => {
@@ -59,6 +60,21 @@ describe('bridge traffic (add-bridge-life)', () => {
       expect(max.z - min.z).toBeLessThan(VEHICLE_LENGTH[kind] + 0.75);
       expect(g.index!.count / 3).toBeLessThan(700);
     }
+  });
+
+  it('draws the detailed vehicles as large as the simple ones', () => {
+    const size = (g: THREE.BufferGeometry) => new THREE.Box3().setFromBufferAttribute(g.getAttribute('position') as THREE.BufferAttribute);
+    const wrong: string[] = [];
+    for (const city of [false, true]) for (const kind of ['car', 'van', 'bus', 'doubleDecker', 'lorry'] as const) {
+      detailedModels(kind, city).forEach((m, i) => {
+        const g = m.geometry();
+        const [near, far] = [size(g), size(vehicleModel(kind).geometry())];
+        const triangles = g.index!.count / 3;
+        const [d, e] = [near.getSize(new THREE.Vector3()), far.getSize(new THREE.Vector3())];
+        if (Math.abs(near.min.y) > 0.02 || Math.abs(d.z - e.z) > 0.5 || Math.abs(d.y - e.y) > 0.42 || d.x < e.x - 0.05 || d.x > e.x + 0.6 || triangles > 2600) wrong.push(`${kind} ${i} ${city}: ${d.toArray().map((v) => v.toFixed(2))} against ${e.toArray().map((v) => v.toFixed(2))}, ${near.min.y}, ${triangles}`);
+      });
+    }
+    expect(wrong).toEqual([]);
   });
 
   it('shows traffic near a bridge and none far away', () => {

@@ -1,10 +1,12 @@
 import * as THREE from 'three';
 import { bridgeUse, leadWidth, type BridgeUse } from '../route/bridgeUse';
 import type { Crossing, Street } from '../route/routeFormat';
+import { GLASS_SKY_GLSL, glassSkyUniforms } from './atmosphere';
 import { pointOnLine, toLine } from './cyclists';
 import { FINE_LAYER } from './fineDetail';
 import { Mesher, type Vec3 } from './mesher';
 import { layStreet, streetWidth, type Lane3D } from './streets';
+import { detailedModels, type Detailed } from './vehicleModels';
 
 // Cars, buses, lorries, trains and people on the bridges (add-bridge-life). Everything runs by the clock alone, in
 // lanes of one speed each, so nothing collides and nothing has to be stored.
@@ -18,6 +20,12 @@ const CAPACITY: Record<Vehicle, number> = { car: 700, van: 200, bus: 60, doubleD
 /** Distance from the boat up to which each kind is drawn, metres; it fades away over the last part (FADE_SHARE). */
 const RANGE: Record<Vehicle, number> = { car: 1000, van: 1100, bus: 1400, doubleDecker: 1400, lorry: 1400, carriage: 1600, tram: 1500, walker: 380 };
 const FADE_SHARE = 0.15;
+/** Up to this distance road vehicles are drawn in full detail, metres; there are at most NEAR_CAPACITY of each model. */
+const NEAR = 190;
+const NEAR_CAPACITY = 60;
+const DETAILED: readonly Detailed[] = ['car', 'van', 'bus', 'doubleDecker', 'lorry'];
+/** Colour of a London cab. */
+const CAB = 0x111214;
 /** At the ends of its way everything fades in and out over this length, metres. */
 const FADE_IN = 45;
 const FADE_IN_WALKER = 12;
@@ -110,7 +118,7 @@ export function lanesOf(use: BridgeUse, width: number, length: number, seed: num
         for (let at = 0; at < loop - 26; ) {
           const r = random();
           const kind: Vehicle = city ? (outer && r < 0.2 ? 'doubleDecker' : r < 0.42 ? 'van' : r < 0.46 && outer ? 'lorry' : 'car') : outer && r < 0.13 ? 'lorry' : outer && r < 0.2 ? 'bus' : r < 0.32 ? 'van' : 'car';
-          const color = kind === 'doubleDecker' ? 0xc4161c : kind === 'bus' ? 0xe9e4d2 : kind === 'van' ? 0xf0f0ec : city && kind === 'car' && r > 0.82 ? 0x111214 : PAINT[Math.floor(random() * PAINT.length)];
+          const color = kind === 'doubleDecker' ? 0xc4161c : kind === 'bus' ? 0xe9e4d2 : kind === 'van' ? 0xf0f0ec : city && kind === 'car' && r > 0.82 ? CAB : PAINT[Math.floor(random() * PAINT.length)];
           at += VEHICLE_LENGTH[kind] / 2;
           items.push({ at, kind, color });
           at += VEHICLE_LENGTH[kind] / 2 + 7 + random() * random() * 75;
@@ -164,7 +172,7 @@ export function streetLanes(s: Pick<Street, 'rank' | 'oneway' | 'lanes'>, length
     for (let at = random() * gap; at < loop - 24; ) {
       const r = random();
       const kind: Vehicle = s.rank === 0 ? (r < 0.15 ? 'van' : 'car') : r < 0.05 ? (city ? 'doubleDecker' : 'bus') : r < 0.12 ? 'lorry' : r < 0.26 ? 'van' : 'car';
-      const color = kind === 'doubleDecker' ? 0xc4161c : kind === 'bus' ? 0xe9e4d2 : kind === 'van' ? 0xf0f0ec : city && kind === 'car' && r > 0.85 ? 0x111214 : PAINT[Math.floor(random() * PAINT.length)];
+      const color = kind === 'doubleDecker' ? 0xc4161c : kind === 'bus' ? 0xe9e4d2 : kind === 'van' ? 0xf0f0ec : city && kind === 'car' && r > 0.85 ? CAB : PAINT[Math.floor(random() * PAINT.length)];
       at += VEHICLE_LENGTH[kind] / 2;
       items.push({ at, kind, color });
       // Gaps vary a lot, as on real roads, but never fall below a safe one.
@@ -212,7 +220,7 @@ function endPane(m: Mesher, z: number, dir: number, half: number, y0: number, y1
   m.face([[-half, y0, z + dir * 0.02], [half, y0, z + dir * 0.02], [half, y1, z + dir * 0.02], [-half, y1, z + dir * 0.02]], [0, 0, dir], color);
 }
 
-/** Model of a kind, front at +z, wheels on y = 0; white parts take the colour of the single vehicle. */
+/** Simple model of a kind for the distance, front at +z, wheels on y = 0; white parts take the colour of the single vehicle. */
 export function vehicleModel(kind: Vehicle): Mesher {
   const m = new Mesher();
   const L = VEHICLE_LENGTH[kind];
@@ -338,17 +346,35 @@ export function bridgeRoads(crossings: readonly Crossing[], groundAt: (x: number
   });
 }
 
-/** Lets instances fade away in a fine pattern of dots, by their attribute `fade`. */
-function addFade(material: THREE.Material): void {
+/**
+ * Material of all traffic. Only the white parts of a model take the colour of the single vehicle, so rims, lamps and
+ * plates keep theirs. Instances fade away in a fine pattern of dots, by their attribute `fade`; with `gloss` panes and
+ * paint mirror the sky.
+ */
+export function trafficMaterial(gloss: boolean): THREE.MeshPhongMaterial {
+  const material = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 60, specular: gloss ? 0x3a3f44 : 0x101010 });
   material.onBeforeCompile = (shader) => {
+    if (gloss) Object.assign(shader.uniforms, glassSkyUniforms());
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float fade;\nvarying float vFade;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFade = fade;');
+      .replace('#include <common>', '#include <common>\nattribute float fade;\nvarying float vFade;\nvarying float vShine;\nvarying vec3 vTrafficPos;')
+      .replace('#include <color_vertex>', `vColor = vec4(min(color.r, min(color.g, color.b)) > 0.999 ? instanceColor.rgb : color, 1.0);
+vShine = distance(color, vec3(${GLASS.r.toFixed(5)}, ${GLASS.g.toFixed(5)}, ${GLASS.b.toFixed(5)})) < 0.002 ? 1.0 : color.r > 0.999 ? 0.4 : 0.0;`)
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFade = fade;\nvTrafficPos = (modelMatrix * instanceMatrix * vec4(position, 1.0)).xyz;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vFade;')
-      .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (vFade < fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))) + 0.004) discard;');
+      .replace('#include <common>', `#include <common>\nvarying float vFade;\nvarying float vShine;\nvarying vec3 vTrafficPos;${gloss ? GLASS_SKY_GLSL : ''}`)
+      .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n// Only while fading: at full strength not a single dot may be missing.\nif (vFade < 0.995 && vFade < fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))) + 0.004) discard;');
+    if (!gloss) return;
+    shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `if (vShine > 0.01) {
+  vec3 worldN = normalize(vec3(vec4(normal, 0.0) * viewMatrix));
+  vec3 toEye = normalize(cameraPosition - vTrafficPos);
+  float f0 = vShine > 0.7 ? 0.12 : 0.03;
+  float shine = f0 + (1.0 - f0) * pow(1.0 - clamp(dot(toEye, worldN), 0.0, 1.0), 5.0) * min(1.0, vShine * 1.4);
+  outgoingLight = mix(outgoingLight, glassSky(reflect(-toEye, worldN)), shine);
+}
+#include <opaque_fragment>`);
   };
-  material.customProgramCacheKey = () => 'traffic-fade';
+  material.customProgramCacheKey = () => `traffic-${gloss}`;
+  return material;
 }
 
 /** `walks` are lines on the ground, such as an embankment, with people strolling along them at height `walkY`. */
@@ -376,22 +402,29 @@ export function buildBridgeTraffic(crossings: readonly Crossing[], city: boolean
     return b;
   });
   const tracks = roads.map(({ line, heights }) => sampleTrack(line, heights));
-  const material = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 60, specular: 0x3a3f44 });
-  addFade(material);
-  const fades = {} as Record<Vehicle, THREE.InstancedBufferAttribute>;
-  const meshes = {} as Record<Vehicle, THREE.InstancedMesh>;
-  for (const kind of VEHICLES) {
-    const mesh = new THREE.InstancedMesh(vehicleModel(kind).geometry(), material, CAPACITY[kind]);
-    fades[kind] = new THREE.InstancedBufferAttribute(new Float32Array(CAPACITY[kind]), 1).setUsage(THREE.DynamicDrawUsage);
-    mesh.geometry.setAttribute('fade', fades[kind]);
+  const [shiny, dull] = [trafficMaterial(true), trafficMaterial(false)];
+  const fleet = (kind: Vehicle, geometry: THREE.BufferGeometry, capacity: number, material = shiny) => {
+    const mesh = new THREE.InstancedMesh(geometry, material, capacity);
+    mesh.name = kind;
+    const fade = new THREE.InstancedBufferAttribute(new Float32Array(capacity), 1).setUsage(THREE.DynamicDrawUsage);
+    geometry.setAttribute('fade', fade);
     mesh.count = 0;
     mesh.frustumCulled = false;
     // Not in the water's mirror: small and high above it.
     mesh.layers.set(FINE_LAYER);
     mesh.setColorAt(0, new THREE.Color());
-    meshes[kind] = mesh;
     group.add(mesh);
-  }
+    return { mesh, fade, capacity, count: 0 };
+  };
+  const far = Object.fromEntries(VEHICLES.map((k) => [k, fleet(k, vehicleModel(k).geometry(), CAPACITY[k], k === 'walker' ? dull : shiny)])) as Record<Vehicle, ReturnType<typeof fleet>>;
+  const near: Partial<Record<Vehicle, Array<ReturnType<typeof fleet>>>> = Object.fromEntries(DETAILED.filter((k) => k !== (city ? 'bus' : 'doubleDecker')).map((k) => [k, detailedModels(k, city).map((m) => fleet(k, m.geometry(), NEAR_CAPACITY))]));
+  const fleets = [...Object.values(far), ...Object.values(near).flat()];
+  /** Close by the detailed model: cabs are cabs, other cars of three makes, always the same for the same car. */
+  const fleetOf = (kind: Vehicle, paint: number, seed: number, distance: number) => {
+    const models = distance < NEAR ? near[kind] : undefined;
+    const choice = models && (models.length === 1 ? models[0] : paint === CAB && models.length > 3 ? models[3] : models[Math.floor(seed) % 3]);
+    return choice && choice.count < choice.capacity ? choice : far[kind];
+  };
   const color = new THREE.Color();
   const matrix = new THREE.Matrix4();
   const quat = new THREE.Quaternion();
@@ -400,7 +433,7 @@ export function buildBridgeTraffic(crossings: readonly Crossing[], city: boolean
   return {
     group,
     update(x, z, time) {
-      const count = Object.fromEntries(VEHICLES.map((k) => [k, 0])) as Record<Vehicle, number>;
+      for (const f of fleets) f.count = 0;
       here.set(x, z);
       roads.forEach(({ line, lanes, from, to, half }, r) => {
         const track = tracks[r];
@@ -408,8 +441,6 @@ export function buildBridgeTraffic(crossings: readonly Crossing[], city: boolean
         for (const lane of lanes) {
           if (!lane.items.length || away > (lane.items[0].kind === 'walker' ? RANGE.walker : RANGE.carriage)) continue;
           for (const item of lane.items) {
-            const n = count[item.kind];
-            if (n >= CAPACITY[item.kind]) continue;
             const d = (((item.at + lane.speed * time) % lane.loop) + lane.loop) % lane.loop;
             const inside = Math.min(d, line.length - d) - VEHICLE_LENGTH[item.kind] / 2;
             if (inside < 0) continue;
@@ -418,8 +449,11 @@ export function buildBridgeTraffic(crossings: readonly Crossing[], city: boolean
             const t = d / SAMPLE - e / 5;
             const px = track[e] + (track[e + 5] - track[e]) * t;
             const pz = track[e + 1] + (track[e + 6] - track[e + 1]) * t;
-            const far = Math.hypot(px - x, pz - z) / RANGE[item.kind];
-            if (far >= 1) continue;
+            const distance = Math.hypot(px - x, pz - z);
+            const share = distance / RANGE[item.kind];
+            if (share >= 1) continue;
+            const f = fleetOf(item.kind, item.color, item.at * 7, distance);
+            if (f.count >= f.capacity) continue;
             const y = track[e + 2] + (track[e + 7] - track[e + 2]) * t;
             // Direction turns evenly from sample to sample, so nothing jumps sideways at a kink of the road.
             const [tx, tz] = [track[e + 3] + (track[e + 8] - track[e + 3]) * t, track[e + 4] + (track[e + 9] - track[e + 4]) * t];
@@ -427,25 +461,24 @@ export function buildBridgeTraffic(crossings: readonly Crossing[], city: boolean
             const [dx, dz] = [tx / norm, tz / norm];
             const s = Math.sign(lane.speed);
             euler.set(-Math.atan((track[e + 7] - track[e + 2]) / SAMPLE) * s, Math.atan2(dx * s, dz * s), 0);
-            const fade = Math.min(1, inside / (item.kind === 'walker' ? FADE_IN_WALKER : FADE_IN), (1 - far) / FADE_SHARE);
+            const fade = Math.min(1, inside / (item.kind === 'walker' ? FADE_IN_WALKER : FADE_IN), (1 - share) / FADE_SHARE);
             // Off the bridge the lanes keep to the road.
             const off = Math.min(1, Math.max(from - d, d - to, 0) / NARROWING);
             const offset = lane.offset + (Math.max(-half, Math.min(half, lane.offset)) - lane.offset) * off;
             matrix.compose(pos.set(px - dz * offset, y + 0.02 + (item.kind === 'walker' ? 0.03 * Math.abs(Math.sin(d * 4.4)) : 0), pz + dx * offset), quat.setFromEuler(euler), size);
-            fades[item.kind].setX(n, fade);
-            meshes[item.kind].setMatrixAt(n, matrix);
-            meshes[item.kind].setColorAt(n, color.set(item.color));
-            count[item.kind]++;
+            f.fade.setX(f.count, fade);
+            f.mesh.setMatrixAt(f.count, matrix);
+            f.mesh.setColorAt(f.count, color.set(item.color));
+            f.count++;
           }
         }
       });
-      for (const kind of VEHICLES) {
-        const mesh = meshes[kind];
-        mesh.count = count[kind];
+      for (const { mesh, fade, count } of fleets) {
+        mesh.count = count;
         mesh.visible = mesh.count > 0;
         mesh.instanceMatrix.needsUpdate = true;
         mesh.instanceColor!.needsUpdate = true;
-        fades[kind].needsUpdate = true;
+        fade.needsUpdate = true;
       }
     },
   };

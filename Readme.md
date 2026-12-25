@@ -129,7 +129,7 @@ npm run build:route -- linz-ottensheim
 
 ### Traffic
 
-Cars, buses, lorries, trains, trams and people cross the bridges on both routes (`src/world/bridgeTraffic.ts`). What runs over a bridge follows from OpenStreetMap on the Danube and from its name and width on the Thames (`src/route/bridgeUse.ts`). The way goes on beyond the bridge along the real road or track (700 m on the Danube, 380 m in London, 45 m into tunnels), and vehicles fade in and out at its ends.
+Cars, buses, lorries, trains, trams and people cross the bridges on both routes (`src/world/bridgeTraffic.ts`). What runs over a bridge follows from OpenStreetMap on the Danube and from its name and width on the Thames (`src/route/bridgeUse.ts`). The way goes on beyond the bridge along the real road or track (700 m on the Danube, 380 m in London, 45 m into tunnels), and vehicles fade in and out at its ends. Within 190 m of the boat the vehicles are drawn from detailed models (`src/world/vehicleModels.ts`), further away from simple ones.
 
 Streets on both banks come from OpenStreetMap (`streets.json`, drawn by `src/world/streets.ts`): main roads within 520 m of the rowing path, through streets within 420 m, side streets within 230 m. Their traffic is typical for the rank of the street, not counted.
 
@@ -177,6 +177,8 @@ The start screen also offers the light: **Morgen** (mist over the water), **Mitt
 And it offers the weather (**Wetter**), which goes with every light: **Klar**, **Leichter Nebel** and **Regen**. It is remembered as well.
 
 On the river the boat meets a barge and is overtaken by an excursion ship and a motorboat. Ships keep to their own lanes at least 8 m from the boat's centre line, and under bridges they stay inside the 25 m that are free of piers. Where the boat's arch is narrow, the Thames cruiser takes another one. Swans, gulls and cyclists are decoration as well; nothing of this affects the session.
+
+Ducks, cormorants and people with dogs live along both routes, grey herons on the Danube (`src/world/animals.ts`). Two guests are rare and dive when the boat comes close: a beaver on the Danube at 4.9, 8.1 and 11.6 km, a seal on the Thames at 1.5 and 3.2 km.
 
 If the browser cannot use Bluetooth (no Web Bluetooth, not HTTPS/localhost, Bluetooth off), the connect button is disabled with an explanation, and the simulation is still available.
 

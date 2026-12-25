@@ -117,11 +117,12 @@ describe('traffic beyond the bridges (raise-bridges)', () => {
 
   it('fades vehicles in and out instead of letting them pop up', () => {
     const t = buildBridgeTraffic(json<Crossing[]>('london-thames', 'crossings'), true, [], 0, undefined, json<Street[]>('london-thames', 'streets'));
-    const cars = t.group.children[0] as THREE.InstancedMesh;
+    // The simple cars and the detailed ones nearby: going from one to the other must not lose any.
+    const makes = t.group.children.filter((c) => c.name === 'car') as THREE.InstancedMesh[];
+    expect(makes.length).toBe(5);
     const state = (time: number) => {
       t.update(0, 0, time);
-      const fade = cars.geometry.getAttribute('fade');
-      return Array.from({ length: cars.count }, (_, i) => ({ x: cars.instanceMatrix.array[i * 16 + 12], z: cars.instanceMatrix.array[i * 16 + 14], fade: fade.getX(i) }));
+      return makes.flatMap((cars) => Array.from({ length: cars.count }, (_, i) => ({ x: cars.instanceMatrix.array[i * 16 + 12], z: cars.instanceMatrix.array[i * 16 + 14], fade: cars.geometry.getAttribute('fade').getX(i) })));
     };
     let last = state(100);
     expect(last.length).toBeGreaterThan(50);

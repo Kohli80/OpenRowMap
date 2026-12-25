@@ -86,6 +86,23 @@ export function appendHull(m: Mesher, h: Hull, deckColor: THREE.Color, STATIONS:
   }
 }
 
+/** Capitals as strokes in a unit square: from (a, b) to (c, d), up and to the right. */
+const LETTERS: Record<string, Array<[number, number, number, number]>> = {
+  A: [[0, 0, 0.5, 1], [0.5, 1, 1, 0], [0.2, 0.36, 0.8, 0.36]],
+  D: [[0, 0, 0, 1], [0, 1, 0.65, 1], [0.65, 1, 1, 0.7], [1, 0.7, 1, 0.3], [1, 0.3, 0.65, 0], [0.65, 0, 0, 0]],
+  E: [[0, 0, 0, 1], [0, 1, 1, 1], [0, 0.52, 0.8, 0.52], [0, 0, 1, 0]],
+  H: [[0, 0, 0, 1], [1, 0, 1, 1], [0, 0.5, 1, 0.5]],
+  I: [[0.5, 0, 0.5, 1]],
+  L: [[0, 0, 0, 1], [0, 0, 1, 0]],
+  M: [[0, 0, 0, 1], [0, 1, 0.5, 0.4], [0.5, 0.4, 1, 1], [1, 1, 1, 0]],
+  N: [[0, 0, 0, 1], [0, 1, 1, 0], [1, 0, 1, 1]],
+  O: [[0.3, 0, 0, 0.3], [0, 0.3, 0, 0.7], [0, 0.7, 0.3, 1], [0.3, 1, 0.7, 1], [0.7, 1, 1, 0.7], [1, 0.7, 1, 0.3], [1, 0.3, 0.7, 0], [0.7, 0, 0.3, 0]],
+  S: [[0, 0.05, 0.75, 0], [0.75, 0, 1, 0.27], [1, 0.27, 0.8, 0.5], [0.8, 0.5, 0.2, 0.54], [0.2, 0.54, 0, 0.76], [0, 0.76, 0.25, 1], [0.25, 1, 1, 0.95]],
+  T: [[0.5, 0, 0.5, 1], [0, 1, 1, 1]],
+  U: [[0, 1, 0, 0.3], [0, 0.3, 0.3, 0], [0.3, 0, 0.7, 0], [0.7, 0, 1, 0.3], [1, 0.3, 1, 1]],
+  Z: [[0, 1, 1, 1], [1, 1, 0, 0], [0, 0, 1, 0]],
+};
+
 /** Parts placed by their middle along the ship. */
 export class Fitter {
   constructor(readonly m: Mesher) {}
@@ -192,6 +209,46 @@ export class Fitter {
   pole(x: number, z: number, y0: number, y1: number, r: number, color: THREE.Color): void {
     this.m.lathe(x, z, y0, [[0, r], [y1 - y0, r], [y1 - y0 + 0.001, 0]], 8, color, 0, true);
   }
+  /** A name on both sides, readable from outside, in capitals `size` high from the middle z. */
+  name(text: string, x: number, y: number, z: number, size: number, color: THREE.Color): void {
+    const [wide, thick] = [size * 0.6, size * 0.075];
+    const start = -((text.length * wide * 1.4 - wide * 0.4) / 2);
+    for (const s of [-1, 1]) [...text].forEach((letter, i) => {
+      for (const [a, b, c, d] of LETTERS[letter] ?? []) {
+        // Seen from outside, the bow lies to the right on the starboard side (-x) and to the left on the other.
+        const at = (u: number, v: number): Vec3 => [s * x, y + v * size, z - s * (start + i * wide * 1.4 + u * wide)];
+        const l = Math.hypot((c - a) * wide, (d - b) * size);
+        const [nu, nv] = [(-(d - b) * size * thick) / l / wide, ((c - a) * wide * thick) / l / size];
+        this.m.face([at(a - nu, b - nv), at(c - nu, d - nv), at(c + nu, d + nv), at(a + nu, b + nv)], [s, 0, 0], color);
+      }
+    });
+  }
+  /** Side lights in their dark boxes: green to starboard (-x), red to port. */
+  sideLights(x: number, y: number, z: number, size: number): void {
+    for (const s of [-1, 1]) {
+      this.box(z, size * 2, size * 0.5, y, y + size * 1.1, DARK, s * x);
+      this.box(z + size * 0.3, size * 0.7, size * 0.5, y + size * 0.2, y + size * 0.85, s > 0 ? C(0xd8231c) : C(0x18a558), s * (x + size * 0.2));
+    }
+  }
+  /** Coil of rope lying on a deck. */
+  coil(x: number, y: number, z: number, r: number): void {
+    for (const [k, q] of [r, r * 0.92, r * 0.8].entries()) this.m.lathe(x, z, y + k * 0.05, [[0, q], [0.03, q + 0.03], [0.06, q], [0.061, r * 0.45]], 12, C(k % 2 ? 0xb8a47c : 0xcdb98f), 0, true);
+  }
+  /** Lifebuoy hanging on a wall or railing: orange ring with four white bands. */
+  buoy(x: number, y: number, z: number, side: number, r = 0.36): void {
+    const n = 16;
+    const p = (i: number, q: number, out: number): Vec3 => [x + side * out, y + q * Math.sin((i / n) * 2 * Math.PI), z + q * Math.cos((i / n) * 2 * Math.PI)];
+    for (let i = 0; i < n; i++) {
+      const c = i % 4 === 0 ? WHITE : C(0xd8542a);
+      this.m.face([p(i, r * 0.78, 0.09), p(i + 1, r * 0.78, 0.09), p(i + 1, r, 0.02), p(i, r, 0.02)], [side, 0, 0], c);
+      this.m.face([p(i, r * 0.56, 0.02), p(i + 1, r * 0.56, 0.02), p(i + 1, r * 0.78, 0.09), p(i, r * 0.78, 0.09)], [side, 0, 0], c);
+    }
+  }
+  /** Radar: a slim bar on its drive. */
+  radar(y: number, z: number, wide: number): void {
+    this.box(z, 0.3, 0.3, y, y + 0.16, WHITE);
+    this.m.beam([-wide / 2, y + 0.23, z - 0.12], [wide / 2, y + 0.23, z + 0.12], 0.12, C(0xe4e6e4));
+  }
   /** Flag of Austria on a leaning staff at the stern. */
   flag(z: number, y: number, size: number): void {
     this.m.beam([0, y, z], [0, y + 2.6 * size, z - 0.6 * size], 0.06, WHITE);
@@ -291,6 +348,55 @@ export function appendBarge(m: Mesher, L: number, B: number): void {
   m.beam([0, 2.6, front - 2.4], [0, 5, front - 5.8], 0.12, WHITE);
   m.beam([0, 6.2, front - 2.4], [0, 5, front - 5.8], 0.04, STEEL);
   f.flag(-h + 0.6, 1.9, 1.1);
+  // Name on the house, lifebuoys on the wheelhouse, side lights, radar, searchlight and horn.
+  f.name('DONAU', B * 0.41 + 0.03, 1.85, house + 1.2, 0.5, C(0x22364f));
+  for (const s of [-1, 1]) f.buoy(s * (B * 0.25 + 0.01), 4.5, bridge - 1, s, 0.3);
+  f.sideLights(B * 0.29, 6.55, bridge + 1.7, 0.24);
+  f.radar(6.95, bridge + 0.5, 2);
+  f.pole(0, bridge + 0.5, 6.5, 6.95, 0.06, WHITE);
+  for (const x of [-1.2, 1.2]) {
+    f.pole(x, bridge + 1.9, 6.5, 6.72, 0.03, STEEL);
+    f.box(bridge + 1.95, 0.24, 0.26, 6.7, 6.95, DARK, x);
+    f.box(bridge + 2.08, 0.03, 0.2, 6.73, 6.92, C(0xf5f1dc), x);
+  }
+  for (const x of [-1.8, 1.5]) m.beam([x, 6.5, bridge - 1.6], [x, 8, bridge - 1.75], 0.025, WHITE);
+  // Wipers, and the blue board that is folded out to pass on the other side.
+  for (const x of [-1, 0, 1]) m.beam([x, 4.98, bridge + 1.94], [x + 0.35, 5.7, bridge + 1.86], 0.03, DARK);
+  f.box(bridge + 0.2, 1.1, 0.05, 4.02, 4.85, C(0x1c5fae), -(B * 0.29 + 0.05));
+  // Outside stair from the side deck to the roof of the house.
+  for (const s of [-1, 1]) {
+    const x = s * (B * 0.41 + 0.28);
+    for (const d of [-0.2, 0.2]) m.beam([x + d, 1.7, house - 3.4], [x + d, 4.05, house - 4.6], 0.06, STEEL);
+    for (let i = 1; i < 9; i++) f.box(house - 3.4 - 0.133 * i, 0.16, 0.4, 1.68 + 0.262 * i, 1.72 + 0.262 * i, STEEL, x);
+  }
+  // Hatch crane that runs along the coaming, its rails, and handles on the covers.
+  for (const s of [-1, 1]) {
+    const x = s * (wide / 2 + 0.2);
+    m.beam([x, 2.1, z0], [x, 2.1, z1], 0.07, C(0x5d6664));
+    const at = z1 - 4.4;
+    for (const d of [-0.7, 0.7]) m.beam([x, 2.1, at + d], [x, 3.05, at + d * 0.5], 0.13, C(0xd9a51f));
+    m.beam([x, 3.05, at - 0.45], [x, 3.05, at + 0.45], 0.15, C(0xd9a51f));
+    for (let i = 0; i < n; i++) for (const d of [0.25, 0.75]) f.box(z0 + ((z1 - z0) * (i + d)) / n, 0.3, 0.05, 2.36, 2.42, C(0x6d7572), s * (wide / 2 - 0.4));
+  }
+  m.beam([-wide / 2 - 0.2, 3.12, z1 - 4.4], [wide / 2 + 0.2, 3.12, z1 - 4.4], 0.2, C(0xd9a51f));
+  // Draught marks at the bow and stern, ropes, gangway, boathooks, fire hose boxes.
+  for (const t of [0.14, 0.84]) for (let i = 0; i < 5; i++) for (const s of [-1, 1]) f.box((t - 0.5) * L, i % 2 ? 0.12 : 0.24, 0.02, 0.15 + i * 0.17, 0.2 + i * 0.17, WHITE, s * (halfBeam(hull, t) + 0.01));
+  for (const s of [-1, 1]) {
+    f.coil(s * 1.9, hull.deck(0.93), front - 1.3, 0.36);
+    f.coil(s * (B * 0.34), hull.deck(0.03), -h + L * 0.03, 0.32);
+    f.box(z0 + 9, 0.6, 0.28, 1.36, 1.95, C(0xb3312b), s * (wide / 2 + 0.32));
+  }
+  f.box(house + 13, 5, 0.5, 2.42, 2.5, C(0xa9adab), wide / 2 - 0.9);
+  for (let i = 0; i < 9; i++) f.box(house + 10.8 + i * 0.55, 0.05, 0.5, 2.5, 2.53, DARK, wide / 2 - 0.9);
+  // Lamps and wipers of the skipper's car, plants and a table behind the house.
+  for (const s of [-1, 1]) {
+    f.box(car + 2.1, 0.03, 0.32, 3.02, 3.18, C(0xf5f3e6), s * 0.62);
+    f.box(car - 2.1, 0.03, 0.32, 3.06, 3.22, C(0xa01515), s * 0.62);
+  }
+  for (const [x, z] of [[-2.7, 0.2], [-2.7, -0.6], [2.8, -3]]) {
+    f.box(house + z, 0.36, 0.36, 4, 4.3, C(0x9a5b3c), x);
+    m.lathe(x, house + z, 4.3, [[0, 0.16], [0.18, 0.28], [0.36, 0.2], [0.46, 0]], 7, C(0x47683a), 0, true);
+  }
 }
 
 /** Excursion ship: two decks with large panes, a sun deck with awning, wheelhouse at the front. */
@@ -379,11 +485,65 @@ export function appendCruiser(m: Mesher, L: number, B: number, low = false): voi
   for (const s of [-1, 1]) f.rail([0.8, 0.86, 0.91, 0.95, 0.98, 0.995].map((t) => edge(t, s)), 1, 1.3);
   for (const s of [-1, 1]) for (const z of [a + 4, b - 5]) {
     const x = s * (w + 0.08);
-    const disc = Array.from({ length: 12 }, (_, i): Vec3 => [x, sun + 0.55 + 0.36 * Math.sin((i / 6) * Math.PI), z + 0.36 * Math.cos((i / 6) * Math.PI)]);
-    m.face(disc, [s, 0, 0], C(0xd8542a));
-    m.face(disc.map(([, y, dz]): Vec3 => [x + s * 0.02, sun + 0.55 + (y - sun - 0.55) * 0.5, z + (dz - z) * 0.5]), [s, 0, 0], WHITE);
+    f.buoy(x, sun + 0.55, z, s);
   }
   f.flag(-h + 0.5, 1.4, 1.1);
+  // Name boards on the railing, side lights, radar, searchlight, horn, wipers.
+  f.box(b - 7.6, 3.4, 0.05, sun + 0.22, sun + 0.88, C(0x1d4066), w + 0.06);
+  f.box(b - 7.6, 3.4, 0.05, sun + 0.22, sun + 0.88, C(0x1d4066), -(w + 0.06));
+  f.name(low ? 'THAMES' : 'LINZ', w + 0.1, sun + 0.34, b - 7.6, 0.42, WHITE);
+  const top = 6.5 - sunk;
+  f.sideLights(B * 0.25 - 0.12, top, bridge + 1.35, 0.2);
+  if (!low) {
+    f.radar(6.95, bridge + 0.2, 1.5);
+    f.pole(0, bridge + 0.2, top, 6.95, 0.05, WHITE);
+    for (const x of [-0.8, 0.8]) f.box(bridge + 1.4, 0.2, 0.2, top, top + 0.24, DARK, x);
+    // Pennants from the mast to the bow.
+    const [from, to] = [[8.1, bridge - 0.5], [hull.deck(0.985) + 1.1, h - 0.6]];
+    for (let i = 0; i < 16; i++) {
+      const at = (t: number): Vec3 => [0, from[0] + (to[0] - from[0]) * t - 0.7 * Math.sin(Math.PI * t), from[1] + (to[1] - from[1]) * t];
+      const [p, q] = [at(i / 16), at((i + 1) / 16)];
+      m.beam(p, q, 0.02, DARK);
+      if (i === 0 || i === 15) continue;
+      const c = C([0xb8242a, 0xf2f0e6, 0x2459a0, 0xe0b32e][i % 4]);
+      for (const s of [-1, 1]) m.face([[s * 0.012, p[1], p[2]], [s * 0.012, p[1] + (q[1] - p[1]) * 0.7, p[2] + (q[2] - p[2]) * 0.7], [s * 0.012, p[1] - 0.42, p[2] + 0.16]], [s, 0, 0], c);
+    }
+  }
+  for (const x of [-0.6, 0.6]) m.beam([x, 5 - sunk, bridge + 1.4], [x + 0.25, 5.75 - sunk, bridge + 1.24], 0.025, DARK);
+  // Curtains and table lamps give the saloon some depth behind its panes.
+  const [p0, p1] = [main - mainL / 2 + 1, main + mainL / 2 - 2.4];
+  for (const s of [-1, 1]) for (let i = 0; i < 13; i++) {
+    const [z, half] = [p0 + ((p1 - p0) * (i + 0.5)) / 13, (p1 - p0) / 26 - 0.14];
+    const x = s * (mainW / 2 + 0.032);
+    for (const d of [-1, 1]) m.face([[x, 2, z + d * half], [x, 2, z + d * (half - 0.14)], [x, 3.35, z + d * (half - 0.26)], [x, 3.35, z + d * half]], [s, 0, 0], C(0xb9aa8c));
+    m.beam([x, 1.96, z], [x, 3.34, z], 0.035, FRAME);
+  }
+  // Liferafts in their white drums, tables between the benches, vents, stairs to the sun deck.
+  for (const s of [-1, 1]) for (const d of [0, 1.5]) {
+    const [x, y, z] = [s * (w - 0.45), sun + 0.36, a + 0.9 + d + 19];
+    if (z > b - 1) continue;
+    const ring = Array.from({ length: 9 }, (_, i): [number, number] => [0.3 * Math.cos((i / 8) * 2 * Math.PI), 0.3 * Math.sin((i / 8) * 2 * Math.PI)]);
+    for (let i = 0; i < 8; i++) m.face([[x + ring[i][0], y + ring[i][1], z - 0.55], [x + ring[i + 1][0], y + ring[i + 1][1], z - 0.55], [x + ring[i + 1][0], y + ring[i + 1][1], z + 0.55], [x + ring[i][0], y + ring[i][1], z + 0.55]], [ring[i][0] + ring[i + 1][0], ring[i][1] + ring[i + 1][1], 0], WHITE);
+    for (const e of [-1, 1]) m.face(ring.slice(0, 8).map(([u, v]): Vec3 => [x + u, y + v, z + e * 0.55]), [0, 0, e], C(0xdfe2e0));
+    for (const e of [-0.25, 0.25]) f.box(z + e, 0.06, 0.66, sun, sun + 0.68, DARK, x);
+  }
+  for (let i = 0; i < 6; i++) for (const s of [-1, 1]) {
+    if (i % 2) continue;
+    f.box(a + 2.75 + i * 3, 0.6, 1.1, sun + 0.7, sun + 0.74, C(0xe9e4d6), s * 1.6);
+    f.pole(s * 1.6, a + 2.75 + i * 3, sun, sun + 0.7, 0.04, STEEL);
+  }
+  for (let i = 0; i < 4; i++) f.box(b - 3.2 - 0.76, 0.02, 0.8, sun + 0.15 + i * 0.16, sun + 0.21 + i * 0.16, DARK);
+  // Fenders and ropes ready for the landing stage, bollards and windlass on the foredeck.
+  for (const t of [0.12, 0.34, 0.56, 0.72]) for (const s of [-1, 1]) {
+    const x = s * (halfBeam(hull, t) + 0.1);
+    m.lathe(x, (t - 0.5) * L, hull.deck(t) - 0.72, [[0, 0], [0.06, 0.1], [0.5, 0.1], [0.56, 0]], 8, C(0x20303f), 0, true);
+    m.beam([x, hull.deck(t) - 0.18, (t - 0.5) * L], [x - s * 0.12, hull.deck(t) + 0.04, (t - 0.5) * L], 0.025, C(0xd8d2c0));
+  }
+  for (const s of [-1, 1]) {
+    for (const d of [-0.2, 0.2]) f.pole(s * (halfBeam(hull, 0.93) - 0.45), 0.43 * L + d, hull.deck(0.93), hull.deck(0.93) + 0.36, 0.08, DARK);
+    f.coil(s * 0.8, hull.deck(0.945), 0.445 * L, 0.26);
+  }
+  f.box(0.462 * L, 0.6, 0.8, hull.deck(0.962), hull.deck(0.962) + 0.45, C(0x4a5a52));
 }
 
 /** Sport boat: flared white hull with a blue line, raked windscreen, seats, outboard engine, two people. */
@@ -439,6 +599,48 @@ export function appendMotorboat(m: Mesher, L: number, B: number): void {
     for (let i = 0; i + 1 < pts.length; i++) m.beam([pts[i][0], pts[i][1] + 0.26, pts[i][2]], [pts[i + 1][0], pts[i + 1][1] + 0.26, pts[i + 1][2]], 0.03, STEEL);
     for (const p of pts) m.beam(p, [p[0], p[1] + 0.26, p[2]], 0.03, STEEL);
   }
+  // Steering wheel, dials, compass, wiper, mirror for the skier.
+  const helm = Array.from({ length: 12 }, (_, i): Vec3 => [0.45 + 0.16 * Math.cos((i / 6) * Math.PI), 1.2 + 0.15 * Math.sin((i / 6) * Math.PI), -0.02 - 0.05 * Math.sin((i / 6) * Math.PI)]);
+  helm.forEach((p, i) => m.beam(p, helm[(i + 1) % 12], 0.028, DARK));
+  for (const i of [0, 4, 8]) m.beam(helm[i], [0.45, 1.2, 0], 0.022, STEEL);
+  for (const x of [0.32, 0.45, 0.58]) f.box(0.13, 0.02, 0.09, 0.97, 1.06, C(0xe6e6df), x);
+  f.box(0.3, 0.14, 0.14, 1.08, 1.18, DARK);
+  m.beam([0.35, 1, 0.965], [0.6, 1.3, 0.67], 0.018, DARK);
+  f.box(0.34, 0.05, 0.3, 1.52, 1.62, DARK);
+  // Bolsters stitched into the seats, a table, rug and bags aft.
+  for (const s of [-1, 1]) {
+    for (const d of [-0.13, 0, 0.13]) f.box(-0.865, 0.012, 0.012, 1.12, 1.52, C(0x8c4a35), s * 0.45 + d);
+    f.box(-0.95, 0.14, 0.4, 1.55, 1.68, cream, s * 0.45);
+    f.box(-0.4, 0.02, 0.5, 0.98, 1.06, C(0x8c4a35), s * 0.45);
+  }
+  for (const x of [-0.5, 0, 0.5]) f.box(-2.53, 0.012, 0.014, 1.1, 1.4, C(0x8c4a35), x);
+  f.box(-1.75, 0.4, 0.5, 0.76, 0.98, C(0xc75a2c), -0.45);
+  f.box(-1.75, 0.34, 0.42, 0.98, 1.02, C(0x2f5f8c), -0.45);
+  // Rubbing strake with its steel edge, cleats, fenders tied to the rail, side lights, name.
+  for (const s of [-1, 1]) {
+    const line = Array.from({ length: 13 }, (_, i): Vec3 => { const t = 0.02 + i * 0.08; return [s * (halfBeam(hull, t) + 0.005), hull.deck(t) - 0.05, 0.25 + (t - 0.5) * hull.length]; });
+    for (let i = 0; i + 1 < line.length; i++) m.beam(line[i], line[i + 1], 0.045, STEEL);
+    for (const t of [0.1, 0.5, 0.8]) {
+      const [x, y, z] = [s * (halfBeam(hull, t) - 0.14), hull.deck(t), 0.25 + (t - 0.5) * hull.length];
+      m.beam([x, y + 0.05, z - 0.09], [x, y + 0.05, z + 0.09], 0.028, STEEL);
+      f.box(z, 0.05, 0.03, y, y + 0.05, STEEL, x);
+    }
+    for (const t of [0.24, 0.46]) m.lathe(s * halfBeam(hull, t), 0.25 + (t - 0.5) * hull.length, hull.deck(t) - 0.42, [[0, 0], [0.04, 0.05], [0.28, 0.05], [0.32, 0]], 8, C(0xe8e6de), 0, true);
+    f.box(0.25 + 0.36 * hull.length, 0.12, 0.05, hull.deck(0.86), hull.deck(0.86) + 0.06, s > 0 ? C(0xd8231c) : C(0x18a558), s * 0.16);
+  }
+  // Engine: cowling with a stripe, leg with its plate and screw; bathing steps, stern light, aerial.
+  f.box(-h + 0.22, 0.5, 0.43, 1.02, 1.07, C(0xc9ccce));
+  f.box(-h + 0.22, 0.42, 0.34, -0.12, -0.09, C(0x3a4046));
+  f.box(-h + 0.2, 0.3, 0.3, 0.66, 0.78, C(0x2b2f33));
+  for (const s of [-1, 1]) {
+    f.box(-h + 0.32, 0.42, 0.5, 0.3, 0.35, C(0x9b7650), s * B * 0.28);
+    m.beam([s * B * 0.34, 0.33, -h + 0.42], [s * B * 0.34, 0.74, -h + 0.58], 0.03, STEEL);
+  }
+  m.beam([B * 0.3, 0.8, -2.68], [B * 0.3, 1.62, -2.76], 0.022, WHITE);
+  f.box(-2.77, 0.06, 0.06, 1.62, 1.7, C(0xfff4d0), B * 0.3);
+  m.beam([-B * 0.33, 1, -0.3], [-B * 0.33, 1.86, -0.62], 0.014, WHITE);
+  // Rope on the foredeck and a small anchor in its roller.
+  m.lathe(0, 2.45, hull.deck(0.93), [[0, 0.12], [0.03, 0.13], [0.05, 0.1], [0.051, 0.05]], 10, C(0xcdb98f), 0, true);
 }
 
 /** The same mesher with everything moved by (x, y, z). */
