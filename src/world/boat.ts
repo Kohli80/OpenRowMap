@@ -1,29 +1,22 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { BLADE_LEVER, CATCH, FINISH, type OarPose } from './strokeAnimator';
+import { ANKLE, FOOT_ANGLE, HIP_HEIGHT, buildRower, seatZ, type Handle } from './rower';
+import type { RowerModel } from './rowerFormat';
+import { BLADE_LEVER, type OarPose } from './strokeAnimator';
 
-const HULL_LENGTH = 8;
-const HULL_HALF_WIDTH = 0.24;
-/** Height of the hull's upper edge above the water, metres. */
-const GUNWALE = 0.13;
+// A racing single: about 8.2 m long and hardly wider than the rower. Lengths in metres.
+const HULL_LENGTH = 8.2;
+const HULL_HALF_WIDTH = 0.18;
+/** Height of the hull's upper edge above the water. */
+const GUNWALE = 0.14;
 /** The open part of the boat, along z. */
-const COCKPIT: [number, number] = [-0.75, 1.05];
+const COCKPIT: [number, number] = [-0.72, 1.12];
 const RIGGER = 0.8; // oarlock distance from the centre line
 const PIVOT_HEIGHT = 0.4; // oarlock above the water
-const OAR_INBOARD = 0.85;
+const OAR_INBOARD = 0.88;
 const OAR_OUTBOARD = 2.05;
-
-// The rower (1.85 m tall), facing the stern (-z). Lengths in metres.
-const HIP_HEIGHT = 0.34;
-const HIP_CENTRE = 0.25; // hip position along z with the seat in the middle
-const SEAT_TRAVEL = 0.86; // seat metres per metre of `slide`
-const FOOT: [number, number, number] = [0.1, 0.2, -0.33];
-const THIGH = 0.46;
-const SHIN = 0.45;
-const TORSO = 0.5; // hip to shoulder
-const SHOULDER = 0.19;
-const UPPER_ARM = 0.32;
-const FOREARM = 0.3;
+/** Middle of the fist from the oarlock. */
+const GRIP = OAR_INBOARD - 0.06;
 
 const COLORS = {
   hull: 0xf0b429,
@@ -35,13 +28,8 @@ const COLORS = {
   blade: 0x1c62a8,
   bladeTip: 0xf4f4f4,
   grip: 0x4a7a3a,
-  skin: 0xd9a07a,
-  hair: 0x4a3324,
-  shirt: 0xc23b2a,
-  shorts: 0x1d2a3d,
-  shoe: 0xe8e8e8,
-  glasses: 0x15181c,
-  cap: 0xf5f5f2,
+  shoe: 0xf2f2f2,
+  sole: 0x2a2d31,
 };
 
 /** Blade centre distance from the oarlock along the oar. */
@@ -60,54 +48,15 @@ export function bladePositions(sweep: number, x: number, z: number, heading: num
   return [-across, across].map((lx) => [x + lx * cos + along * sin, z - lx * sin + along * cos]);
 }
 
-/** Joints of one side of the rower in the boat frame, for a pose. */
-export interface Limbs {
-  hip: THREE.Vector3;
-  knee: THREE.Vector3;
-  foot: THREE.Vector3;
-  shoulder: THREE.Vector3;
-  elbow: THREE.Vector3;
-  hand: THREE.Vector3;
-}
-
 /** Oar tilt about the oarlock so that the blade is `lift` metres above the water. */
 const oarTilt = (lift: number) => Math.asin(Math.max(-1, Math.min(1, (lift - PIVOT_HEIGHT) / OAR_OUTBOARD)));
 
-/** Upper body angle from upright: negative towards the stern (catch), positive towards the bow (finish). */
-export function torsoLean(sweep: number): number {
-  const t = Math.max(0, Math.min(1, (sweep - CATCH) / (FINISH - CATCH)));
-  return -0.45 + 0.8 * t * t * (3 - 2 * t);
-}
-
-/** Middle joint of a two-bone limb from a to b, bent towards `pole`. */
-export function bend(a: THREE.Vector3, b: THREE.Vector3, l1: number, l2: number, pole: THREE.Vector3): THREE.Vector3 {
-  const axis = b.clone().sub(a);
-  const d = Math.min(axis.length(), (l1 + l2) * 0.999);
-  axis.normalize();
-  const along = (l1 * l1 - l2 * l2 + d * d) / (2 * Math.max(d, 1e-3));
-  const out = Math.sqrt(Math.max(0, l1 * l1 - along * along));
-  const side = pole.clone().addScaledVector(axis, -pole.dot(axis)).normalize();
-  return a.clone().addScaledVector(axis, along).addScaledVector(side, out);
-}
-
-/** Where the rower's joints are on one side (1 = +x) for an oar pose. */
-export function limbsFor(p: OarPose, side: 1 | -1): Limbs {
-  const lean = torsoLean(p.sweep);
-  const hipZ = HIP_CENTRE + p.slide * SEAT_TRAVEL;
-  const hip = new THREE.Vector3(side * 0.1, HIP_HEIGHT, hipZ);
-  const foot = new THREE.Vector3(side * FOOT[0], FOOT[1], FOOT[2]);
-  const knee = bend(hip, foot, THIGH, SHIN, new THREE.Vector3(side * 0.25, 1, 0));
-  const shoulder = new THREE.Vector3(side * SHOULDER, HIP_HEIGHT + TORSO * Math.cos(lean), hipZ + TORSO * Math.sin(lean));
-  // The handle: the inboard end of the oar; the hands cross mid-drive, one just above the other.
-  const inboard = OAR_INBOARD - 0.07;
+/** Where the rower holds the oar on a side (1 = +x), in the frame of the boat. The left hand leads just above the right. */
+export function handleAt(p: OarPose, side: 1 | -1): Handle {
   const tilt = oarTilt(p.lift);
-  const hand = new THREE.Vector3(
-    side * (RIGGER - inboard * Math.cos(p.sweep) * Math.cos(tilt)),
-    PIVOT_HEIGHT - inboard * Math.sin(tilt) + side * 0.02,
-    inboard * Math.sin(p.sweep) * Math.cos(tilt),
-  );
-  const elbow = bend(shoulder, hand, UPPER_ARM, FOREARM, new THREE.Vector3(side * 0.7, -0.6, 0.5));
-  return { hip, knee, foot, shoulder, elbow, hand };
+  const inward = new THREE.Vector3(-side * Math.cos(p.sweep) * Math.cos(tilt), -Math.sin(tilt), Math.sin(p.sweep) * Math.cos(tilt));
+  const grip = new THREE.Vector3(side * RIGGER, PIVOT_HEIGHT - side * 0.012, 0).addScaledVector(inward, GRIP);
+  return { grip, inward };
 }
 
 export interface Boat {
@@ -135,7 +84,21 @@ function bar(a: THREE.Vector3, b: THREE.Vector3, ra: number, rb: number, segment
   return g.translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2);
 }
 
-const halfWidth = (t: number) => HULL_HALF_WIDTH * Math.max(0.02, 1 - Math.abs(t) ** 2.3) ** 0.85;
+/** A flat arm from a to b, `w0` to `w1` wide along the boat, `height` thick. */
+function flatBar(a: THREE.Vector3, b: THREE.Vector3, w0: number, w1: number, height: number): THREE.BufferGeometry {
+  const g = new THREE.CylinderGeometry(0.5, 0.5, 1, 10);
+  const at = g.getAttribute('position');
+  for (let i = 0; i < at.count; i++) {
+    const t = at.getY(i) + 0.5;
+    at.setXYZ(i, a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t + at.getX(i) * height, a.z + (b.z - a.z) * t + at.getZ(i) * (w0 + (w1 - w0) * t));
+  }
+  // For arms towards +x this swaps two axes, so their faces would look inwards.
+  if (b.x > a.x) g.setIndex(Array.from(g.getIndex()!.array).reverse());
+  g.computeVertexNormals();
+  return g;
+}
+
+const halfWidth = (t: number) => HULL_HALF_WIDTH * Math.max(0.012, 1 - Math.abs(t) ** 2.1) ** 0.9;
 
 /** Surface through cross-sections; `section(t)` gives the points of the section at t in [-1, 1]. */
 function loft(from: number, to: number, stations: number, section: (t: number) => Array<[number, number]>): THREE.BufferGeometry {
@@ -169,7 +132,7 @@ function hullGeometry(): THREE.BufferGeometry {
   const arc = (t: number, a0: number, a1: number): Array<[number, number]> =>
     Array.from({ length: 7 }, (_, i) => {
       const a = a0 + ((a1 - a0) * i) / 6;
-      return [Math.cos(a) * halfWidth(t), sheer(t) + Math.sin(a) * (0.24 * (1 - 0.55 * t * t))];
+      return [Math.cos(a) * halfWidth(t), sheer(t) + Math.sin(a) * (0.25 * (1 - 0.5 * t * t))];
     });
   // Hull below the gunwale, with a coloured stripe along its upper edge.
   parts.push(tinted(loft(-1, 1, 40, (t) => arc(t, 0, -Math.PI)), COLORS.hull));
@@ -184,67 +147,52 @@ function hullGeometry(): THREE.BufferGeometry {
   const deck = (t: number): Array<[number, number]> =>
     Array.from({ length: 7 }, (_, i) => {
       const u = 1 - i / 3;
-      return [-u * halfWidth(t), sheer(t) + 0.055 * (1 - u * u) * (1 - t * t * 0.6)];
+      return [-u * halfWidth(t), sheer(t) + 0.045 * (1 - u * u) * (1 - t * t * 0.6)];
     });
   const [c0, c1] = COCKPIT.map((z) => z / (HULL_LENGTH / 2));
   parts.push(tinted(loft(-1, c0, 16, deck), COLORS.deck), tinted(loft(c1, 1, 16, deck), COLORS.deck));
   // Cockpit: floor and a raised edge all around.
   const length = COCKPIT[1] - COCKPIT[0];
   const middle = (COCKPIT[0] + COCKPIT[1]) / 2;
-  parts.push(tinted(new THREE.PlaneGeometry(HULL_HALF_WIDTH * 1.9, length).rotateX(-Math.PI / 2).translate(0, 0.05, middle), COLORS.inside));
+  parts.push(tinted(new THREE.PlaneGeometry(HULL_HALF_WIDTH * 1.5, length).rotateX(-Math.PI / 2).translate(0, 0.05, middle), COLORS.inside));
   for (const s of [1, -1]) {
-    parts.push(tinted(new THREE.BoxGeometry(0.02, 0.11, length).translate(s * (HULL_HALF_WIDTH - 0.015), GUNWALE + 0.04, middle), COLORS.deck));
+    // Sides that follow the hull and are highest beside the rower.
+    const rise = (t: number) => 0.02 + 0.075 * Math.sin((Math.PI * (t - c0)) / (c1 - c0)) ** 0.6;
+    const board = (t: number): Array<[number, number]> => {
+      const [x, y] = [halfWidth(t), sheer(t)];
+      const pts: Array<[number, number]> = [[s * x, y - 0.01], [s * (x + 0.004), y + rise(t)], [s * (x - 0.014), y + rise(t)], [s * (x - 0.018), 0.05]];
+      return s > 0 ? pts : pts.reverse();
+    };
+    parts.push(tinted(loft(c0, c1, 20, board), COLORS.deck));
     parts.push(tinted(new THREE.BoxGeometry(0.02, 0.02, length * 0.75).translate(s * 0.09, 0.16, middle + 0.12), COLORS.metal));
   }
-  for (const z of COCKPIT) parts.push(tinted(new THREE.BoxGeometry(HULL_HALF_WIDTH * 1.95, 0.12, 0.02).translate(0, GUNWALE + 0.04, z), COLORS.deck));
-  // Foot plate and shoes.
-  parts.push(tinted(new THREE.BoxGeometry(0.36, 0.26, 0.02).rotateX(-0.75).translate(0, 0.16, FOOT[2] - 0.08), COLORS.carbon));
+  for (const z of COCKPIT) parts.push(tinted(new THREE.BoxGeometry(halfWidth(z / (HULL_LENGTH / 2)) * 2, 0.1, 0.012).translate(0, GUNWALE - 0.02, z), COLORS.deck));
+  // Splash guard behind the rower's back: a low V that throws waves off the deck.
+  for (const s of [1, -1]) parts.push(tinted(new THREE.BoxGeometry(0.012, 0.09, 0.42).rotateY(-s * 0.42).translate(s * 0.085, GUNWALE + 0.09, COCKPIT[1] + 0.2), COLORS.deck));
+  // Foot plate and shoes, tilted like the rower's feet.
+  parts.push(tinted(new THREE.BoxGeometry(0.3, 0.02, 0.3).rotateX(FOOT_ANGLE).translate(0, ANKLE.y - 0.035, ANKLE.z - 0.14), COLORS.carbon));
   for (const s of [1, -1]) {
-    parts.push(tinted(new THREE.SphereGeometry(1, 10, 8).scale(0.05, 0.13, 0.055).rotateX(-0.75).translate(s * FOOT[0], FOOT[1] + 0.01, FOOT[2] - 0.01), COLORS.shoe));
-    // Rigger: two stays to the oarlock, a brace below and the pin.
-    const lock = new THREE.Vector3(s * RIGGER, PIVOT_HEIGHT - 0.05, 0);
-    for (const z of [-0.42, 0.42]) parts.push(tinted(bar(new THREE.Vector3(s * (HULL_HALF_WIDTH - 0.01), GUNWALE + 0.08, z), lock, 0.017, 0.013), COLORS.metal));
-    parts.push(tinted(bar(new THREE.Vector3(s * (HULL_HALF_WIDTH - 0.01), GUNWALE, 0), lock, 0.012, 0.01), COLORS.metal));
-    parts.push(tinted(bar(new THREE.Vector3(s * RIGGER, PIVOT_HEIGHT - 0.07, 0), new THREE.Vector3(s * RIGGER, PIVOT_HEIGHT + 0.06, 0), 0.014, 0.014), COLORS.carbon));
-    parts.push(tinted(new THREE.BoxGeometry(0.05, 0.07, 0.06).translate(s * RIGGER, PIVOT_HEIGHT, 0), COLORS.carbon));
+    const shoe = [
+      tinted(new THREE.CapsuleGeometry(0.043, 0.17, 6, 12).rotateX(-Math.PI / 2).scale(1, 0.85, 1).translate(0, -0.045, -0.075), COLORS.shoe),
+      tinted(new THREE.CylinderGeometry(0.047, 0.05, 0.075, 12).translate(0, -0.02, 0.012), COLORS.shoe),
+      tinted(new THREE.BoxGeometry(0.075, 0.018, 0.25).translate(0, -0.085, -0.075), COLORS.sole),
+      tinted(new THREE.BoxGeometry(0.09, 0.02, 0.035).translate(0, -0.012, -0.075), COLORS.sole),
+    ];
+    for (const g of shoe) parts.push(g.rotateX(FOOT_ANGLE).translate(s * ANKLE.x, ANKLE.y, ANKLE.z));
+    // Wing rigger: a flat tapering arm from the gunwale to the oarlock with a stay towards the bow, then the pin.
+    const lock = new THREE.Vector3(s * RIGGER, PIVOT_HEIGHT - s * 0.012 - 0.06, 0);
+    const root = new THREE.Vector3(s * (HULL_HALF_WIDTH - 0.02), GUNWALE + 0.09, -0.12);
+    const knee = new THREE.Vector3(s * 0.5, GUNWALE + 0.17, -0.05);
+    parts.push(tinted(flatBar(root, knee, 0.2, 0.13, 0.024), COLORS.metal), tinted(flatBar(knee, lock, 0.13, 0.06, 0.02), COLORS.metal));
+    parts.push(tinted(bar(new THREE.Vector3(s * (HULL_HALF_WIDTH - 0.01), GUNWALE + 0.08, 0.62), lock, 0.013, 0.011), COLORS.metal));
+    parts.push(tinted(bar(lock, lock.clone().setY(lock.y + 0.14), 0.009, 0.009), COLORS.metal));
+    parts.push(tinted(new THREE.BoxGeometry(0.035, 0.075, 0.018).translate(s * RIGGER, lock.y + 0.065, 0.034), COLORS.carbon));
+    parts.push(tinted(new THREE.BoxGeometry(0.035, 0.016, 0.075).translate(s * RIGGER, lock.y + 0.028, 0), COLORS.carbon));
   }
+  // Plate with the lane number on the bow.
+  parts.push(tinted(new THREE.BoxGeometry(0.012, 0.17, 0.17).translate(0, GUNWALE + 0.14, HULL_LENGTH / 2 - 0.35), COLORS.bladeTip));
   // Bow ball.
   parts.push(tinted(new THREE.SphereGeometry(0.035, 8, 6).translate(0, GUNWALE + 0.05, HULL_LENGTH / 2 + 0.01), COLORS.bladeTip));
-  return mergeGeometries(parts);
-}
-
-/** Upper body above the hip (origin), upright: shirt, shorts, neck. */
-function torsoGeometry(): THREE.BufferGeometry {
-  const profile = (pts: Array<[number, number]>) => new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), 16).scale(1.15, 1, 0.72);
-  return mergeGeometries([
-    tinted(profile([[0, -0.1], [0.12, -0.09], [0.155, -0.02], [0.15, 0.07]]), COLORS.shorts),
-    tinted(profile([[0.152, 0.06], [0.142, 0.16], [0.16, 0.3], [0.178, 0.42], [0.16, 0.5], [0.1, 0.55], [0.055, 0.57]]), COLORS.shirt),
-    tinted(new THREE.CylinderGeometry(0.05, 0.058, 0.12, 10).translate(0, 0.6, 0), COLORS.skin),
-  ]);
-}
-
-/** Head around the origin, looking towards -z: face, hair, cap and sunglasses. */
-function headGeometry(): THREE.BufferGeometry {
-  return mergeGeometries([
-    tinted(new THREE.SphereGeometry(0.105, 16, 12).scale(0.88, 1.18, 1), COLORS.skin),
-    tinted(new THREE.SphereGeometry(0.11, 14, 10, 0, Math.PI, 0.5, 1.6).scale(0.9, 1.1, 1.02), COLORS.hair),
-    tinted(new THREE.SphereGeometry(0.114, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2).scale(0.93, 0.95, 1.03).translate(0, 0.035, 0), COLORS.cap),
-    tinted(new THREE.CylinderGeometry(0.085, 0.085, 0.012, 14).scale(1, 1, 1.1).translate(0, 0.042, -0.095), COLORS.cap),
-    tinted(new THREE.BoxGeometry(0.15, 0.035, 0.03).translate(0, 0.012, -0.093), COLORS.glasses),
-    tinted(new THREE.ConeGeometry(0.018, 0.045, 6).translate(0, -0.02, -0.108), COLORS.skin),
-  ]);
-}
-
-/** A limb of length 1 along +y with rounded ends (the ends keep their shape: lengths are 0.3-0.46 m). */
-function limbGeometry(r0: number, r1: number, length: number, color: number, sleeve?: { color: number; upTo: number }): THREE.BufferGeometry {
-  const at = (t: number) => r0 + (r1 - r0) * t;
-  const tube = (from: number, to: number, grow: number) => new THREE.CylinderGeometry(at(to) + grow, at(from) + grow, (to - from) * length, 10).translate(0, ((from + to) / 2) * length, 0);
-  const parts = [
-    tinted(new THREE.SphereGeometry(r0, 10, 8), sleeve ? sleeve.color : color),
-    tinted(tube(0, 1, 0), color),
-    tinted(new THREE.SphereGeometry(r1, 10, 8).translate(0, length, 0), color),
-  ];
-  if (sleeve) parts.push(tinted(tube(0, sleeve.upTo, 0.008), sleeve.color));
   return mergeGeometries(parts);
 }
 
@@ -256,8 +204,6 @@ function shaftGeometry(): THREE.BufferGeometry {
     tinted(bar(v(-0.16), v(0.12), 0.026, 0.026), COLORS.blade),
     tinted(bar(v(-0.06), v(-0.03), 0.042, 0.042), COLORS.bladeTip),
     tinted(bar(v(-OAR_INBOARD), v(-OAR_INBOARD + 0.14), 0.018, 0.018), COLORS.grip),
-    // The hand on the grip.
-    tinted(new THREE.SphereGeometry(1, 10, 8).scale(0.05, 0.036, 0.045).translate(-OAR_INBOARD + 0.07, 0, 0), COLORS.skin),
   ]);
 }
 
@@ -287,78 +233,57 @@ function bladeGeometry(): THREE.BufferGeometry {
   ]);
 }
 
-const UP = new THREE.Vector3(0, 1, 0);
-
 /**
  * Single scull with a rower. The bow points along +z, so setting group.rotation.y to a route heading
- * turns it into the direction of travel. The rower's hands hold the oar handles and the feet stay on the
- * foot plate; knees and elbows bend to fit (two-bone limbs).
+ * turns it into the direction of travel.
  */
-export function buildBoat(): Boat {
+export function buildBoat(model: RowerModel): Boat {
   const group = new THREE.Group();
   group.name = 'boat';
-  const glossy = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 70, specular: 0x555555, side: THREE.DoubleSide });
-  const matt = new THREE.MeshLambertMaterial({ vertexColors: true });
-  const add = (g: THREE.BufferGeometry, m: THREE.Material, parent: THREE.Object3D = group) => {
-    const mesh = new THREE.Mesh(g, m);
+  const glossy = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 90, specular: 0x777777, side: THREE.DoubleSide });
+  const add = (g: THREE.BufferGeometry, parent: THREE.Object3D = group) => {
+    const mesh = new THREE.Mesh(g, glossy);
     parent.add(mesh);
     return mesh;
   };
 
-  add(hullGeometry(), glossy);
-  const seat = add(tinted(new THREE.BoxGeometry(0.3, 0.035, 0.22), COLORS.carbon), matt);
-  const torso = add(torsoGeometry(), matt);
-  const head = add(headGeometry(), matt);
+  add(hullGeometry());
+  // Seat with its two hollows and the wheels under it.
+  const seat = add(
+    mergeGeometries([
+      tinted(new THREE.BoxGeometry(0.29, 0.022, 0.2), COLORS.carbon),
+      ...[-1, 1].map((s) => tinted(new THREE.SphereGeometry(1, 12, 8).scale(0.075, 0.018, 0.085).translate(s * 0.075, 0.008, 0), COLORS.inside)),
+      ...[-1, 1].flatMap((s) => [-0.08, 0.08].map((z) => tinted(new THREE.CylinderGeometry(0.018, 0.018, 0.014, 10).rotateZ(Math.PI / 2).translate(s * 0.09, -0.035, z), COLORS.metal))),
+    ]),
+  );
+  const rower = buildRower(model);
+  group.add(rower.object);
 
   const sides = ([-1, 1] as const).map((side) => {
     const pivot = new THREE.Group();
-    pivot.position.set(side * RIGGER, PIVOT_HEIGHT, 0);
+    pivot.position.set(side * RIGGER, PIVOT_HEIGHT - side * 0.012, 0);
     group.add(pivot);
     // The oar's own frame has +x outboard; the left one is turned around.
     const oar = new THREE.Group();
     if (side < 0) oar.rotation.y = Math.PI;
     pivot.add(oar);
-    add(shaftGeometry(), glossy, oar);
-    return {
-      side,
-      pivot,
-      blade: add(bladeGeometry(), glossy, oar),
-      thigh: add(limbGeometry(0.078, 0.055, THIGH, COLORS.skin, { color: COLORS.shorts, upTo: 0.6 }), matt),
-      shin: add(limbGeometry(0.052, 0.036, SHIN, COLORS.skin), matt),
-      upperArm: add(limbGeometry(0.05, 0.038, UPPER_ARM, COLORS.skin, { color: COLORS.shirt, upTo: 0.5 }), matt),
-      forearm: add(limbGeometry(0.038, 0.027, FOREARM, COLORS.skin), matt),
-    };
+    add(shaftGeometry(), oar);
+    return { side, pivot, blade: add(bladeGeometry(), oar) };
   });
-
-  const direction = new THREE.Vector3();
-  const place = (mesh: THREE.Mesh, a: THREE.Vector3, b: THREE.Vector3) => {
-    mesh.position.copy(a);
-    mesh.quaternion.setFromUnitVectors(UP, direction.subVectors(b, a).normalize());
-  };
 
   const setOars = (p: OarPose) => {
     const tilt = oarTilt(p.lift);
     // Feathered (flat) during the recovery, upright in the water.
     const feather = (Math.PI / 2) * THREE.MathUtils.smoothstep(p.lift, 0.02, 0.12);
-    const lean = torsoLean(p.sweep);
-    const hipZ = HIP_CENTRE + p.slide * SEAT_TRAVEL;
-    seat.position.set(0, HIP_HEIGHT - 0.12, hipZ);
-    torso.position.set(0, HIP_HEIGHT, hipZ);
-    torso.rotation.x = lean;
-    head.position.set(0, HIP_HEIGHT + 0.72 * Math.cos(lean) + 0.02, hipZ + 0.72 * Math.sin(lean) - 0.02);
-    head.rotation.x = lean * 0.25;
+    seat.position.set(0, HIP_HEIGHT - 0.125, seatZ(p));
     for (const s of sides) {
       // Sweep: the oar is a lever about the oarlock. At the catch the handles are towards the
       // stern, so the blades point towards the bow (+z); the drive pulls them to the stern.
       s.pivot.rotation.y = s.side * p.sweep;
       s.pivot.rotation.z = s.side * tilt;
       s.blade.rotation.x = feather;
-      const l = limbsFor(p, s.side);
-      place(s.thigh, l.hip, l.knee);
-      place(s.shin, l.knee, l.foot);
-      place(s.upperArm, l.shoulder, l.elbow);
-      place(s.forearm, l.elbow, l.hand);
     }
+    rower.setPose(p, (side) => handleAt(p, side));
   };
   setOars({ sweep: 0, lift: 0.15, slide: 0 });
   return { group, setOars };

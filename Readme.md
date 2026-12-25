@@ -108,6 +108,10 @@ npm run build:route -- linz-ottensheim
 - **Cycle paths:** OSM cycleways and ways with `bicycle=designated`, on land within 300 m of the rowing path, without bridges and tunnels, joined into lines of at least 300 m (`paths.json`). The app lets cyclists ride on them.
 - **Cache:** downloads are cached in `tools/build-route/cache/` (not committed), so rebuilds run offline. Delete the folder to fetch fresh data.
 
+### Rower
+
+`npm run build:rower` creates the rower's body, `public/models/rower.bin`. It is only needed to change the body or the clothes (`SHAPES` and `COLOURS` in [tools/build-rower/build.ts](tools/build-rower/build.ts)). The body comes from the bundled assets of [MakeHuman](https://github.com/makehumancommunity/makehuman), released under CC0 1.0; downloads are cached in `tools/build-rower/cache/`. The stroke is in `src/world/rower.ts`, the ships are in `src/world/shipModels.ts`.
+
 ### City route: the Thames in London
 
 `london-thames` runs 4.1 km from 100 m before Westminster Bridge to 100 m after Tower Bridge, under eleven bridges. It has its own build, because the sights matter more here than the landscape and there is no laser scan or free aerial photo in it:

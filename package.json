@@ -11,7 +11,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "build:route": "node tools/build-route/build.ts",
-    "build:city": "node tools/build-route/build-city.ts"
+    "build:city": "node tools/build-route/build-city.ts",
+    "build:rower": "node tools/build-rower/build.ts"
   },
   "dependencies": {
     "earcut": "^3.2.5",

@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import type { LoadedRoute } from '../route/route';
 import type { RouteMeta } from '../route/routeFormat';
-import { Mesher, type Ring } from './mesher';
+import { Mesher } from './mesher';
+import { appendBarge, appendCruiser, appendMotorboat } from './shipModels';
 
 // Ships on the river (improve-water-sky-and-life). Each kind keeps its own lane beside the rowing path, so
 // ships never overlap the boat or each other. No bridge pier stands within PIER_CLEARANCE (25 m) of the
@@ -171,69 +172,11 @@ export class Traffic {
   }
 }
 
-const C = (hex: number) => new THREE.Color(hex);
-
-/** Outline of a hull with its bow at +z: pointed or rounded over the last `bow` metres, narrower at the stern. */
-function hullRing(length: number, beam: number, bow: number): Ring {
-  const h = length / 2;
-  const b = beam / 2;
-  const right: Ring = [[b * 0.8, -h], [b, -h + bow * 0.4], [b, h - bow], [b * 0.82, h - bow * 0.5], [b * 0.45, h - bow * 0.15], [b * 0.1, h]];
-  return [...right, ...right.map(([x, z]): [number, number] => [-x, z]).reverse()];
-}
-
 /** Builds a ship model with the waterline at y = 0 and the bow at +z. */
 export function shipModel(kind: ShipKind): Mesher {
   const m = new Mesher();
-  // Boxes along z: centre z, length, width, bottom, top.
-  const box = (z: number, length: number, width: number, y0: number, y1: number, color: THREE.Color, x = 0) => m.box(x, z, 0, 1, length, width, y0, y1, color);
-  const { length: L, beam: B } = SHIP_TYPES[kind];
-  const white = C(0xe9e9e4);
-  const glass = C(0x27323b);
-  if (kind === 'barge') {
-    m.prism([hullRing(L, B, 9)], -1, 0.35, C(0x6e2a22), C(0x6e2a22));
-    m.prism([hullRing(L, B, 9)], 0.35, 1.5, C(0x23303d), C(0x59605f));
-    m.prism([hullRing(L * 1.001, B * 1.01, 9)], 1.32, 1.5, white, C(0x59605f));
-    // Hatch covers over the hold, with gaps between them.
-    for (let i = 0; i < 9; i++) box(-13 + i * 5.6, 5.3, B * 0.76, 1.5, 2.5 + (i % 2) * 0.12, C(i % 2 ? 0x8d9691 : 0x7e8884));
-    // Crew quarters and wheelhouse at the stern.
-    box(-28.5, 11, B * 0.8, 1.5, 3.7, white);
-    box(-28.5, 9.6, B * 0.81, 2.4, 3.2, glass);
-    box(-27, 4.2, B * 0.55, 3.7, 6, white);
-    box(-27, 4.3, B * 0.56, 4.7, 5.6, glass);
-    box(-27, 4.9, B * 0.62, 6, 6.2, C(0xc9ccc9));
-    m.beam([0, 6.2, -28], [0, 8.6, -28], 0.12, white);
-    m.beam([0, 1.5, 36], [0, 5, 36], 0.12, white);
-    // Flag at the stern.
-    m.beam([0, 1.5, -38.5], [0, 4.2, -39.2], 0.08, white);
-    box(-39.9, 1.2, 0.04, 3.7, 4.1, C(0xb8242a));
-    box(-39.8, 1.2, 0.04, 3.3, 3.7, white);
-    box(-39.7, 1.2, 0.04, 2.9, 3.3, C(0xb8242a));
-  } else if (kind === 'cruiser') {
-    m.prism([hullRing(L, B, 9)], -1, 0.5, C(0x1f4468), C(0x1f4468));
-    m.prism([hullRing(L, B, 9)], 0.5, 1.5, white, C(0xb9a98a));
-    box(-2, 34, B * 0.86, 1.5, 3.9, white);
-    box(-2, 32.6, B * 0.87, 2.2, 3.4, glass);
-    for (let i = 0; i < 12; i++) box(-17 + i * 2.75, 0.25, B * 0.875, 2.2, 3.4, white);
-    box(-4, 26, B * 0.82, 3.9, 6.1, white);
-    box(-4, 24.6, B * 0.83, 4.6, 5.7, glass);
-    for (let i = 0; i < 9; i++) box(-15 + i * 2.75, 0.25, B * 0.835, 4.6, 5.7, white);
-    box(-4, 27.5, B * 0.9, 6.1, 6.25, white);
-    // Wheelhouse in front of the upper deck, sun deck with awning.
-    box(11.2, 3.6, B * 0.5, 3.9, 6, white);
-    box(11.4, 3.7, B * 0.51, 4.8, 5.7, glass);
-    for (const x of [-3, 3]) for (const z of [-15, -8]) m.beam([x, 6.2, z], [x, 8.1, z], 0.1, white);
-    box(-11.5, 8.5, B * 0.82, 8.1, 8.25, C(0xc9583c));
-    for (const x of [-3.4, 3.4]) m.beam([x, 7.2, -17], [x, 7.2, 8.5], 0.07, C(0xc4c8c8));
-    m.beam([0, 6.2, 6], [0, 9.4, 5.4], 0.14, white);
-  } else {
-    m.prism([hullRing(L, B, 2.8)], -0.3, 0.75, C(0xe6e4dc), C(0xb48a5a));
-    m.prism([hullRing(L * 1.004, B * 1.02, 2.8)], 0.5, 0.64, C(0x1c3f66), C(0x1c3f66));
-    box(0.5, 2.1, B * 0.7, 0.75, 1.35, white);
-    box(0.6, 2, B * 0.66, 1.35, 1.75, glass);
-    box(-3.4, 0.5, 0.5, 0.2, 1.2, C(0x24282c));
-    box(-1.2, 0.4, 0.5, 0.75, 1.5, C(0x35506e));
-    m.lathe(0, -1.2, 1.5, [[0, 0.08], [0.12, 0.13], [0.26, 0]], 6, C(0xd0a080));
-  }
+  const { length, beam } = SHIP_TYPES[kind];
+  ({ barge: appendBarge, cruiser: appendCruiser, motorboat: appendMotorboat })[kind](m, length, beam);
   return m;
 }
 
@@ -246,7 +189,7 @@ export interface Ships {
 export function buildShips(route: LoadedRoute): Ships {
   const group = new THREE.Group();
   group.name = 'ships';
-  const material = new THREE.MeshLambertMaterial({ vertexColors: true });
+  const material = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 40, specular: 0x2a2d30 });
   const meshes = new Map<ShipKind, THREE.Mesh>();
   for (const kind of SHIP_KINDS) {
     const mesh = new THREE.Mesh(shipModel(kind).geometry(), material);

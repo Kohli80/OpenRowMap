@@ -109,7 +109,9 @@ export class StrokeAnimator {
       sweep = FINISH + (CATCH - FINISH) * ease(t);
       lift = RECOVERY_LIFT * Math.sin(Math.PI * t);
     }
-    const slide = SLIDE * ((sweep - (CATCH + FINISH) / 2) / ((FINISH - CATCH) / 2));
+    // The legs push first: the seat has arrived when the oars have covered 80 % of their way.
+    const way = Math.min(1, (sweep - CATCH) / (FINISH - CATCH) / 0.8);
+    const slide = SLIDE * (2 * Math.sin((Math.PI / 2) * Math.max(0, way)) - 1);
     const b = this.blend;
     return {
       sweep: REST.sweep + (sweep - REST.sweep) * b,

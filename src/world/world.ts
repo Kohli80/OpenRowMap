@@ -10,6 +10,7 @@ import { buildQuay } from './quay';
 import { buildCrossings } from './crossings';
 import { buildLandmarks } from './landmarks';
 import { ChaseCamera } from './chaseCamera';
+import { decodeRower, type RowerModel } from './rowerFormat';
 import { StrokeAnimator } from './strokeAnimator';
 import { OrthoStreamer, loadImageTexture } from './orthoStreamer';
 import { QUALITY_SETTINGS, type QualityLevel } from './quality';
@@ -41,6 +42,13 @@ export interface World {
   setMood(mood: LightMood): void;
 }
 
+/** Loads the rower's body. */
+async function loadRower(): Promise<RowerModel> {
+  const res = await fetch(`${import.meta.env.BASE_URL}models/rower.bin`);
+  if (!res.ok) throw new Error(`models/rower.bin: ${res.status}`);
+  return decodeRower(await res.arrayBuffer());
+}
+
 export interface WorldOptions {
   /** URL of the route directory, ending in a slash. */
   dir: string;
@@ -51,6 +59,7 @@ export interface WorldOptions {
 }
 
 export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute, options: WorldOptions): Promise<World> {
+  const rowerModel = loadRower();
   let level = options.quality;
   let quality = QUALITY_SETTINGS[level];
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -120,7 +129,7 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
   const bank = quay ? undefined : buildBank(route, terrain.heightAt);
   if (bank) scene.add(bank.group);
   if (quay) scene.add(buildQuay(route, quay.top, terrain.heightAt));
-  const boat = buildBoat();
+  const boat = buildBoat(await rowerModel);
   scene.add(boat.group);
   const ships = buildShips(route);
   const birds = buildBirds(route);
