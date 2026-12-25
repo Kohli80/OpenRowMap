@@ -91,6 +91,46 @@ export function setBankWaterLevel(y: number): void {
 }
 
 /**
+ * Walls of a fjord (add-geirangerfjord-route): pale gneiss in tilted slabs with cracks, dark streaks where water seeps
+ * down, moss on the ledges; at the waterline golden-brown weed and a pale line above it. Three lookups per axis pair.
+ */
+const FJORD_ROCK_GLSL = [
+  'float rockDist = distance(vMeadowPos, cameraPosition);',
+  'float wall = smoothstep(0.9, 0.68, groundN.y) * (1.0 - 0.5 * smoothstep(2500.0, 6000.0, rockDist));',
+  'float sheer = smoothstep(0.66, 0.42, groundN.y);',
+  'float strand = 1.0 - smoothstep(1.2, 4.0, overWater);',
+  'if (max(wall, strand) > 0.0 && vRoof < 0.5) {',
+  '  vec2 side = abs(groundN.xz) / max(abs(groundN.x) + abs(groundN.z), 1e-3);',
+  '  side = smoothstep(0.25, 0.75, side);',
+  '  vec3 sq = sqrt(max(diffuseColor.rgb, 0.0));',
+  '  float green = clamp((sq.g - max(sq.r, sq.b)) * 11.0, 0.0, 1.0);',
+  // Slabs lie tilted, so the pattern climbs along the wall.
+  '  vec2 a = vec2(vMeadowPos.x, vMeadowPos.y + 0.3 * vMeadowPos.x);',
+  '  vec2 b = vec2(vMeadowPos.z, vMeadowPos.y - 0.24 * vMeadowPos.z);',
+  '  float slabs = texture2D(bankStones, a / vec2(330.0, 130.0)).r * side.y + texture2D(bankStones, b / vec2(330.0, 130.0)).r * side.x;',
+  '  float blocks = texture2D(bankStones, a / vec2(74.0, 34.0) + 0.3).r * side.y + texture2D(bankStones, b / vec2(74.0, 34.0) + 0.3).r * side.x;',
+  '  float grain = texture2D(meadowNoise, a / vec2(190.0, 60.0)).r * side.y + texture2D(meadowNoise, b / vec2(190.0, 60.0)).r * side.x;',
+  '  float seep = texture2D(meadowNoise, vMeadowPos.xy / vec2(560.0, 9000.0)).r * side.y + texture2D(meadowNoise, vMeadowPos.zy / vec2(560.0, 9000.0)).r * side.x;',
+  '  float fine = 1.0 - smoothstep(300.0, 1100.0, rockDist);',
+  '  vec3 gneiss = mix(vec3(0.275, 0.265, 0.245), diffuseColor.rgb * 1.15, 0.4 * (1.0 - green));',
+  '  gneiss *= (0.5 + 0.75 * slabs) * mix(1.0, 0.55 + 0.7 * blocks, 0.35 + 0.65 * fine) * (0.8 + 0.4 * grain);',
+  '  gneiss = mix(gneiss, gneiss * vec3(0.36, 0.36, 0.38), smoothstep(0.56, 0.8, seep));',
+  // Grass and birches hold on where the wall leans back: on ledges, more of them where the picture is green.
+  '  float ledge = texture2D(meadowNoise, a / vec2(2600.0, 520.0) + 0.17).r * side.y + texture2D(meadowNoise, b / vec2(2600.0, 520.0) + 0.17).r * side.x;',
+  '  float tuft = texture2D(meadowNoise, a / vec2(700.0, 170.0)).r * side.y + texture2D(meadowNoise, b / vec2(700.0, 170.0)).r * side.x;',
+  '  float grown = smoothstep(0.5, 0.66, 0.55 * ledge + 0.45 * tuft + 0.24 * green - 0.2 * sheer + 0.04);',
+  '  vec3 turf = mix(vec3(0.07, 0.105, 0.03), diffuseColor.rgb, 0.5 * green) * (0.55 + 0.9 * grain);',
+  '  gneiss = mix(gneiss, turf, grown);',
+  '  diffuseColor.rgb = mix(diffuseColor.rgb, gneiss, wall * mix(0.95, mix(0.45, 0.95, sheer), green));',
+  '  float shoreStones = texture2D(bankStones, (vMeadowPos.xz + vMeadowPos.y * vec2(0.9, 0.7)) / 11.0).r;',
+  '  vec3 beach = vec3(0.27, 0.255, 0.225) * (0.35 + 1.0 * shoreStones);',
+  '  beach = mix(vec3(0.19, 0.115, 0.045) * (0.4 + 1.0 * shoreStones), beach, smoothstep(0.55, 1.0, overWater + 0.3 * grain));',
+  '  diffuseColor.rgb = mix(diffuseColor.rgb, beach, strand * (1.0 - smoothstep(400.0, 1200.0, rockDist) * 0.6));',
+  '  diffuseColor.rgb *= mix(0.5, 1.0, smoothstep(0.0, 0.35, overWater));',
+  '}',
+];
+
+/**
  * Adds fine brightness variation to green parts of the terrain photo close to the camera, so meadows
  * do not look like a blurred photo when the boat passes close to the bank. Far terrain is unchanged.
  */
@@ -101,14 +141,19 @@ export function addMeadowDetail(material: THREE.MeshLambertMaterial): void {
     shader.uniforms.bankWater = waterLevel;
     Object.assign(shader.uniforms, surfaceUniforms());
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float roof;\nvarying vec3 vMeadowPos;\nvarying vec3 vMeadowNormal;\nvarying float vRoof;')
-      .replace('#include <project_vertex>', '#include <project_vertex>\nvMeadowPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvMeadowNormal = normal;\nvRoof = roof;');
+      .replace('#include <common>', '#include <common>\nattribute float roof;\n#ifdef FJORD_ROCK\nattribute vec3 roofTint;\nvarying vec3 vRoofTint;\n#endif\nvarying vec3 vMeadowPos;\nvarying vec3 vMeadowNormal;\nvarying float vRoof;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvMeadowPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvMeadowNormal = normal;\nvRoof = roof;\n#ifdef FJORD_ROCK\nvRoofTint = roofTint;\n#endif');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vMeadowPos;\nvarying vec3 vMeadowNormal;\nvarying float vRoof;\nuniform sampler2D meadowNoise;\nuniform sampler2D bankStones;\nuniform float bankWater;' + SURFACE_GLSL)
+      .replace('#include <common>', '#include <common>\n#ifdef FJORD_ROCK\nvarying vec3 vRoofTint;\n#endif\nvarying vec3 vMeadowPos;\nvarying vec3 vMeadowNormal;\nvarying float vRoof;\nuniform sampler2D meadowNoise;\nuniform sampler2D bankStones;\nuniform float bankWater;' + SURFACE_GLSL)
       .replace(
         '#include <map_fragment>',
         [
           '#include <map_fragment>',
+          // The satellite picture is too coarse for roofs. Turf roofs keep the look of grass.
+          'bool turf = false;',
+          '#ifdef FJORD_ROCK',
+          'if (vRoof > 0.5) { diffuseColor.rgb = vRoofTint; turf = vRoofTint.g > vRoofTint.r * 1.25; }',
+          '#endif',
           // Shaded slopes are almost black in the photo; lift them to a dark forest green.
           'float photoLum = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));',
           'diffuseColor.rgb += vec3(0.045, 0.062, 0.02) * exp(-photoLum * 16.0);',
@@ -124,7 +169,7 @@ export function addMeadowDetail(material: THREE.MeshLambertMaterial): void {
           '}',
           // Pitched roofs: rows of tiles running down the slope, over the photo of the roof.
           'vec3 roofN = normalize(vMeadowNormal);',
-          'if (vRoof > 0.5 && roofN.y < 0.97) {',
+          'if (vRoof > 0.5 && !turf && roofN.y < 0.97) {',
           '  vec2 down = normalize(roofN.xz);',
           '  vec2 across = vec2(-down.y, down.x);',
           '  vec3 roofX = dFdx(vMeadowPos);',
@@ -140,6 +185,9 @@ export function addMeadowDetail(material: THREE.MeshLambertMaterial): void {
           'float overWater = vMeadowPos.y - bankWater;',
           // Low embankments are gentler, but bare in the photo as well; flat towpaths and roads stay.
           'steep = max(steep, 0.9 * smoothstep(0.996, 0.975, groundN.y) * (1.0 - smoothstep(12.0, 20.0, overWater)) * (1.0 - smoothstep(700.0, 1200.0, distance(vMeadowPos, cameraPosition))));',
+          '#ifdef FJORD_ROCK',
+          ...FJORD_ROCK_GLSL,
+          '#else',
           'if (steep > 0.0 && vRoof < 0.5) {',
           '  vec3 w3 = groundN * groundN;',
           '  vec3 p3 = vMeadowPos / 19.0;',
@@ -172,6 +220,7 @@ export function addMeadowDetail(material: THREE.MeshLambertMaterial): void {
           '  diffuseColor.rgb = mix(diffuseColor.rgb, rock, bank * mix(0.25, 0.9, bare));',
           '  diffuseColor.rgb *= mix(0.42, 1.0, smoothstep(0.1, 0.7, overWater));',
           '}',
+          '#endif',
         ].join('\n'),
       );
   };

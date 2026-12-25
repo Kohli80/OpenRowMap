@@ -145,3 +145,61 @@ export function rasterise(
   }
   return mask;
 }
+
+/**
+ * Like `subdivide`, but `limit` gives the longest edge allowed around a point, so the mesh can be fine at the shore
+ * and coarse in the middle. Every triangle is split at its longest edge only, and so are the neighbours this
+ * concerns (Rivara 1984): no vertex ends up in the middle of another triangle's edge.
+ */
+export function refine(mesh: { vertices: Vec2[]; indices: number[] }, limit: (middle: Vec2) => number): { vertices: Vec2[]; indices: number[] } {
+  const start = subdivide(mesh, Infinity);
+  const { vertices } = start;
+  let triangles = start.indices;
+  const key = (a: number, b: number) => (a < b ? a * 4194304 + b : b * 4194304 + a);
+  const length = (a: number, b: number) => Math.hypot(vertices[a].x - vertices[b].x, vertices[a].z - vertices[b].z);
+  /** The triangle turned so that its longest edge comes first; equal lengths are told apart by the key, alike for both sides. */
+  const turned = (a: number, b: number, c: number): [number, number, number] => {
+    const edges: Array<[number, number, number]> = [[a, b, c], [b, c, a], [c, a, b]];
+    return edges.reduce((m, e) => {
+      const d = length(e[0], e[1]) - length(m[0], m[1]);
+      return d > 1e-6 || (d > -1e-6 && key(e[0], e[1]) > key(m[0], m[1])) ? e : m;
+    });
+  };
+  for (let round = 0; round < 60; round++) {
+    const marked = new Map<number, number>();
+    const mark = (a: number, b: number) => {
+      const k = key(a, b);
+      if (marked.has(k)) return false;
+      marked.set(k, vertices.length);
+      vertices.push({ x: (vertices[a].x + vertices[b].x) / 2, z: (vertices[a].z + vertices[b].z) / 2 });
+      return true;
+    };
+    const list: Array<[number, number, number]> = [];
+    for (let i = 0; i < triangles.length; i += 3) list.push(turned(triangles[i], triangles[i + 1], triangles[i + 2]));
+    for (const [a, b, c] of list) {
+      const middle = { x: (vertices[a].x + vertices[b].x + vertices[c].x) / 3, z: (vertices[a].z + vertices[b].z + vertices[c].z) / 3 };
+      if (length(a, b) > Math.min(limit(middle), limit(vertices[a]), limit(vertices[b]), limit(vertices[c]))) mark(a, b);
+    }
+    if (!marked.size) break;
+    for (let changed = true; changed; ) {
+      changed = false;
+      for (const [a, b, c] of list) if ((marked.has(key(b, c)) || marked.has(key(c, a))) && mark(a, b)) changed = true;
+    }
+    const next: number[] = [];
+    for (const [a, b, c] of list) {
+      const m = marked.get(key(a, b));
+      if (m === undefined) {
+        next.push(a, b, c);
+        continue;
+      }
+      // First the longest edge, then the others within the two halves.
+      for (const [p, q, r, e] of [[m, b, c, marked.get(key(b, c))], [c, a, m, marked.get(key(c, a))]] as Array<[number, number, number, number | undefined]>) {
+        if (e === undefined) next.push(p, q, r);
+        else if (p === m) next.push(p, q, e, p, e, r);
+        else next.push(p, e, r, e, q, r);
+      }
+    }
+    triangles = next;
+  }
+  return { vertices, indices: triangles };
+}

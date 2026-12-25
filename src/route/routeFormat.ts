@@ -53,7 +53,8 @@ export interface RouteMeta {
   /** Orthophoto imagery (design R1). */
   ortho: OrthoMeta;
   /** Building footprints; absent if the route has none. */
-  buildings?: { file: string; count: number };
+  /** `roofs` are roof colours in the order of the file, for routes whose aerial picture is too coarse to show roofs. */
+  buildings?: { file: string; count: number; roofs?: number[] };
   /** Forest/wood mask; absent if the route has none. */
   vegetation?: VegetationMeta;
   /** Bridges, weirs and dams across the route water; absent if the route has none. */
@@ -66,12 +67,19 @@ export interface RouteMeta {
   wheels?: Wheel[];
   /** Clocks and the like on the walls of single buildings. */
   signs?: Sign[];
-  /** River banks: 'natural' (default) with stones and reeds, 'quay' with vertical walls up to `top` metres above sea level. */
-  banks?: { kind: 'natural' } | { kind: 'quay'; top: number };
+  /**
+   * River banks: 'natural' (default) with stones and reeds, 'quay' with vertical walls up to `top` metres above sea level,
+   * 'rock' for a fjord: bare rock at the water, mountains around and still water.
+   */
+  banks?: { kind: 'natural' } | { kind: 'quay'; top: number } | { kind: 'rock' };
+  /** Waterfalls (add-geirangerfjord-route); absent if the route has none. */
+  falls?: { file: string; count: number };
+  /** Ships that lie still, at anchor or at a pier. */
+  moored?: MooredShip[];
   /** Colours of the deep and the shallow water, replacing the defaults. */
   waterColors?: [deep: number, shallow: number];
-  /** Lanes of the ships, replacing the defaults; null leaves a kind out. */
-  ships?: Partial<Record<'barge' | 'cruiser' | 'motorboat', { lane: number; bridgeLane: number; dir?: 1 | -1; low?: boolean } | null>>;
+  /** Lanes of the ships, replacing the defaults; null leaves a kind out. The last five kinds sail only where they are named. */
+  ships?: Partial<Record<'barge' | 'cruiser' | 'motorboat' | 'liner' | 'coaster' | 'ferry' | 'catamaran' | 'rib', { lane: number; bridgeLane: number; dir?: 1 | -1; low?: boolean } | null>>;
   /** Cycle paths near the river as lines of [x, z] points; absent if the route has none. */
   cyclePaths?: { file: string; count: number };
   /** Streets along both banks (add-riverside-streets); absent if the route has none. */
@@ -79,6 +87,23 @@ export interface RouteMeta {
   /** Trees and shrubs from laser scan data, one file per chunk (add-realistic-vegetation V5); absent if the route has none. */
   trees?: TreesMeta;
   attribution: string[];
+}
+
+/** A waterfall or a steep stream, from top to bottom. Its height follows from the terrain and the fall of the water. */
+export interface Fall {
+  name?: string;
+  /** Metres. */
+  width: number;
+  points: Array<[number, number]>;
+}
+
+export interface MooredShip {
+  /** 'explorer' is a second cruise ship in other colours. */
+  kind: 'liner' | 'explorer' | 'coaster' | 'ferry' | 'catamaran' | 'rib' | 'motorboat';
+  x: number;
+  z: number;
+  /** Compass direction of the bow. */
+  bearing: number;
 }
 
 /** A clock face, or the openings in the shape of O, X and O on the OXO Tower, on a wall that looks along (nx, nz). */
@@ -283,6 +308,8 @@ export interface Building {
   /** Wall colour as 0xRRGGBB. */
   color: number;
   rings: Array<Float32Array>;
+  /** Colour of the roof; without it the aerial picture shows there. */
+  roofColor?: number;
 }
 
 /** Floats per building before its rings: base, top, kind, levels, roof, roofHeight, color, ringCount. */

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { HORIZON_COLOR, SUN_COLOR, SUN_DIRECTION } from './atmosphere';
+import { HAZE_CLEAR, HORIZON_COLOR, SUN_COLOR, SUN_DIRECTION } from './atmosphere';
 
 // Shadows of the sun and open sky for everything that stands still (add-shadows-and-sky-light). The sun never moves,
 // so for every spot there is one height above which the sun reaches it. A picture of the world from above gives that
@@ -42,6 +42,11 @@ export const shadeUniforms = {
   shadeWet: { value: 0 },
   /** What wet ground mirrors. */
   shadeWetSky: { value: HORIZON_COLOR },
+  hazeClear: HAZE_CLEAR,
+  /** Height the sun reaches down to over the whole route, for shadows of mountains (add-geirangerfjord-route). */
+  shadeLand: { value: empty as THREE.Texture },
+  /** West and north edge, 1 / width, 1 / depth; all 0 when the land is too low to matter. */
+  shadeLandFrame: { value: new THREE.Vector4(0, 0, 0, 0) },
 };
 
 export const SHADE_GLSL = /* glsl */ `
@@ -52,19 +57,24 @@ uniform vec3 shadeBounce;
 uniform float shadeOvercast;
 uniform float shadeWet;
 uniform vec3 shadeWetSky;
+uniform highp sampler2D shadeLand;
+uniform highp vec4 shadeLandFrame;
 // Share of the sun and of the sky's light at p; walls look a little in front of themselves.
 vec2 shadeAt(vec3 p, vec3 n, float reach) {
   vec2 at = vec2(p.x + n.x * reach - shadeFrame.x, shadeFrame.y - p.z - n.z * reach) * shadeFrame.z;
   vec2 rim = min(at, 1.0 - at);
   float known = smoothstep(0.0, 0.05, min(rim.x, rim.y)) * shadeFrame.w;
-  if (known <= 0.0) return vec2(1.0);
+  // Mountains throw their shadow for kilometres; its edge is as soft as the sun is wide.
+  float land = 1.0;
+  if (shadeLandFrame.z > 0.0) land = smoothstep(-7.0, 7.0, p.y + 5.0 - textureLod(shadeLand, (p.xz - shadeLandFrame.xy) * shadeLandFrame.zw, 0.0).r);
+  if (known <= 0.0) return vec2(mix(land, 1.0, shadeOvercast), 1.0);
   vec4 t = textureLod(shadeMap, at, 0.0);
   float y = p.y - shadeBase;
   float sun = smoothstep(-1.4, 1.4, y + 0.7 - t.r);
   float open = mix(t.g, 1.0, smoothstep(0.0, 1.0, (y - t.b) / max(t.a - t.b, 1.0)));
   // Under a deck or a crown.
   open = mix(open, 0.6, smoothstep(1.5, 6.0, t.b - y));
-  return mix(vec2(1.0), vec2(mix(sun, open, shadeOvercast), open), known);
+  return mix(vec2(mix(land, 1.0, shadeOvercast), 1.0), vec2(mix(min(sun, land), open, shadeOvercast), open), known);
 }
 // The edge of a shadow is warm, because the sky's blue light gives way last (after Inigo Quilez).
 vec3 shadeTint(float sun) {
@@ -139,6 +149,43 @@ vec3 shadeBack = vec3( 0.0 );
 /** Light thrown back by the ground, for the sun's present colour. */
 export function setBounce(strength: number): void {
   shadeUniforms.shadeBounce.value.setRGB(0.95, 0.86, 0.68).multiply(SUN_COLOR).multiplyScalar(strength);
+}
+
+/**
+ * For every point of a height grid the height the sun reaches down to, because of the land further towards the sun.
+ * The rows are worked through away from the sun, each from the one before.
+ */
+export function sunFloor(heights: Float32Array, width: number, height: number, cellSize: number): Float32Array {
+  const out = new Float32Array(heights.length);
+  const south = across.y > 0;
+  // One row towards the sun: this many columns aside and this much higher.
+  const aside = across.x / Math.abs(across.y);
+  const drop = (cellSize / Math.abs(across.y)) * SUN_RISE;
+  const cols = Math.floor(aside);
+  const t = aside - cols;
+  for (let k = 0; k < height; k++) {
+    const r = south ? height - 1 - k : k;
+    const before = (south ? r + 1 : r - 1) * width;
+    for (let c = 0; c < width; c++) {
+      if (k === 0) {
+        out[r * width + c] = -1e4;
+        continue;
+      }
+      const a = before + Math.min(width - 1, Math.max(0, c + cols));
+      const b = before + Math.min(width - 1, Math.max(0, c + cols + 1));
+      out[r * width + c] = Math.max(heights[a], out[a]) * (1 - t) + Math.max(heights[b], out[b]) * t - drop;
+    }
+  }
+  return out;
+}
+
+/** Lets the mountains of the route throw their shadows. */
+export function setLandShade(heights: Float32Array, width: number, height: number, cellSize: number, minX: number, minZ: number): void {
+  const texture = new THREE.DataTexture(Uint16Array.from(sunFloor(heights, width, height, cellSize), (v) => THREE.DataUtils.toHalfFloat(Math.max(-1e4, v))), width, height, THREE.RedFormat, THREE.HalfFloatType);
+  texture.minFilter = texture.magFilter = THREE.LinearFilter;
+  texture.needsUpdate = true;
+  shadeUniforms.shadeLand.value = texture;
+  shadeUniforms.shadeLandFrame.value.set(minX - cellSize / 2, minZ - cellSize / 2, 1 / (width * cellSize), 1 / (height * cellSize));
 }
 
 /** Lets everything in `group` throw shadows. */
@@ -247,7 +294,7 @@ export function buildShade(renderer: THREE.WebGLRenderer, scene: THREE.Scene, cr
   const sweeps = [target(THREE.RedFormat, false), target(THREE.RedFormat, false)];
   const results = [target(THREE.RGBAFormat, false), target(THREE.RGBAFormat, false)];
 
-  const camera = new THREE.OrthographicCamera(-width / 2, width / 2, width / 2, -width / 2, 1, 3000);
+  const camera = new THREE.OrthographicCamera(-width / 2, width / 2, width / 2, -width / 2, 1, 4500);
   camera.up.set(0, 0, -1);
   camera.layers.set(SHADE_LAYER);
   const heightMaterial = new THREE.ShaderMaterial({ uniforms: { base: { value: base } }, vertexShader: HEIGHT_VERTEX, fragmentShader: 'varying float vHeight;\nvoid main() { gl_FragColor = vec4(vHeight, 0.0, 0.0, 1.0); }', side: THREE.DoubleSide });
@@ -334,7 +381,7 @@ export function buildShade(renderer: THREE.WebGLRenderer, scene: THREE.Scene, cr
         // On whole texels, so shadows stay where they are from one picture to the next.
         centreX = Math.round((x + dirX * AHEAD * width * 0.5) / TEXEL) * TEXEL;
         centreZ = Math.round((z + dirZ * AHEAD * width * 0.5) / TEXEL) * TEXEL;
-        camera.position.set(centreX, base + 1500, centreZ);
+        camera.position.set(centreX, base + 2500, centreZ);
         camera.lookAt(centreX, base, centreZ);
         camera.updateMatrixWorld();
         stage = 0;

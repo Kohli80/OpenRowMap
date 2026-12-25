@@ -1,12 +1,12 @@
 import * as THREE from 'three';
-import { buildShade, castShade, installShade, setBounce, shadeUniforms } from './shade';
+import { buildShade, castShade, installShade, setBounce, setLandShade, shadeUniforms } from './shade';
 import { buildRain } from './rain';
 import { fetchBinary, primeAsset } from '../assets/assets';
 import type { LoadedRoute } from '../route/route';
 import { buildBank } from './bank';
 import { bladePositions, buildBoat } from './boat';
 import { setBankWaterLevel } from './meadow';
-import { CURRENT, DRIPS, DRIP_INTERVAL, PUSH_SPEED, RippleField, flowAt, wakeSpeed } from './ripples';
+import { CURRENT, DRIPS, DRIP_INTERVAL, PUSH_SPEED, RippleField, flowAt, setCurrent, wakeSpeed } from './ripples';
 import { buildBuildings } from './buildings';
 import { buildParts } from './parts';
 import { buildPromenade, buildQuay, promenades } from './quay';
@@ -20,11 +20,12 @@ import { decodeRower, type RowerModel } from './rowerFormat';
 import { StrokeAnimator } from './strokeAnimator';
 import { OrthoStreamer, loadImageTexture } from './orthoStreamer';
 import { QUALITY_SETTINGS, type QualityLevel } from './quality';
-import { BASE_FOG, HORIZON_COLOR, SUN_DIRECTION, conditions, installHaze, setMoodColours, type LightMood, type Weather } from './atmosphere';
+import { BASE_FOG, HAZE_CLEAR, HORIZON_COLOR, SUN_DIRECTION, conditions, installHaze, setMoodColours, type LightMood, type Weather } from './atmosphere';
 import { buildAnimals } from './animals';
 import { buildBirds } from './birds';
 import { loadSurfaces, setSurfaceWater } from './surfaces';
 import { buildCyclists } from './cyclists';
+import { buildFalls } from './falls';
 import { buildSky, setSkyTime } from './sky';
 import { buildTerrain } from './terrain';
 import { buildStreets } from './streets';
@@ -35,7 +36,10 @@ import { buildTrees } from './trees';
 import { buildWater } from './water';
 import { decodeWaves, type WaveTables } from './waveTables';
 
+/** How far the camera sees, metres; in the clear air of the fjord further, and how much thinner its haze is. */
 const FAR = 9000;
+const FJORD_FAR = 16000;
+const FJORD_HAZE = { clear: 0.42, mist: 0.85, rain: 0.6 };
 /** Trees drawn in the water reflection, metres from the camera (design R7). */
 const REFLECTED_TREES = 1000;
 
@@ -86,6 +90,9 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
   const rowerModel = loadRower();
   const waveTables = loadWaves();
   const surfaces = loadSurfaces(SURFACES_FILE).catch((err: unknown) => console.warn(err));
+  const fjord = route.meta.banks?.kind === 'rock';
+  HAZE_CLEAR.value = BASE_FOG * (fjord ? FJORD_HAZE.clear : 1);
+  setCurrent(fjord ? 0 : 0.8);
   let level = options.quality;
   let quality = QUALITY_SETTINGS[level];
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -134,7 +141,7 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
     shadeUniforms.shadeWet.value = m.rain;
     rain.mesh.visible = m.rain > 0;
     fog.color.copy(HORIZON_COLOR);
-    fog.density = m.fog;
+    fog.density = m.fog * (fjord ? FJORD_HAZE[weather] : 1);
     skyLight.color.set(m.skyLight);
     skyLight.groundColor.set(m.groundLight);
     skyLight.intensity = m.skyIntensity;
@@ -149,6 +156,7 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
     return null;
   });
   const terrain = buildTerrain(route, baseTexture);
+  if (fjord) setLandShade(route.heights, route.meta.terrain.width, route.meta.terrain.height, route.meta.terrain.cellSize, route.meta.terrain.minX, route.meta.terrain.minZ);
   scene.add(terrain.group);
   scene.add(buildBuildings(route, terrain));
   scene.add(buildCrossings(route, terrain.heightAt));
@@ -179,7 +187,8 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
   const birds = buildBirds(route);
   const cyclists = buildCyclists(route.cyclePaths, terrain.heightAt);
   const animals = buildAnimals(route, quay ? promenades(route.water, 4.6) : route.cyclePaths, quay ? () => quay.top : terrain.heightAt);
-  scene.add(ships.group, birds.group, cyclists.group, animals.group);
+  const falls = buildFalls(route, terrain.heightAt);
+  scene.add(falls.group, ships.group, birds.group, cyclists.group, animals.group);
   for (const g of [boat.group, ships.group]) {
     g.traverse((o) => {
       if (o instanceof THREE.Mesh) o.castShadow = o.receiveShadow = true;
@@ -191,7 +200,7 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
 
   await surfaces;
 
-  const camera = new THREE.PerspectiveCamera(55, 1, 0.5, FAR);
+  const camera = new THREE.PerspectiveCamera(55, 1, 0.5, fjord ? FJORD_FAR : FAR);
   const chase = new ChaseCamera(camera, terrain.heightAt);
   if (!options.view) attachCameraControls(canvas, chase);
   const strokes = new StrokeAnimator();
@@ -297,6 +306,7 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
       cyclists.update(pose.x, pose.z, time);
       traffic.update(pose.x, pose.z, time);
       landmarks.update(time, pose.x, pose.z);
+      falls.update(time);
       bank?.update(pose.x, pose.z, time);
       // Far below, so the ground shows no riprap in a city.
       setBankWaterLevel(quay ? -1e4 : pose.y);

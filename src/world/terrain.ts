@@ -156,6 +156,9 @@ export function buildTerrain(route: LoadedRoute, baseTexture: THREE.Texture | nu
   const h = route.heights;
   const chunkSize = ortho.detail.size;
   const quay = route.meta.banks?.kind === 'quay';
+  const rock = route.meta.banks?.kind === 'rock';
+  // Among mountains the banks rise so high that coarse ground shows from further away.
+  const [near, far] = rock ? [1500, 1800] : [FINE_RANGE, COARSE_RANGE];
   const openBelow = quay ? quayOpening(route.water.positions) : undefined;
   const cellsPerChunk = Math.round(chunkSize / cellSize);
 
@@ -170,7 +173,8 @@ export function buildTerrain(route: LoadedRoute, baseTexture: THREE.Texture | nu
       const coarse = chunkGeometry(meta, ortho, h, cells, chunkSize, 2, openBelow);
       const material = new THREE.MeshLambertMaterial({ map: baseTexture, color: baseTexture ? 0xffffff : 0x7f9a5a });
       // A photo already shows the shadows on the ground; the build has darkened it under crowns and beside walls.
-      if (!quay) material.defines = { ...material.defines, SHADE_PHOTO: '' };
+      if (rock) material.defines = { ...material.defines, FJORD_ROCK: '' };
+      else if (!quay) material.defines = { ...material.defines, SHADE_PHOTO: '' };
       addMeadowDetail(material);
       const mesh = new THREE.Mesh(coarse, material);
       mesh.matrixAutoUpdate = false;
@@ -205,13 +209,13 @@ export function buildTerrain(route: LoadedRoute, baseTexture: THREE.Texture | nu
       const dx = Math.max(chunk.minX - x, 0, x - (chunk.minX + chunk.size));
       const dz = Math.max(chunk.minZ - z, 0, z - (chunk.minZ + chunk.size));
       const d = Math.hypot(dx, dz);
-      if (!s.fine && d < FINE_RANGE && !built) {
+      if (!s.fine && d < near && !built) {
         // At most one new mesh per frame, so crossing into a new chunk does not stall a frame.
         s.fine = chunkGeometry(meta, ortho, h, s.cells, chunkSize, 1, openBelow);
         chunk.mesh.geometry = s.fine;
         built = true;
         fineChunks++;
-      } else if (s.fine && d > COARSE_RANGE) {
+      } else if (s.fine && d > far) {
         chunk.mesh.geometry = s.coarse;
         s.fine.dispose();
         s.fine = null;

@@ -2,6 +2,7 @@
 export const ROUTES = [
   { id: 'linz-ottensheim', label: 'Donau: Linz' },
   { id: 'london-thames', label: 'Themse: London' },
+  { id: 'geirangerfjord', label: 'Norwegen: Geirangerfjord' },
 ] as const;
 
 export type RouteId = (typeof ROUTES)[number]['id'];

@@ -1,6 +1,6 @@
 # OpenRowMap
 
-Row on an FTMS rowing machine (JOROTO MR380) and travel through a stylised 3D world of a real river: the Danube from Linz upstream to Ottensheim, or the Thames through London from Westminster Bridge to Tower Bridge. Runs in Chrome on an Android tablet via Web Bluetooth.
+Row on an FTMS rowing machine (JOROTO MR380) and travel through a stylised 3D world of a real river: the Danube from Linz upstream to Ottensheim, the Thames through London from Westminster Bridge to Tower Bridge, or the Geirangerfjord in Norway. Runs in Chrome on an Android tablet via Web Bluetooth.
 
 The plan lives in the OpenSpec change [`add-danube-rowing-mvp`](openspec/changes/add-danube-rowing-mvp/).
 
@@ -164,6 +164,9 @@ Data sources:
 | River centreline (`waterway=river`) and water areas (`natural=water` + `water=river`) | OpenStreetMap via the Overpass API (with mirror fallback) | © OpenStreetMap contributors, ODbL |
 | Orthophoto | [basemap.at](https://basemap.at) `bmaporthofoto30cm`, WMTS tiles at zoom 14 (base) and 17 (detail), at most 4 requests at once | © basemap.at, CC BY 4.0 |
 | Terrain, trees and building heights (laser scan) | [BEV](https://data.bev.gv.at) airborne laser scan, surface (DSM) and terrain (DTM) models at 1 m, Cloud Optimized GeoTIFF in EPSG:3035, read by byte range | © BEV – Bundesamt für Eich- und Vermessungswesen, CC BY 4.0 |
+| Geirangerfjord: elevation, heights of trees and houses | [Høydedata](https://hoydedata.no/), WCS of Kartverket, 1 m | © Kartverket, CC BY 4.0 |
+| Geirangerfjord: ground colours | [Sentinel-2 on AWS](https://registry.opendata.aws/sentinel-2-l2a-cogs/), July 2026 | contains modified Copernicus Sentinel data 2026 |
+| Geirangerfjord: coast, streams, houses, roads | OpenStreetMap via the Overpass API | © OpenStreetMap contributors, ODbL |
 | London: buildings, river, roads, trees, parks | OpenStreetMap via the Overpass API | © OpenStreetMap contributors, ODbL |
 | London: elevation | [Terrain Tiles on AWS](https://registry.opendata.aws/terrain-tiles/) (Mapzen), Terrarium tiles at zoom 14 | contains Environment Agency information © Environment Agency and database right |
 | Elevation | [Terrain Tiles on AWS](https://registry.opendata.aws/terrain-tiles/) (Mapzen), Terrarium tiles at zoom 13. In Austria they are based on the DGM Österreich (10 m). | © offene Daten Österreichs – Digitales Geländemodell (DGM) Österreich, CC BY 3.0 AT |
@@ -171,11 +174,25 @@ Data sources:
 
 The attribution is stored in `route.json` and shown in the app.
 
+### Fjord route: the Geirangerfjord
+
+`geirangerfjord` runs 19.7 km from the Sunnylvsfjord, just outside the mouth of the Geirangerfjord, to Geiranger. Its build measures almost everything:
+
+```
+npm run build:fjord -- geirangerfjord
+```
+
+- **Definition:** [tools/build-route/routes/geirangerfjord.fjord.json](tools/build-route/routes/geirangerfjord.fjord.json) holds the rowing line, the satellite scenes, names and widths of falls, sights made of single pieces, corrected tags, ship lanes and ships lying still. `--fast` rebuilds everything except ground pictures and trees in about 20 seconds.
+- **Heights:** terrain, trees and houses from the 1 m height models of the Norwegian mapping authority (`lib/heightService.ts`).
+- **Ground:** a Sentinel-2 picture (10 m) with its light removed (`lib/fjordGround.ts`), refined with a pattern that follows the measured ground.
+- **Waterfalls:** wherever a mapped stream drops steeply for more than 35 m (`lib/falls.ts`). The widths of the famous falls are estimated from photographs.
+- **Own models:** ships in `src/world/fjordShips.ts`, falling water in `src/world/falls.ts`, sights in the definition.
+
 ### Using the app
 
 Opening the app shows a start screen with **Rudergerät verbinden** (Web Bluetooth, FTMS) and **Simulation starten**. Starting a session switches to fullscreen and landscape and keeps the screen awake, where the browser allows it. The HUD shows pace /500m, stroke rate, distance, time and the distance remaining. The values sit in the corners, so the water behind the boat stays visible. At the end of the route a summary appears with **Neue Fahrt**. If the Bluetooth connection drops, the session pauses and offers **Neu verbinden**.
 
-The start screen offers the route (**Strecke**): **Donau: Linz** or **Themse: London**. Choosing one loads the page again with it, and the device remembers it.
+The start screen offers the route (**Strecke**): **Donau: Linz**, **Themse: London** or **Norwegen: Geirangerfjord**. Choosing one loads the page again with it, and the device remembers it.
 
 The start screen also offers the light: **Morgen** (mist over the water), **Mittag** and **Abend**. The choice is remembered on the device. Only colours, haze and brightness change; the sun direction stays, because the shadows in the orthophoto fit only that one.
 
@@ -211,7 +228,7 @@ Keyboard:
 | `?sim=1` | Start the simulated rower right away, without the start screen |
 | `&speed=N` | Simulation N times faster (1-100) |
 | `?at=3500` | Show the world standing at 3500 m along the route, without a rower, to check views |
-| `?route=london-thames` | Route for this visit: `linz-ottensheim` or `london-thames`; without it the one chosen last, at first the Danube |
+| `?route=london-thames` | Route for this visit: `linz-ottensheim`, `london-thames` or `geirangerfjord`; without it the one chosen last, at first the Danube |
 | `?light=morning` | Light mood for this visit: `morning`, `noon` or `evening` |
 | `?weather=rain` | Weather for this visit: `clear`, `mist` or `rain` |
 | `?debug=1` | Overlay with frames per second, quality level, resolution, detail textures held, draw calls, triangles, trees, session state and raw rower data |

@@ -90,6 +90,7 @@ export function placePerches(route: Way): Placed[] {
   const segments = shoreSegments(route.water.positions, route.water.indices);
   const free = shipFree(route);
   const city = route.meta.banks?.kind === 'quay';
+  if (route.meta.banks?.kind === 'rock') return [];
   const out: Placed[] = [];
   for (let g = 0; (g + 1) * PERCH_STEP < route.path.length - END_MARGIN; g++) {
     const side = g % 2 ? 1 : -1;
@@ -128,10 +129,11 @@ export function placeHerons(route: Way): Placed[] {
 /** Where the rare guest can be met: beavers beyond the town, seals in the lower part of the Thames. */
 export function placeGuests(route: Way): Placed[] {
   const city = route.meta.banks?.kind === 'quay';
+  const fjord = route.meta.banks?.kind === 'rock';
   const segments = shoreSegments(route.water.positions, route.water.indices);
   const free = shipFree(route);
   const out: Placed[] = [];
-  for (const [i, share] of (city ? [0.36, 0.77] : [0.36, 0.6, 0.86]).entries()) {
+  for (const [i, share] of (fjord ? [0.12, 0.31, 0.52, 0.7, 0.88] : city ? [0.36, 0.77] : [0.36, 0.6, 0.86]).entries()) {
     const at = findPlace(route, segments, free, share * route.path.length, share * route.path.length + 600, [-15, 15, -17, 17, -20, 20], 3);
     if (at) out.push({ ...at, seed: hash(i + 0.8) });
   }
@@ -153,6 +155,8 @@ export function buildAnimals(route: LoadedRoute, walks: Array<Array<[number, num
   const group = new THREE.Group();
   group.name = 'animals';
   const city = route.meta.banks?.kind === 'quay';
+  // Seals live in the sea: in the tidal Thames and in the fjord.
+  const seals = city || route.meta.banks?.kind === 'rock';
   const clock = { value: 0 };
   const herd = (geometry: THREE.BufferGeometry, material: THREE.Material, capacity: number, fine = false) => {
     const mesh = new THREE.InstancedMesh(geometry, material, Math.max(1, capacity));
@@ -202,7 +206,7 @@ export function buildAnimals(route: LoadedRoute, walks: Array<Array<[number, num
   const perch = herd(city ? pilesGeometry() : buoyGeometry(), sitting, 10);
   const dog = herd(dogGeometry(), trotting, 16, true);
   const walker = herd(walkerGeometry(), walking, 16, true);
-  const guest = herd(city ? sealGeometry() : beaverGeometry(), swimming, 1);
+  const guest = herd(seals ? sealGeometry() : beaverGeometry(), swimming, 1);
   const all = [drake, hen, duckling, heron, perched, drying, perch, dog, walker, guest];
 
   const matrix = new THREE.Matrix4();
@@ -277,7 +281,7 @@ export function buildAnimals(route: LoadedRoute, walks: Array<Array<[number, num
         const near = Math.hypot(gx - x, gz - z);
         const shy = ships.some((s) => Math.hypot(s.x - gx, s.z - gz) < 45);
         // It shows itself ahead of the boat and dives when that gets close; the curious seal comes up again behind it.
-        const wanted = near < 90 && !shy && (ahead > 9 || (city && ahead < -14 && ahead > -45));
+        const wanted = near < 90 && !shy && (ahead > 9 || (seals && ahead < -14 && ahead > -45));
         if (wanted !== g.out) {
           g.out = wanted;
           // A beaver slaps the water with its tail as it dives.
@@ -286,7 +290,7 @@ export function buildAnimals(route: LoadedRoute, walks: Array<Array<[number, num
         g.up += ((wanted ? 1 : 0) - g.up) * (1 - Math.exp(-dt * 5));
         if (near > 200) g.swum = 0;
         if (g.up < 0.03) continue;
-        if (!city && wanted) g.swum = Math.min(25, g.swum + 0.55 * dt);
+        if (!seals && wanted) g.swum = Math.min(25, g.swum + 0.55 * dt);
         g.ring += dt;
         if (near < 35 && g.ring > 0.9) {
           g.ring = 0;
@@ -294,9 +298,9 @@ export function buildAnimals(route: LoadedRoute, walks: Array<Array<[number, num
         }
         const bob = 0.02 * Math.sin(time * 1.6 + g.seed * 9);
         // The seal watches the boat, the beaver swims upstream beside it.
-        const heading = city ? Math.atan2(x - gx, z - gz) + 0.35 * Math.sin(time * 0.5) : Math.atan2(dirX, dirZ) + 0.12 * Math.sin(time * 0.4);
+        const heading = seals ? Math.atan2(x - gx, z - gz) + 0.35 * Math.sin(time * 0.5) : Math.atan2(dirX, dirZ) + 0.12 * Math.sin(time * 0.4);
         // High enough for the waves not to wash over its back.
-        guest.put(set(gx, g.y + (city ? 0.14 : 0.12) - 0.7 * (1 - g.up) + bob, gz, heading, 1.25, city ? 0 : 0.5 * (1 - g.up)), 0);
+        guest.put(set(gx, g.y + (seals ? 0.14 : 0.12) - 0.7 * (1 - g.up) + bob, gz, heading, 1.25, seals ? 0 : 0.5 * (1 - g.up)), 0);
       }
       for (const h of all) h.done();
     },

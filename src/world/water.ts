@@ -221,8 +221,10 @@ const fragmentShader = /* glsl */ `
 
     // Short waves fade out with distance, where they would only shimmer.
     vec2 g = vec2(0.0);
-    vec3 waveFade = clamp(1.0 - dist / vec3(1200.0, 700.0, 400.0), 0.0, 1.0);
-    wave(g, q, vec2(0.96, 0.28), 11.0, 0.018, 1.0);
+    // On a fjord the eye reaches much further over the water, so they have to be gone sooner.
+    vec3 waveFade = clamp(1.0 - dist / vec3(1200.0, 700.0, 400.0) * OPEN_WATER, 0.0, 1.0);
+    float longFade = 1.0 - smoothstep(500.0, 1800.0, dist * OPEN_WATER);
+    wave(g, q, vec2(0.96, 0.28), 11.0, 0.018, longFade);
     wave(g, q, vec2(-0.55, 0.83), 6.7, 0.016, waveFade.x);
     wave(g, q, vec2(0.62, -0.78), 3.9, 0.018, waveFade.y);
     wave(g, q, vec2(-0.93, -0.37), 2.3, 0.02, waveFade.z);
@@ -241,6 +243,7 @@ const fragmentShader = /* glsl */ `
     // The faded waves are still there, only too small to draw: their slope variance per axis goes into the
     // Fresnel term below. A sine wave has steepness^2 / 4, the noise 0.17 x factor^2.
     float hidden = dot(1.0 - waveFade * waveFade, vec3(6.4e-5, 8.1e-5, 1.0e-4))
+      + (1.0 - longFade * longFade) * 8.1e-5
       + (1.0 - near1 * near1) * 3.5e-4 + (1.0 - near2 * near2) * 1.6e-4;
     float roughness = sqrt(hidden) * patchy * calm;
 
@@ -355,7 +358,8 @@ const fragmentShader = /* glsl */ `
       if (i >= shipCount) break;
       vec2 sr = p - ships[i].xy;
       vec4 shape = shipShapes[i];
-      if (dot(sr, sr) > 230.0 * 230.0 || shape.z < 0.5) continue;
+      float reach = max(230.0, 1.4 * shape.x);
+      if (dot(sr, sr) > reach * reach || shape.z < 0.5) continue;
       vec2 dir = ships[i].zw;
       vec2 perp = vec2(-dir.y, dir.x);
       float u = 0.5 * shape.x - dot(sr, dir); // metres behind the bow
@@ -562,7 +566,7 @@ export function buildWater(route: LoadedRoute, reflectionOn: boolean, tables: Wa
     defines: {
       TABLES: TABLE_COUNT, RINGS: RING_TABLE, TABLE_W: TABLE_WIDTH, SCULL_SPEEDS, WAKE_SPREAD, SCULL_SLOWEST,
       LOG_STEP: Math.log(SPEED_STEP), RING_RADIUS: RING_RADIUS.toFixed(1), RING_TIME: RING_TIME.toFixed(1),
-      BEND: '0.5', BOAT_BOW: '4.1', SCULL_WAVES: '3.0', SHIP_WAVES: '0.65',
+      BEND: '0.5', OPEN_WATER: route.meta.banks?.kind === 'rock' ? '3.0' : '1.0', BOAT_BOW: '4.1', SCULL_WAVES: '3.0', SHIP_WAVES: '0.65',
       NOISE_SIZE, RIPPLES: RIPPLE_COUNT, SHIPS: SHIP_COUNT, SHORE_TINT: SHORE_TINT.toFixed(1), SHORE_CALM: SHORE_CALM.toFixed(1),
     },
     vertexShader,
@@ -622,9 +626,13 @@ export function buildWater(route: LoadedRoute, reflectionOn: boolean, tables: Wa
       material.uniforms.bladePull.value = pull;
     },
     setShips(list) {
-      const n = Math.min(list.length, SHIP_COUNT);
+      // The nearest ones, measured from the side.
+      const boat = material.uniforms.boat.value as THREE.Vector4;
+      const away = (s: ShipPose) => Math.hypot(s.x - boat.x, s.z - boat.y) - s.length / 2;
+      const near = list.length > SHIP_COUNT ? [...list].sort((a, b) => away(a) - away(b)) : list;
+      const n = Math.min(near.length, SHIP_COUNT);
       for (let i = 0; i < n; i++) {
-        const s = list[i];
+        const s = near[i];
         ships[i].set(s.x, s.z, s.dirX, s.dirZ);
         shipShapes[i].set(s.length, s.beam, s.waterSpeed, SHIP_TABLES[s.kind]);
       }

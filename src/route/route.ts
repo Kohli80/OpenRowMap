@@ -7,6 +7,7 @@ import {
   type Building,
   type BuildingPart,
   type Crossing,
+  type Fall,
   type Landmark,
   type RouteMeta, type Street,
 } from './routeFormat';
@@ -89,6 +90,8 @@ export interface LoadedRoute {
   cyclePaths: Array<Array<[number, number]>>;
   /** Streets along the banks; empty if the route has none. */
   streets: Street[];
+  /** Waterfalls; empty if the route has none. */
+  falls: Fall[];
 }
 
 export interface RouteFiles {
@@ -102,6 +105,7 @@ export interface RouteFiles {
   landmarks?: Landmark[];
   cyclePaths?: Array<Array<[number, number]>>;
   streets?: Street[];
+  falls?: Fall[];
 }
 
 /** Builds a LoadedRoute from route.json and its data files. */
@@ -127,6 +131,7 @@ export function parseRoute(meta: RouteMeta, files: RouteFiles): LoadedRoute {
   if (meta.buildings) {
     if (!files.buildings) throw new Error('buildings.bin missing');
     buildings = decodeBuildings(new Float32Array(files.buildings), meta.buildings.count);
+    meta.buildings.roofs?.forEach((c, i) => (buildings[i].roofColor = c));
   }
 
   let parts: BuildingPart[] = [];
@@ -160,6 +165,7 @@ export function parseRoute(meta: RouteMeta, files: RouteFiles): LoadedRoute {
     landmarks: files.landmarks ?? [],
     cyclePaths: files.cyclePaths ?? [],
     streets: files.streets ?? [],
+    falls: files.falls ?? [],
   };
 }
 
@@ -181,7 +187,7 @@ export async function loadRoute(id: string, onMeta?: (meta: RouteMeta) => void, 
   onMeta?.(meta);
   const bin = async (file: string | undefined) => (file ? fetchBinary(dir + file) : undefined);
   const json = async <T>(file: string | undefined) => (file ? ((await (await fetchAsset(dir + file)).json()) as T) : undefined);
-  const [path, terrain, water, buildings, parts, vegetation, crossings, landmarks, cyclePaths, streets] = await Promise.all([
+  const [path, terrain, water, buildings, parts, vegetation, crossings, landmarks, cyclePaths, streets, falls] = await Promise.all([
     bin(meta.path.file),
     bin(meta.terrain.file),
     bin(meta.water.file),
@@ -192,6 +198,7 @@ export async function loadRoute(id: string, onMeta?: (meta: RouteMeta) => void, 
     json<Landmark[]>(meta.landmarks?.file),
     json<Array<Array<[number, number]>>>(meta.cyclePaths?.file),
     json<Street[]>(meta.streets?.file),
+    json<Fall[]>(meta.falls?.file),
   ]);
-  return parseRoute(meta, { path: path!, terrain: terrain!, water: water!, buildings, parts, vegetation, crossings, landmarks, cyclePaths, streets });
+  return parseRoute(meta, { path: path!, terrain: terrain!, water: water!, buildings, parts, vegetation, crossings, landmarks, cyclePaths, streets, falls });
 }

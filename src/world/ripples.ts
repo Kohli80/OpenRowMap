@@ -1,7 +1,10 @@
 // River current and the disturbances the oars leave in the water (design R11, R12).
 
-/** Downstream current in m/s. */
-export const CURRENT = 0.8;
+/** Downstream current in m/s; a fjord has none, see `setCurrent`. */
+export let CURRENT = 0.8;
+export function setCurrent(speed: number): void {
+  CURRENT = speed;
+}
 /** Ripple sources kept at once: three strokes of two blades with catch, finish and drips. */
 export const RIPPLE_COUNT = 30;
 /** Seconds a puddle (finish) stays visible; a splash (catch) half as long. */

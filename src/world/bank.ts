@@ -58,6 +58,8 @@ export function placeBank(
   cz: number,
   range: number,
   heightAt: (x: number, z: number) => number,
+  /** Rocks only, larger ones, and none where the bank rises like a wall. */
+  rock = false,
 ): { stones: BankItem[]; reeds: BankItem[] } {
   const stones: BankItem[] = [];
   const reeds: BankItem[] = [];
@@ -78,10 +80,11 @@ export function placeBank(
       const px = x + nx * d;
       const pz = z + nz * d;
       const h = heightAt(px, pz);
+      if (rock && h > level + 2.5) return;
       // Where the ground dips below the water behind the shore line, the stones close the edge.
-      stones.push({ x: px, y: Math.max(h, level - 0.1), z: pz, size: 0.25 + 0.55 * s * s, seed: hash(key + i, 4) });
+      stones.push({ x: px, y: Math.max(h, level - 0.1), z: pz, size: rock ? 0.3 + 1.3 * s ** 4 : 0.25 + 0.55 * s * s, seed: hash(key + i, 4) });
     });
-    run(REED_STEP, 11, (x, z, s, i) => {
+    if (!rock) run(REED_STEP, 11, (x, z, s, i) => {
       // Patches some tens of metres long, with bare stretches between.
       const patch = Math.sin(x * 0.031 + z * 0.017) + Math.sin(x * 0.011 - z * 0.043 + 2);
       // Within a stand: clumps a few metres long, thinner and lower between them.
@@ -103,6 +106,7 @@ export interface Bank {
 
 /** Riprap stones and reeds along the waterline near the boat, where the photo alone looks smeared. */
 export function buildBank(route: LoadedRoute, heightAt: (x: number, z: number) => number): Bank {
+  const rock = route.meta.banks?.kind === 'rock';
   const group = new THREE.Group();
   group.name = 'bank';
   const segments = shoreSegments(route.water.positions, route.water.indices);
@@ -137,7 +141,7 @@ export function buildBank(route: LoadedRoute, heightAt: (x: number, z: number) =
       const key = `${Math.floor(x / TILE)},${Math.floor(z / TILE)}`;
       if (key === tile) return;
       tile = key;
-      const items = placeBank(segments, (Math.floor(x / TILE) + 0.5) * TILE, (Math.floor(z / TILE) + 0.5) * TILE, BANK_RANGE, heightAt);
+      const items = placeBank(segments, (Math.floor(x / TILE) + 0.5) * TILE, (Math.floor(z / TILE) + 0.5) * TILE, BANK_RANGE, heightAt, rock);
       stones.count = Math.min(items.stones.length, STONE_CAPACITY);
       for (let i = 0; i < stones.count; i++) {
         const s = items.stones[i];

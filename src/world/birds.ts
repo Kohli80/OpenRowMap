@@ -108,6 +108,24 @@ function gullGeometry(): THREE.BufferGeometry {
   return m.geometry();
 }
 
+/** A sea eagle gliding towards +z: broad brown wings of 2.3 m with spread tips, pale head, short white tail. */
+function eagleGeometry(): THREE.BufferGeometry {
+  const m = new Mesher();
+  const brown = new THREE.Color(0x4a3a2a);
+  const dark = new THREE.Color(0x2c241c);
+  const pale = new THREE.Color(0xa58f6c);
+  m.beam([0, 0, -0.32], [0, 0.02, 0.3], 0.19, brown);
+  m.beam([0, 0.03, 0.3], [0, 0.03, 0.46], 0.13, pale);
+  m.beam([0, 0.03, 0.46], [0, 0, 0.55], 0.05, new THREE.Color(0xe0b43a));
+  m.face([[-0.07, 0.01, -0.28], [0.07, 0.01, -0.28], [0.17, 0.01, -0.52], [0, 0.01, -0.6], [-0.17, 0.01, -0.52]], [0, 1, 0], new THREE.Color(0xe9e6dc));
+  for (const s of [-1, 1]) {
+    m.face([[s * 0.06, 0.04, 0.24], [s * 0.06, 0.04, -0.24], [s * 0.6, 0.1, -0.3], [s * 0.6, 0.1, 0.27]], [0, 1, 0], brown);
+    m.face([[s * 0.6, 0.1, 0.27], [s * 0.6, 0.1, -0.3], [s * 0.95, 0.13, -0.27], [s * 0.95, 0.13, 0.2]], [0, 1, 0], dark);
+    for (let k = 0; k < 5; k++) m.face([[s * 0.95, 0.13, 0.19 - k * 0.095], [s * 0.95, 0.13, 0.11 - k * 0.095], [s * (1.2 - 0.03 * k), 0.2, 0.08 - k * 0.12]], [0, 1, 0], dark);
+  }
+  return m.geometry();
+}
+
 const GULLS = 9;
 
 export interface Birds {
@@ -120,7 +138,8 @@ export function buildBirds(route: LoadedRoute): Birds {
   const group = new THREE.Group();
   group.name = 'birds';
 
-  const swans = placeSwans(route);
+  const fjord = route.meta.banks?.kind === 'rock';
+  const swans = fjord ? [] : placeSwans(route);
   const swanMesh = new THREE.InstancedMesh(swanGeometry(), new THREE.MeshLambertMaterial({ vertexColors: true }), Math.max(1, swans.length));
   swanMesh.count = 0;
   swanMesh.frustumCulled = false;
@@ -144,6 +163,10 @@ export function buildBirds(route: LoadedRoute): Birds {
   const gullMesh = new THREE.InstancedMesh(gullGeometry(), gullMaterial, GULLS);
   gullMesh.frustumCulled = false;
   group.add(swanMesh, gullMesh);
+  // A pair of sea eagles circles high above the fjord.
+  const eagles = new THREE.InstancedMesh(eagleGeometry(), new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, emissive: 0x14110d }), 2);
+  eagles.frustumCulled = false;
+  if (fjord) group.add(eagles);
 
   const matrix = new THREE.Matrix4();
   const quat = new THREE.Quaternion();
@@ -189,6 +212,16 @@ export function buildBirds(route: LoadedRoute): Birds {
         gullMesh.setMatrixAt(i, matrix.compose(pos, quat.setFromEuler(euler), scale.setScalar(1.15)));
       }
       gullMesh.instanceMatrix.needsUpdate = true;
+      if (!fjord) return;
+      for (let i = 0; i < 2; i++) {
+        const turn = i ? 1 : -1;
+        const r = 34 + 16 * i;
+        const a = turn * ((time * 9) / r) + i * 2;
+        pos.set(centreX + dirX * 90 + Math.cos(a) * r, y + 42 + 14 * i + 4 * Math.sin(time * 0.11 + i), centreZ + dirZ * 90 + Math.sin(a) * r);
+        euler.set(0, Math.atan2(-Math.sin(a) * turn, Math.cos(a) * turn), 0.3 * turn + 0.05 * Math.sin(time * 0.7 + i));
+        eagles.setMatrixAt(i, matrix.compose(pos, quat.setFromEuler(euler), scale.setScalar(1.2)));
+      }
+      eagles.instanceMatrix.needsUpdate = true;
     },
   };
 }

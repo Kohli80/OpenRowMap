@@ -41,10 +41,12 @@ export interface BuildingArrays {
   roofPositions: number[];
   roofNormals: number[];
   roofIndices: number[];
+  /** Per roof vertex, only where buildings have a colour for their roof. */
+  roofColors: number[];
 }
 
 export function emptyArrays(): BuildingArrays {
-  return { wallPositions: [], wallNormals: [], wallColors: [], wallUV: [], wallFacade: [], wallCorner: [], wallIndices: [], roofPositions: [], roofNormals: [], roofIndices: [] };
+  return { wallPositions: [], wallNormals: [], wallColors: [], wallUV: [], wallFacade: [], wallCorner: [], wallIndices: [], roofPositions: [], roofNormals: [], roofIndices: [], roofColors: [] };
 }
 
 function inRing(x: number, z: number, ring: Float32Array): boolean {
@@ -297,7 +299,12 @@ export function buildBuildings(route: LoadedRoute, terrain: Terrain): THREE.Grou
     cz /= outer.length / 2;
     const key = chunkKey(Math.floor((cz - ortho.minZ) / chunkSize), Math.floor((cx - ortho.minX) / chunkSize));
     if (!byChunk.has(key)) byChunk.set(key, emptyArrays());
-    appendBuilding(b, wallPaint(b), byChunk.get(key)!);
+    const arrays = byChunk.get(key)!;
+    appendBuilding(b, wallPaint(b), arrays);
+    if (b.roofColor !== undefined) {
+      const c = new THREE.Color(b.roofColor);
+      while (arrays.roofColors.length < arrays.roofPositions.length) arrays.roofColors.push(c.r, c.g, c.b);
+    }
     const away = fromPath(cx, cz);
     if (away < ROOF_DETAIL_RANGE) {
       if (!roofParts.has(key)) roofParts.set(key, new Mesher());
@@ -348,6 +355,7 @@ export function buildBuildings(route: LoadedRoute, terrain: Terrain): THREE.Grou
     roofs.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
     // Tells the shared terrain material apart: no bank stones or rock on roofs (missing on terrain = 0).
     roofs.setAttribute('roof', new THREE.BufferAttribute(new Uint8Array(n).fill(1), 1));
+    if (a.roofColors.length) roofs.setAttribute('roofTint', new THREE.Float32BufferAttribute(a.roofColors, 3));
     roofs.setAttribute('uv1', new THREE.BufferAttribute(uv1, 2));
     roofs.setIndex(a.roofIndices);
     roofs.computeBoundingSphere();

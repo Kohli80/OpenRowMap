@@ -53,6 +53,9 @@ export interface Conditions extends MoodSettings {
 /** Exponential haze of a clear day: about 9 % at 1 km, 43 % at 2.5 km, 76 % at 4 km, hiding the terrain edge. */
 export const BASE_FOG = 0.0003;
 
+/** Haze density of a clear day on the present route; what lies above it becomes mist. Shared by all materials (shade.ts). */
+export const HAZE_CLEAR = { value: BASE_FOG };
+
 export const MOODS: Record<LightMood, MoodSettings> = {
   noon: {
     horizon: 0xc6d8e6, zenith: 0x3f78c2, sun: 0xfff2dc, sunHaze: 0xf4e6cc, cloudLit: 0xfffdf8, cloudShade: 0xa9b5c6,
@@ -172,12 +175,12 @@ export function installHaze(): void {
   // From the camera to the point, in world axes.
   patch('fog_pars_vertex', 'varying float vFogDepth;', `varying vec3 vFogRay;\n\tvarying float vHazeTint;\n${HAZE_TINT_GLSL}`);
   patch('fog_vertex', 'vFogDepth = - mvPosition.z;', 'vFogRay = ( vec4( mvPosition.xyz, 0.0 ) * viewMatrix ).xyz;\n\tvHazeTint = hazeTint( vFogRay );');
-  patch('fog_pars_fragment', 'varying float vFogDepth;', 'varying vec3 vFogRay;\n\tvarying float vHazeTint;\n\tuniform vec3 hazeSun;\n\tuniform vec3 hazeSunLinear;');
+  patch('fog_pars_fragment', 'varying float vFogDepth;', 'varying vec3 vFogRay;\n\tvarying float vHazeTint;\n\tuniform vec3 hazeSun;\n\tuniform vec3 hazeSunLinear;\n\tuniform float hazeClear;');
   patch(
     'fog_fragment',
     'float fogFactor = 1.0 - exp( - fogDensity * fogDensity * vFogDepth * vFogDepth );',
     `float fogDistance2 = dot( vFogRay, vFogRay );
-		float mist = clamp( fogDensity - ${BASE_FOG}, 0.0, ${MIST_LIMIT} ) * ${MIST_GAIN.toFixed(1)} * exp( - max( vFogRay.y + ${CAMERA_HEIGHT.toFixed(1)}, 0.0 ) / ${MIST_HEIGHT.toFixed(1)} );
+		float mist = clamp( fogDensity - hazeClear, 0.0, ${MIST_LIMIT} ) * ${MIST_GAIN.toFixed(1)} * exp( - max( vFogRay.y + ${CAMERA_HEIGHT.toFixed(1)}, 0.0 ) / ${MIST_HEIGHT.toFixed(1)} );
 		vec3 fogFactor = 1.0 - exp( - fogDensity * fogDensity * fogDistance2 * ${HAZE_SPREAD} - mist * sqrt( fogDistance2 ) );
 		// three.js gives fogColor in the colour space of the output; the reflection is drawn in linear colours.
 		bool linearOutput = linearToOutputTexel( vec4( 0.5 ) ).g < 0.6;
