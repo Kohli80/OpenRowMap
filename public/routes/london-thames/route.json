@@ -45,12 +45,12 @@
     "sizeX": 7720,
     "sizeZ": 5520,
     "base": {
-      "file": "ortho/base.jpg",
+      "file": "ortho/base.avif",
       "width": 965,
       "height": 690
     },
     "detail": {
-      "pattern": "ortho/detail/{row}_{col}.jpg",
+      "pattern": "ortho/detail/{row}_{col}.avif",
       "size": 1280,
       "pixels": 1600,
       "chunks": [

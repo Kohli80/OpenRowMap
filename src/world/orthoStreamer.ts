@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { fetchAsset } from '../assets/assets';
 import { detailFile, type OrthoMeta } from '../route/routeFormat';
 import { planDetail, type DetailChunk } from './detailPlanner';
 import type { TerrainChunk } from './terrain';
@@ -10,8 +11,7 @@ const MAX_IN_FLIGHT = 2;
 
 /** Loads an image as a texture without flipping (v grows southwards, like the image rows). */
 export async function loadImageTexture(url: string, renderer: THREE.WebGLRenderer): Promise<THREE.Texture> {
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`Loading ${url} failed: ${res.status}`);
+  const res = await fetchAsset(url);
   // Decoding happens off the main thread.
   const bitmap = await createImageBitmap(await res.blob());
   const texture = new THREE.Texture(bitmap);

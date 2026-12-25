@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { fetchAsset } from '../assets/assets';
 import { GLASS_SKY_GLSL, glassSkyUniforms } from './atmosphere';
 import { SURFACES } from './surfaceList';
 
@@ -42,8 +43,7 @@ export function setSurfaceWater(level: number, now: number): void {
 
 /** Loads the surfaces; until then, and if it fails, everything is drawn in plain colours. */
 export async function loadSurfaces(url: string): Promise<void> {
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`${url}: ${res.status}`);
+  const res = await fetchAsset(url);
   const picture = await createImageBitmap(await res.blob(), { colorSpaceConversion: 'none' });
   const canvas = document.createElement('canvas');
   canvas.width = picture.width;

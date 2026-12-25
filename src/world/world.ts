@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { fetchBinary, primeAsset } from '../assets/assets';
 import type { LoadedRoute } from '../route/route';
 import { buildBank } from './bank';
 import { bladePositions, buildBoat } from './boat';
@@ -46,18 +47,23 @@ export interface World {
   setMood(mood: LightMood): void;
 }
 
+const ROWER_FILE = `${import.meta.env.BASE_URL}models/rower.bin`;
+const WAVES_FILE = `${import.meta.env.BASE_URL}models/waves.bin`;
+const SURFACES_FILE = `${import.meta.env.BASE_URL}textures/surfaces.avif`;
+
+/** Starts the downloads that every route needs; call before the route is loaded, so they do not wait for it. */
+export function primeWorld(): void {
+  for (const file of [ROWER_FILE, WAVES_FILE, SURFACES_FILE]) primeAsset(file);
+}
+
 /** Loads the rower's body. */
 async function loadRower(): Promise<RowerModel> {
-  const res = await fetch(`${import.meta.env.BASE_URL}models/rower.bin`);
-  if (!res.ok) throw new Error(`models/rower.bin: ${res.status}`);
-  return decodeRower(await res.arrayBuffer());
+  return decodeRower(await fetchBinary(ROWER_FILE));
 }
 
 /** Loads the wave patterns of hulls and blades. */
 async function loadWaves(): Promise<WaveTables> {
-  const res = await fetch(`${import.meta.env.BASE_URL}models/waves.bin`);
-  if (!res.ok) throw new Error(`models/waves.bin: ${res.status}`);
-  return decodeWaves(await res.arrayBuffer());
+  return decodeWaves(await fetchBinary(WAVES_FILE));
 }
 
 export interface WorldOptions {
@@ -72,7 +78,7 @@ export interface WorldOptions {
 export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute, options: WorldOptions): Promise<World> {
   const rowerModel = loadRower();
   const waveTables = loadWaves();
-  const surfaces = loadSurfaces(`${import.meta.env.BASE_URL}textures/surfaces.jpg`).catch((err: unknown) => console.warn(err));
+  const surfaces = loadSurfaces(SURFACES_FILE).catch((err: unknown) => console.warn(err));
   let level = options.quality;
   let quality = QUALITY_SETTINGS[level];
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -128,11 +134,7 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
   if (wheels) scene.add(wheels);
   const landmarks = buildLandmarks(route);
   scene.add(landmarks.group);
-  const trees = buildTrees(route, terrain.heightAt, quality.treeRange, async (file) => {
-    const res = await fetch(options.dir + file);
-    if (!res.ok) throw new Error(`Loading ${file} failed: ${res.status}`);
-    return res.arrayBuffer();
-  });
+  const trees = buildTrees(route, terrain.heightAt, quality.treeRange, (file) => fetchBinary(options.dir + file));
   scene.add(trees.group);
   const streamer = new OrthoStreamer(options.dir, route.meta.ortho, terrain.chunks, renderer, baseTexture, quality.detailTextures);
   const water = buildWater(route, quality.reflection, await waveTables);

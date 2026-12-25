@@ -1,4 +1,5 @@
 import type { AppParams } from './appParams';
+import { primeAsset } from './assets/assets';
 import { createDebugMetrics } from './hud/debugMetrics';
 import { Hud } from './hud/hud';
 import { loadRoute, routeDir } from './route/route';
@@ -13,7 +14,7 @@ import { DistanceSmoother } from './world/distanceSmoother';
 import { QualityController, defaultQuality } from './world/qualityController';
 import { ResolutionController } from './world/resolutionController';
 import { LIGHT_MOODS, isLightMood, type LightMood } from './world/atmosphere';
-import { createWorld } from './world/world';
+import { createWorld, primeWorld } from './world/world';
 
 const HUD_INTERVAL_MS = 250;
 const LIGHT_KEY = 'openrowmap.light';
@@ -56,7 +57,8 @@ function openRoute(id: RouteId): void {
 export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, params: AppParams): Promise<void> {
   const hud = new Hud(hudRoot);
   const routeId = params.route ?? storedRoute();
-  const route = await loadRoute(routeId);
+  primeWorld();
+  const route = await loadRoute(routeId, (meta) => primeAsset(routeDir(routeId) + meta.ortho.base.file));
   const startQuality = params.quality ?? defaultQuality();
   let light = params.light ?? storedLight();
   const world = await createWorld(canvas, route, { dir: routeDir(routeId), quality: startQuality, mood: light, view: params.view });

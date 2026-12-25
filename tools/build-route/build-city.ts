@@ -30,7 +30,7 @@ import { drawGround, type GroundShape } from './lib/cityGround.ts';
 import { fetchCyclePaths, selectPaths } from './lib/cyclePaths.ts';
 import { loadTerrarium } from './lib/dem.ts';
 import { dist, makeProjection, pointInRing, type LonLat, type Vec2 } from './lib/geo.ts';
-import { chunksNear, encodeJpeg } from './lib/ortho.ts';
+import { chunksNear, encodeAvif } from './lib/ortho.ts';
 import { assembleRings, overpass, toPolygons, type BBox, type OsmRelation, type OsmWay } from './lib/osm.ts';
 import { cityColour, floating, makePart, taggedHeight } from './lib/parts.ts';
 import { resample } from './lib/path.ts';
@@ -439,16 +439,16 @@ async function main(): Promise<void> {
   rmSync(orthoDir, { recursive: true, force: true });
   mkdirSync(join(orthoDir, 'detail'), { recursive: true });
   const base = { minX, minZ, width: Math.ceil(sizeX / BASE_MPP), height: Math.ceil(sizeZ / BASE_MPP), metresPerPixel: BASE_MPP };
-  writeFileSync(join(orthoDir, 'base.jpg'), await encodeJpeg(await drawGround(ground, base), 80));
+  writeFileSync(join(orthoDir, 'base.avif'), await encodeAvif(await drawGround(ground, base)));
   const layout = { minX, minZ, rows: Math.ceil(sizeZ / CHUNK_SIZE), cols: Math.ceil(sizeX / CHUNK_SIZE), size: CHUNK_SIZE };
   const ortho: OrthoMeta = {
     minX, minZ, sizeX, sizeZ,
-    base: { file: 'ortho/base.jpg', width: base.width, height: base.height },
-    detail: { pattern: 'ortho/detail/{row}_{col}.jpg', size: CHUNK_SIZE, pixels: DETAIL_PIXELS, chunks: chunksNear(coarse, layout, DETAIL_RADIUS) },
+    base: { file: 'ortho/base.avif', width: base.width, height: base.height },
+    detail: { pattern: 'ortho/detail/{row}_{col}.avif', size: CHUNK_SIZE, pixels: DETAIL_PIXELS, chunks: chunksNear(coarse, layout, DETAIL_RADIUS) },
   };
   for (const [row, col] of ortho.detail.chunks) {
     const img = await drawGround(ground, { minX: minX + col * CHUNK_SIZE, minZ: minZ + row * CHUNK_SIZE, width: DETAIL_PIXELS, height: DETAIL_PIXELS, metresPerPixel: CHUNK_SIZE / DETAIL_PIXELS });
-    writeFileSync(join(outDir, detailFile(ortho, row, col)), await encodeJpeg(img, 70));
+    writeFileSync(join(outDir, detailFile(ortho, row, col)), await encodeAvif(img));
   }
 
   // 7. Trees: every mapped tree near the river, rows of trees, and woods.

@@ -1,4 +1,4 @@
-// Packs photo-scanned surfaces from Poly Haven (CC0) into public/textures/surfaces.jpg: one square per surface, below
+// Packs photo-scanned surfaces from Poly Haven (CC0) into public/textures/surfaces.avif: one square per surface, below
 // each other. Red and green hold the normal map, blue the brightness relative to the mean of the surface (128 = mean),
 // so the app keeps its own wall colours and takes only relief and grain from the photo.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -38,8 +38,9 @@ for (const [layer, s] of SURFACES.entries()) {
     out[o + 2] = Math.max(0, Math.min(255, Math.round(128 + (even / mean - 1) * 128 * (s.contrast ?? 1))));
   }
 }
-const target = join(here, '../../public/textures/surfaces.jpg');
+const target = join(here, '../../public/textures/surfaces.avif');
 mkdirSync(dirname(target), { recursive: true });
-const jpg = await sharp(out, { raw: { width: N, height: N * SURFACES.length, channels: 3 } }).jpeg({ quality: 84, chromaSubsampling: '4:4:4' }).toBuffer();
-writeFileSync(target, jpg);
-console.log(`${target}: ${jpg.length} bytes, ${SURFACES.length} surfaces`);
+// Full colour resolution, because the colours are the relief.
+const picture = await sharp(out, { raw: { width: N, height: N * SURFACES.length, channels: 3 } }).avif({ quality: 65, effort: 5, chromaSubsampling: '4:4:4' }).toBuffer();
+writeFileSync(target, picture);
+console.log(`${target}: ${picture.length} bytes, ${SURFACES.length} surfaces`);

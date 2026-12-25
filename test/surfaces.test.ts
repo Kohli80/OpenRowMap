@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import sharp from 'sharp';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import type { Building } from '../src/route/routeFormat';
@@ -36,11 +36,9 @@ describe('surfaces (add-realistic-surfaces)', () => {
     expect(Array.from(m.geometry().getAttribute('surface').array)).toEqual([...Array(3).fill(SURFACE.sheet), ...Array(3).fill(SURFACE.concrete)]);
   });
 
-  it('has one square picture per surface', () => {
-    const jpg = readFileSync('public/textures/surfaces.jpg');
-    let i = 2;
-    while (jpg[i + 1] < 0xc0 || jpg[i + 1] > 0xc2) i += 2 + jpg.readUInt16BE(i + 2);
-    expect([jpg.readUInt16BE(i + 7), jpg.readUInt16BE(i + 5)]).toEqual([SURFACE_PIXELS, SURFACE_PIXELS * SURFACES.length]);
+  it('has one square picture per surface', async () => {
+    const { width, height } = await sharp('public/textures/surfaces.avif').metadata();
+    expect([width, height]).toEqual([SURFACE_PIXELS, SURFACE_PIXELS * SURFACES.length]);
   });
 });
 

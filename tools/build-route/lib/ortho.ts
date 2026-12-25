@@ -156,6 +156,15 @@ export async function orthoImage(
   return { rgb: resample(mosaic, proj, rect), width: rect.width, height: rect.height };
 }
 
+/** Quality at which AVIF comes as close to the original as the JPEG of quality 75 to 82 did, at two thirds of the size. */
+export const PHOTO_QUALITY = 57;
+
+export async function encodeAvif(img: OrthoImage): Promise<Buffer> {
+  return sharp(img.rgb, { raw: { width: img.width, height: img.height, channels: 3 } })
+    .avif({ quality: PHOTO_QUALITY, effort: 5, chromaSubsampling: '4:2:0' })
+    .toBuffer();
+}
+
 export async function encodeJpeg(img: OrthoImage, quality: number): Promise<Buffer> {
   return sharp(img.rgb, { raw: { width: img.width, height: img.height, channels: 3 } })
     .jpeg({ quality, mozjpeg: true })

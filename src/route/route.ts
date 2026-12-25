@@ -1,3 +1,4 @@
+import { fetchAsset, fetchBinary } from '../assets/assets';
 import {
   PATH_STRIDE,
   ROUTE_FORMAT_VERSION,
@@ -132,7 +133,8 @@ export function parseRoute(meta: RouteMeta, files: RouteFiles): LoadedRoute {
   }
 
   let vegetation = new Uint8Array(0);
-  if (meta.vegetation) {
+  // The mask is only the fallback for routes without trees from the laser scan.
+  if (meta.vegetation && (files.vegetation || !meta.trees)) {
     if (!files.vegetation) throw new Error('vegetation.bin missing');
     vegetation = new Uint8Array(files.vegetation);
     if (vegetation.length !== Math.ceil((meta.vegetation.width * meta.vegetation.height) / 8)) {
@@ -162,27 +164,26 @@ export function routeDir(id: string, baseUrl = import.meta.env.BASE_URL): string
   return `${baseUrl}routes/${id}/`;
 }
 
-/** Loads a route from `<baseUrl>routes/<id>/`. Imagery is loaded separately by the world. */
-export async function loadRoute(id: string, baseUrl = import.meta.env.BASE_URL): Promise<LoadedRoute> {
+/**
+ * Loads a route from `<baseUrl>routes/<id>/`. Imagery is loaded separately by the world; `onMeta` is called as soon as
+ * its file names are known.
+ */
+export async function loadRoute(id: string, onMeta?: (meta: RouteMeta) => void, baseUrl = import.meta.env.BASE_URL): Promise<LoadedRoute> {
   const dir = routeDir(id, baseUrl);
-  const get = async (file: string) => {
-    const res = await fetch(dir + file);
-    if (!res.ok) throw new Error(`Loading ${dir + file} failed: ${res.status}`);
-    return res;
-  };
-  const meta: RouteMeta = await (await get('route.json')).json();
+  const meta: RouteMeta = await (await fetchAsset(dir + 'route.json')).json();
   if (meta.version !== ROUTE_FORMAT_VERSION) {
     throw new Error(`Route format version ${meta.version} is not supported (expected ${ROUTE_FORMAT_VERSION}); rebuild the route`);
   }
-  const bin = async (file: string | undefined) => (file ? (await get(file)).arrayBuffer() : undefined);
-  const json = async <T>(file: string | undefined) => (file ? ((await (await get(file)).json()) as T) : undefined);
+  onMeta?.(meta);
+  const bin = async (file: string | undefined) => (file ? fetchBinary(dir + file) : undefined);
+  const json = async <T>(file: string | undefined) => (file ? ((await (await fetchAsset(dir + file)).json()) as T) : undefined);
   const [path, terrain, water, buildings, parts, vegetation, crossings, landmarks, cyclePaths] = await Promise.all([
     bin(meta.path.file),
     bin(meta.terrain.file),
     bin(meta.water.file),
     bin(meta.buildings?.file),
     bin(meta.parts?.file),
-    bin(meta.vegetation?.file),
+    bin(meta.trees ? undefined : meta.vegetation?.file),
     json<Crossing[]>(meta.crossings?.file),
     json<Landmark[]>(meta.landmarks?.file),
     json<Array<Array<[number, number]>>>(meta.cyclePaths?.file),

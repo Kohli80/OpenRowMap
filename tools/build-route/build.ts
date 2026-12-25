@@ -24,7 +24,7 @@ import { minAreaRect } from '../../src/route/footprint.ts';
 import { dist, makeProjection, pointInRing, type LonLat, type Vec2 } from './lib/geo.ts';
 import { fetchRiverAreas, fetchRiverLines, toPolygons, type BBox } from './lib/osm.ts';
 import { chaikin, nearestNode, resample, shortestPath, smoothWaterLevel, trimEnd, type PathSample } from './lib/path.ts';
-import { chunksNear, drawPolyline, encodeJpeg, orthoImage } from './lib/ortho.ts';
+import { chunksNear, drawPolyline, encodeAvif, encodeJpeg, orthoImage } from './lib/ortho.ts';
 import { writePreview } from './lib/preview.ts';
 import { fetchVegetation, packBits, rasteriseUnion } from './lib/vegetation.ts';
 import { clipRing, openRing, rasterise, subdivide, triangulate, type LocalPolygon } from './lib/water.ts';
@@ -282,7 +282,7 @@ async function main(): Promise<void> {
   const orthoCache = join(cache, 'ortho');
   const base = { minX, minZ, width: Math.ceil(sizeX / ORTHO_BASE_MPP), height: Math.ceil(sizeZ / ORTHO_BASE_MPP), metresPerPixel: ORTHO_BASE_MPP };
   const baseImage = await orthoImage(orthoCache, proj, base, ORTHO_BASE_ZOOM);
-  writeFileSync(join(orthoDir, 'base.jpg'), await encodeJpeg(baseImage, 82));
+  writeFileSync(join(orthoDir, 'base.avif'), await encodeAvif(baseImage));
 
   const detailChunks = chunksNear(
     samples.filter((_, i) => i % 10 === 0),
@@ -294,14 +294,14 @@ async function main(): Promise<void> {
     minZ,
     sizeX,
     sizeZ,
-    base: { file: 'ortho/base.jpg', width: base.width, height: base.height },
-    detail: { pattern: 'ortho/detail/{row}_{col}.jpg', size: chunkSize, pixels: ORTHO_DETAIL_PIXELS, chunks: detailChunks },
+    base: { file: 'ortho/base.avif', width: base.width, height: base.height },
+    detail: { pattern: 'ortho/detail/{row}_{col}.avif', size: chunkSize, pixels: ORTHO_DETAIL_PIXELS, chunks: detailChunks },
   };
   const startChunk = [Math.floor((startLocal.z - minZ) / chunkSize), Math.floor((startLocal.x - minX) / chunkSize)];
   for (const [row, col] of detailChunks) {
     const rect = { minX: minX + col * chunkSize, minZ: minZ + row * chunkSize, width: ORTHO_DETAIL_PIXELS, height: ORTHO_DETAIL_PIXELS, metresPerPixel: chunkSize / ORTHO_DETAIL_PIXELS };
     const img = await orthoImage(orthoCache, proj, rect, ORTHO_DETAIL_ZOOM);
-    writeFileSync(join(outDir, detailFile(ortho, row, col)), await encodeJpeg(img, 75));
+    writeFileSync(join(outDir, detailFile(ortho, row, col)), await encodeAvif(img));
     if (row === startChunk[0] && col === startChunk[1]) {
       // Check image: OSM water outline over the photo, to judge the alignment (task 2.2).
       for (const p of clipped) for (const ring of [p.outer, ...p.holes]) drawPolyline(img, rect, [...ring, ring[0]], [255, 0, 0]);
@@ -638,7 +638,7 @@ async function main(): Promise<void> {
             img.rgb[o + 2] = photo.rgb[s + 2] * l;
           }
         }
-        writeFileSync(join(outDir, detailFile(ortho, row, col)), await encodeJpeg(img, 75));
+        writeFileSync(join(outDir, detailFile(ortho, row, col)), await encodeAvif(img));
         occludedChunks++;
       }
       const found = detectVegetation(chm, chunkGrid, CANOPY_MARGIN, colourAt);

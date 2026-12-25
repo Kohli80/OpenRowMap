@@ -1,0 +1,9 @@
+# Names of these files carry a checksum (tools/build-assets), so browsers may keep them for good.
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+/models/*
+  Cache-Control: public, max-age=31536000, immutable
+/routes/*
+  Cache-Control: public, max-age=31536000, immutable
+/textures/*
+  Cache-Control: public, max-age=31536000, immutable

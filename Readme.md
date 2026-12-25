@@ -39,6 +39,10 @@ Web Bluetooth needs a secure context. The tablet opens the PC's dev server as `l
 
 `adb reverse` is lost when the cable is unplugged. Run it again after reconnecting.
 
+### Published assets
+
+`npm run build` packs the `.bin` files without loss (differences between neighbouring values, then deflate; `src/assets/packFormat.ts`), because hosts send them uncompressed, and adds a checksum to the names of all files in `models/`, `routes/` and `textures/` (`tools/build-assets/plugin.ts`). Browsers may therefore keep them for good (`public/_headers`). `public/` itself stays unpacked. Load these files with `fetchAsset` or `fetchBinary` from `src/assets/assets.ts`, never with plain `fetch`.
+
 ### Cloudflare Pages
 
 The app is published at <https://openrowmap.pages.dev>. It is served over HTTPS, so Bluetooth and the screen wake lock work there without a cable. The site is public.
@@ -63,7 +67,7 @@ npm run build:route -- linz-ottensheim
 ```
 
 - **Definition:** [tools/build-route/routes/linz-ottensheim.json](tools/build-route/routes/linz-ottensheim.json) holds the start and end points, search area, corridor width, grid size and expected length.
-- **Output:** `public/routes/linz-ottensheim/`, containing `route.json` (metadata and attribution, format version 5), `path.bin`, `terrain.bin`, `water.bin`, `buildings.bin`, `vegetation.bin`, `crossings.json`, `landmarks.json`, `paths.json`, `ortho/` (`base.jpg` for the whole terrain at 8 m per pixel, `detail/<row>_<col>.jpg` at 0.8 m per pixel for 1,280 m chunks within 1.5 km of the river) and `trees/<row>_<col>.bin` (trees and shrubs per 1,280 m chunk). The app loads the detail images and tree files while rowing.
+- **Output:** `public/routes/linz-ottensheim/`, containing `route.json` (metadata and attribution, format version 5), `path.bin`, `terrain.bin`, `water.bin`, `buildings.bin`, `vegetation.bin`, `crossings.json`, `landmarks.json`, `paths.json`, `ortho/` (`base.avif` for the whole terrain at 8 m per pixel, `detail/<row>_<col>.avif` at 0.8 m per pixel for 1,280 m chunks within 1.5 km of the river) and `trees/<row>_<col>.bin` (trees and shrubs per 1,280 m chunk). The app loads the detail images and tree files while rowing.
 - **Checks:** the script prints checks (length, start/end, path on water, water level, heights, size budget: at most 10 MB loaded at start-up and 60 MB in total) and exits with an error if one fails.
 - **Debug output:** `tools/build-route/cache/<id>/preview.png` is a top-down view with terrain, water and route. `debug.geojson` can be opened in geojson.io. `ortho-base.jpg` shows the OSM river outline (red) and the route (yellow) over the photo, `ortho-check.jpg` the outline over the detail image at the start, to check the alignment.
 - **Building appearance:** for each OSM building the build stores kind, storeys, roof shape, roof height and wall colour (`tools/build-route/lib/buildings.ts`):
@@ -114,7 +118,7 @@ npm run build:route -- linz-ottensheim
 
 ### Surfaces
 
-`npm run build:surfaces` creates `public/textures/surfaces.jpg`: eight photo-scanned surfaces (plaster, brick, concrete, stone, steel, sheet metal, wood, roof tiles) from [Poly Haven](https://polyhaven.com), released under CC0. Red and green hold the relief, blue the brightness, so walls, bridges and ships keep their own colours. The list is in [src/world/surfaceList.ts](src/world/surfaceList.ts), the shader in `src/world/surfaces.ts`; downloads are cached in `tools/build-surfaces/cache/`. Roof details (`src/world/roofDetails.ts`) and bridge railings are drawn only nearby and not in the water's mirror (`src/world/fineDetail.ts`).
+`npm run build:surfaces` creates `public/textures/surfaces.avif`: eight photo-scanned surfaces (plaster, brick, concrete, stone, steel, sheet metal, wood, roof tiles) from [Poly Haven](https://polyhaven.com), released under CC0. Red and green hold the relief, blue the brightness, so walls, bridges and ships keep their own colours. The list is in [src/world/surfaceList.ts](src/world/surfaceList.ts), the shader in `src/world/surfaces.ts`; downloads are cached in `tools/build-surfaces/cache/`. Roof details (`src/world/roofDetails.ts`) and bridge railings are drawn only nearby and not in the water's mirror (`src/world/fineDetail.ts`).
 
 ### Traffic
 
