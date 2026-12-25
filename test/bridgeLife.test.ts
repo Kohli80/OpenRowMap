@@ -3,7 +3,8 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { decodeParts, type Crossing, type RouteMeta } from '../src/route/routeFormat';
 import { BELFAST, belfastModel, isBelfast } from '../src/world/belfast';
-import { VEHICLES, VEHICLE_LENGTH, bridgeUse, buildBridgeTraffic, joinPieces, lanesOf, vehicleModel } from '../src/world/bridgeTraffic';
+import { VEHICLES, VEHICLE_LENGTH, bridgeUse, buildBridgeTraffic, joinPieces, lanesOf, sampleTrack, vehicleModel } from '../src/world/bridgeTraffic';
+import { toLine } from '../src/world/cyclists';
 import { promenades } from '../src/world/quay';
 
 const crossings = (route: string): Crossing[] => {
@@ -39,6 +40,13 @@ describe('bridge traffic (add-bridge-life)', () => {
         });
       }
     }
+  });
+
+  it('samples a line with its slope, up to its end', () => {
+    const t = sampleTrack(toLine([[0, 0], [10, 0]]), [5, 6]);
+    expect(t.length / 5).toBe(4);
+    expect(Array.from(t.slice(10, 15))).toEqual([8, 0, expect.closeTo(5.8), 1, 0]);
+    expect(t[15]).toBe(12);
   });
 
   it('builds vehicles of the stated length standing on the road', () => {

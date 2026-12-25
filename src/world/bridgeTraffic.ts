@@ -16,6 +16,8 @@ const CAPACITY: Record<Vehicle, number> = { car: 130, van: 30, bus: 16, doubleDe
 /** Bridges further from the boat than this stay empty, metres. */
 const RANGE = 1400;
 const WALKER_RANGE = 380;
+/** Spacing of the position table, metres. */
+const SAMPLE = 4;
 
 export interface Lane {
   /** Metres right of the centre line, seen from its start. */
@@ -243,6 +245,22 @@ export function vehicleModel(kind: Vehicle): Mesher {
   return m;
 }
 
+/** x, z, height and direction (x, z) of a line every SAMPLE metres, one sample past its end: no searching while driving. */
+export function sampleTrack(line: ReturnType<typeof toLine>, heights: readonly number[]): Float32Array {
+  const n = Math.ceil(line.length / SAMPLE) + 1;
+  const out = new Float32Array(n * 5);
+  for (let k = 0, i = 1; k < n; k++) {
+    const d = k * SAMPLE;
+    while (i < line.at.length - 1 && d > line.at[i]) i++;
+    const t = (d - line.at[i - 1]) / (line.at[i] - line.at[i - 1] || 1);
+    const p = pointOnLine(line, Math.min(d, line.length));
+    // The last sample may lie beyond the end; it continues the last piece.
+    const over = Math.max(0, d - line.length);
+    out.set([p.x + p.dx * over, p.z + p.dz * over, heights[i - 1] + (heights[i] - heights[i - 1]) * t, p.dx, p.dz], k * 5);
+  }
+  return out;
+}
+
 export interface BridgeTraffic {
   group: THREE.Group;
   update(x: number, z: number, time: number): void;
@@ -265,6 +283,7 @@ export function buildBridgeTraffic(crossings: readonly Crossing[], city: boolean
     for (const [x, z] of line.points) b.expandByPoint(new THREE.Vector2(x, z));
     return b;
   });
+  const tracks = roads.map(({ line, heights }) => sampleTrack(line, heights));
   const material = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 60, specular: 0x3a3f44 });
   const meshes = {} as Record<Vehicle, THREE.InstancedMesh>;
   for (const kind of VEHICLES) {
@@ -287,31 +306,32 @@ export function buildBridgeTraffic(crossings: readonly Crossing[], city: boolean
     update(x, z, time) {
       const count = Object.fromEntries(VEHICLES.map((k) => [k, 0])) as Record<Vehicle, number>;
       here.set(x, z);
-      roads.forEach(({ line, heights, lanes }, r) => {
+      roads.forEach(({ line, lanes }, r) => {
+        const track = tracks[r];
         const away = box[r].distanceToPoint(here);
         if (away > RANGE) return;
         for (const lane of lanes) {
+          if (away > WALKER_RANGE && lane.items[0]?.kind === 'walker') continue;
           for (const item of lane.items) {
-            if (item.kind === 'walker' && away > WALKER_RANGE) continue;
             const n = count[item.kind];
             if (n >= CAPACITY[item.kind]) continue;
             const d = (((item.at + lane.speed * time) % lane.loop) + lane.loop) % lane.loop;
             const inside = Math.min(d, line.length - d) - VEHICLE_LENGTH[item.kind] / 2;
             if (inside < 0) continue;
-            const p = pointOnLine(line, d);
-            if (item.kind === 'walker' && Math.hypot(p.x - x, p.z - z) > WALKER_RANGE) continue;
-            const at = (e: number) => {
-              let i = 1;
-              while (i < line.at.length - 1 && e > line.at[i]) i++;
-              const t = (e - line.at[i - 1]) / (line.at[i] - line.at[i - 1] || 1);
-              return heights[i - 1] + (heights[i] - heights[i - 1]) * t;
-            };
-            const y = at(d);
+            // Place from the table: five numbers per sample.
+            const e = Math.min(track.length / 5 - 2, Math.floor(d / SAMPLE)) * 5;
+            const t = d / SAMPLE - e / 5;
+            const px = track[e] + (track[e + 5] - track[e]) * t;
+            const pz = track[e + 1] + (track[e + 6] - track[e + 1]) * t;
+            if (item.kind === 'walker' && (px - x) ** 2 + (pz - z) ** 2 > WALKER_RANGE ** 2) continue;
+            const y = track[e + 2] + (track[e + 7] - track[e + 2]) * t;
+            const dx = track[e + 3];
+            const dz = track[e + 4];
             const s = Math.sign(lane.speed);
-            euler.set(-Math.atan((at(Math.min(line.length, d + 2)) - at(Math.max(0, d - 2))) / 4) * s, Math.atan2(p.dx * s, p.dz * s), 0);
+            euler.set(-Math.atan((track[e + 7] - track[e + 2]) / SAMPLE) * s, Math.atan2(dx * s, dz * s), 0);
             // Grows out of the road at the ends of the bridge instead of popping up.
             const grown = Math.min(1, 0.05 + inside / 5);
-            matrix.compose(pos.set(p.x - p.dz * lane.offset, y + 0.02 + (item.kind === 'walker' ? 0.03 * Math.abs(Math.sin(d * 4.4)) : 0), p.z + p.dx * lane.offset), quat.setFromEuler(euler), size.setScalar(grown));
+            matrix.compose(pos.set(px - dz * lane.offset, y + 0.02 + (item.kind === 'walker' ? 0.03 * Math.abs(Math.sin(d * 4.4)) : 0), pz + dx * lane.offset), quat.setFromEuler(euler), size.setScalar(grown));
             meshes[item.kind].setMatrixAt(n, matrix);
             meshes[item.kind].setColorAt(n, color.set(item.color));
             count[item.kind]++;
