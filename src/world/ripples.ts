@@ -2,11 +2,16 @@
 
 /** Downstream current in m/s. */
 export const CURRENT = 0.8;
-/** Ripple sources kept at once: four strokes of two blades at catch and finish. */
-export const RIPPLE_COUNT = 16;
+/** Ripple sources kept at once: three strokes of two blades with catch, finish and drips. */
+export const RIPPLE_COUNT = 30;
 /** Seconds a puddle (finish) stays visible; a splash (catch) half as long. */
 export const RIPPLE_LIFE = 6;
 export const SPLASH_LIFE = 3;
+/** Drops falling off a lifted blade: drips per blade and recovery, seconds between them and how long a ring shows. */
+export const DRIPS = 3;
+export const DRIP_INTERVAL = 0.16;
+export const DRIP_LIFE = 1.8;
+const LIFE = { catch: SPLASH_LIFE, finish: RIPPLE_LIFE, drip: DRIP_LIFE };
 /** Speed at which a finish throws the water back, m/s, and how fast that fades, s. */
 export const PUSH_SPEED = 0.4;
 export const PUSH_TAU = 1.5;
@@ -24,7 +29,7 @@ export function wakeSpeed(groundSpeed: number): number {
   return groundSpeed + CURRENT * Math.min(1, Math.max(0, groundSpeed));
 }
 
-export type RippleKind = 'catch' | 'finish';
+export type RippleKind = 'catch' | 'finish' | 'drip';
 
 export interface RippleSource {
   kind: RippleKind;
@@ -71,8 +76,8 @@ export class RippleField {
     }
   }
 
-  /** Sources still visible at `time`: puddles younger than RIPPLE_LIFE, splashes younger than SPLASH_LIFE. */
+  /** Sources still visible at `time`: those younger than the life of their kind. */
   live(time: number): RippleSource[] {
-    return this.sources.filter((s) => time - s.start >= 0 && time - s.start < (s.kind === 'finish' ? RIPPLE_LIFE : SPLASH_LIFE));
+    return this.sources.filter((s) => time - s.start >= 0 && time - s.start < LIFE[s.kind]);
   }
 }

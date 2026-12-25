@@ -3,7 +3,7 @@ import type { LoadedRoute } from '../route/route';
 import { buildBank } from './bank';
 import { bladePositions, buildBoat } from './boat';
 import { setBankWaterLevel } from './meadow';
-import { CURRENT, PUSH_SPEED, RippleField, flowAt, wakeSpeed } from './ripples';
+import { CURRENT, DRIPS, DRIP_INTERVAL, PUSH_SPEED, RippleField, flowAt, wakeSpeed } from './ripples';
 import { buildBuildings } from './buildings';
 import { buildParts } from './parts';
 import { buildQuay } from './quay';
@@ -23,6 +23,7 @@ import { buildShips } from './traffic';
 import { buildWheels } from './wheel';
 import { buildTrees } from './trees';
 import { buildWater } from './water';
+import { decodeWaves, type WaveTables } from './waveTables';
 
 const FAR = 9000;
 /** Trees drawn in the water reflection, metres from the camera (design R7). */
@@ -49,6 +50,13 @@ async function loadRower(): Promise<RowerModel> {
   return decodeRower(await res.arrayBuffer());
 }
 
+/** Loads the wave patterns of hulls and blades. */
+async function loadWaves(): Promise<WaveTables> {
+  const res = await fetch(`${import.meta.env.BASE_URL}models/waves.bin`);
+  if (!res.ok) throw new Error(`models/waves.bin: ${res.status}`);
+  return decodeWaves(await res.arrayBuffer());
+}
+
 export interface WorldOptions {
   /** URL of the route directory, ending in a slash. */
   dir: string;
@@ -60,6 +68,7 @@ export interface WorldOptions {
 
 export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute, options: WorldOptions): Promise<World> {
   const rowerModel = loadRower();
+  const waveTables = loadWaves();
   let level = options.quality;
   let quality = QUALITY_SETTINGS[level];
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -122,7 +131,7 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
   });
   scene.add(trees.group);
   const streamer = new OrthoStreamer(options.dir, route.meta.ortho, terrain.chunks, renderer, baseTexture, quality.detailTextures);
-  const water = buildWater(route, quality.reflection);
+  const water = buildWater(route, quality.reflection, await waveTables);
   scene.add(water.mesh);
   // In a city, walls instead of stones and reeds.
   const quay = route.meta.banks?.kind === 'quay' ? route.meta.banks : undefined;
@@ -157,6 +166,9 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
   let flowX = 0;
   let flowZ = 0;
   const ripples = new RippleField();
+  // Drops falling off the blades on their way back: how many are still to come, and when the next one falls.
+  let drips = 0;
+  let nextDrip = 0;
   return {
     renderer,
     setMood,
@@ -196,8 +208,20 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
       flowZ += fz * dt;
       water.setFlowOffset(flowX, flowZ);
       ripples.update(time, dt, fx, fz);
+      const blades = bladePositions(strokes.pose.sweep, pose.x, pose.z, pose.heading);
+      water.setBlades(blades[0], blades[1], strokes.pull);
+      if (events.catch) drips = 0;
+      if (events.finish) {
+        drips = DRIPS;
+        nextDrip = time + DRIP_INTERVAL;
+      }
+      if (drips > 0 && time >= nextDrip) {
+        drips--;
+        nextDrip = time + DRIP_INTERVAL;
+        for (const [x, z] of blades) ripples.add({ kind: 'drip', x, z, start: time, strength: 0.35, shaftX: 1, shaftZ: 0, pushX: 0, pushZ: 0 });
+      }
       if (events.catch || events.finish) {
-        for (const [bx, bz] of bladePositions(strokes.pose.sweep, pose.x, pose.z, pose.heading)) {
+        for (const [bx, bz] of blades) {
           // The shaft runs from the boat to the blade; at the finish the blade threw the water back.
           const sx = bx - pose.x;
           const sz = bz - pose.z;
@@ -208,7 +232,7 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
             x: bx,
             z: bz,
             start: time,
-            strength: events.finish ? 1 : 0.6,
+            strength: events.finish ? 0.8 : 0.45,
             shaftX: sx / len,
             shaftZ: sz / len,
             pushX: -dirX * push,

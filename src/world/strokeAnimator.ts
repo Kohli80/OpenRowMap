@@ -93,6 +93,12 @@ export class StrokeAnimator {
     return this.blend === 0;
   }
 
+  /** How hard the blades pull through the water, 0 to 1; 0 while they are out of it. */
+  get pull(): number {
+    const t = (this.cycles % 1) / this.drive;
+    return t < 1 && this.blend > 0.5 ? Math.sin(Math.PI * Math.sqrt(t)) : 0;
+  }
+
   get pose(): OarPose {
     const phase = this.cycles % 1;
     let sweep: number;

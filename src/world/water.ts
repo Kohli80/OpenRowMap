@@ -3,6 +3,8 @@ import type { LoadedRoute } from '../route/route';
 import { RIPPLE_COUNT, type RippleSource } from './ripples';
 import { HORIZON_COLOR, SUN_COLOR, SUN_DIRECTION, ZENITH_COLOR } from './atmosphere';
 import { SHIP_COUNT, type ShipPose } from './traffic';
+import { foamTexture } from './foamTexture';
+import { HULLS, RING_RADIUS, RING_TABLE, RING_TIME, SCULL_SLOWEST, SCULL_SPEEDS, SHIP_TABLES, SPEED_STEP, TABLE_COUNT, TABLE_HEIGHT, TABLE_WIDTH, WAKE_SPREAD, type WaveTables } from './waveTables';
 
 /** River colour seen straight down: dark green-brown, like the Danube (linear RGB). */
 const RIVER_COLOR = new THREE.Color(0x2b3f38);
@@ -34,6 +36,8 @@ export interface Water {
   setBoat(x: number, z: number, dirX: number, dirZ: number, speed: number): void;
   /** Oar sweep in radians (0 = square to the boat), for the shadow of the oars. */
   setOars(sweep: number): void;
+  /** The blades while they pull through the water: x, z of both, and how hard (0 = out of the water). */
+  setBlades(left: readonly [number, number], right: readonly [number, number], pull: number): void;
   /** Ships under way, at most SHIP_COUNT, for their wakes. */
   setShips(ships: readonly ShipPose[]): void;
   /** How far the water has flowed so far (metres on the local plane), for waves and noise (R12). */
@@ -73,6 +77,7 @@ const fragmentShader = /* glsl */ `
   uniform vec3 sunColor;
   uniform vec3 sunDirection;
   uniform sampler2D reflection;
+  uniform mat4 textureMatrix;
   uniform sampler2D cornerNoise;
   uniform float useReflection;
   uniform vec4 boat;        // x, z, direction of travel x, z
@@ -80,12 +85,18 @@ const fragmentShader = /* glsl */ `
   uniform float wakeWaveSpeed; // boatSpeed averaged over some strokes, for the length of the wake waves
   uniform vec2 flowOffset;  // how far the water has flowed, metres
   uniform vec4 ripples[RIPPLES];      // centre x, z, age, strength
-  uniform vec4 rippleShapes[RIPPLES]; // shaft x, z, seed, 1 for a puddle (finish) or 0 for a splash (catch)
+  uniform vec4 rippleShapes[RIPPLES]; // shaft x, z, seed, 0 for a splash (catch), 1 for a puddle (finish), 2 for a drip
   uniform int rippleCount;
   uniform vec4 ships[SHIPS];      // x, z, direction of travel x, z
-  uniform vec4 shipShapes[SHIPS]; // length, beam, speed in m/s, unused
+  uniform vec4 shipShapes[SHIPS]; // length, beam, speed through the water in m/s, wave table
   uniform int shipCount;
   uniform float oarSweep;
+  uniform vec4 blades;      // x, z of the left and the right blade
+  uniform float bladePull;  // 0 to 1
+  uniform highp sampler2DArray waves; // slopes worked out beforehand (waveTables.ts)
+  uniform vec2 waveScales[TABLES];
+  uniform vec3 waveHulls[TABLES];     // reach, half-width at the bow, speed
+  uniform sampler2D foamMap;
   varying vec3 vWorld;
   varying vec4 vReflectCoord;
   varying float vShore;
@@ -116,27 +127,32 @@ const fragmentShader = /* glsl */ `
                 du * (vec2(b - a, c - a) + (a - b - c + d) * u.yx));
   }
 
-  // Ship waves of a point moving along dir (after the Kelvin wake), as slope: u metres behind it, v to
-  // the side. Only the two parts that stand out are drawn: along the arms of the wedge the waves of its
-  // edge, running 35 degrees off the course, as short staggered crests; between the arms weak
-  // transverse waves. Their length grows with the square of the speed, as for free waves, but is
-  // 1/9 of it: the thin bow mostly raises short waves, and only those show several crests in view.
-  vec2 kelvin(float u, float v, vec2 dir, vec2 perp) {
-    if (u < 0.1) return vec2(0.0);
+  // Slope of the waves behind a hull, from its table: u metres behind the bow, v to the side; du and dv are
+  // their screen derivatives. At another speed than the table's the pattern grows with the square of the speed.
+  vec2 wakeSlope(int table, float speed, float u, float v, vec2 du, vec2 dv) {
+    vec3 hull = waveHulls[table];
+    float zoom = hull.z / speed;
+    zoom *= zoom;
+    float wide = hull.y + WAKE_SPREAD * u * zoom;
+    vec2 at = vec2(u * zoom / hull.x, abs(v) * zoom / wide);
+    if (u < 0.0 || at.x > 1.0 || at.y > 1.0) return vec2(0.0);
     float side = v < 0.0 ? -1.0 : 1.0;
-    float k0 = 9.0 * 9.81 / clamp(wakeWaveSpeed * wakeWaveSpeed, 6.0, 36.0);
-    float av = abs(v);
-    float decay = exp(-u / 22.0) * smoothstep(0.1, 1.2, u);
-    // Distance inside the arm; crests are longer and flatter further back.
-    float s = 0.31 * u - av;
-    float w = s > 0.0 ? 0.3 + 0.1 * u : 0.12 + 0.03 * u;
-    float arm = exp(-s * s / (w * w));
-    // Crests bend towards the course on the inner side.
-    float phase = 1.5 * k0 * (0.8165 * u + 0.5774 * av - 0.2 * s * s / w);
-    vec2 slope = (side * perp * 0.5774 - dir * 0.8165) * (0.5 * arm * cos(phase) / sqrt(1.0 + 0.12 * u));
-    float inside = smoothstep(-0.2, 0.5, s) * 0.05;
-    slope -= dir * (inside * cos(0.35 * k0 * (u + 0.5 * v * v / u)));
-    return slope * decay;
+    vec2 dx = du * zoom / hull.x;
+    vec2 dy = (side * dv - at.y * WAKE_SPREAD * du) * zoom / wide;
+    vec2 slope = (textureGrad(waves, vec3(at, float(table)), vec2(dx.x, dy.x), vec2(dx.y, dy.y)).rg * 255.0 - 128.0) / 127.0;
+    slope *= waveScales[table] / sqrt(1.0 + 20.0 * at.x);
+    slope.y *= side;
+    return slope * ((1.0 - smoothstep(0.7, 1.0, at.x)) * (1.0 - smoothstep(0.85, 1.0, at.y)));
+  }
+
+  // Share of the water covered by foam, in the pattern of floating bubbles; amount 0 to 1. Pattern repeats after size metres.
+  float foamCover(vec2 at, float amount, float size, float pixel) {
+    if (amount < 0.02) return 0.0;
+    float lod = log2(max(pixel * 256.0 / size, 1.0));
+    float need = 1.0 - textureLod(foamMap, at / size, lod).r;
+    // Far away the pattern averages to a half: there the amount itself is right.
+    float soft = 0.1 + 0.12 * lod;
+    return smoothstep(-soft, soft, amount - need);
   }
 
   float segmentDistance(vec2 p, vec2 a, vec2 b) {
@@ -180,6 +196,8 @@ const fragmentShader = /* glsl */ `
     // The noise also evolves slowly in place (a second, drifting layer), so it does not look frozen.
     if (near1 > 0.0) g += noised(q * 0.55 + vec2(time * 0.05, -time * 0.04)).yz * 0.045 * near1 * patchy;
     if (near2 > 0.0) g += noised(q * 1.7 - vec2(time * 0.08, time * 0.06)).yz * 0.03 * near2 * patchy;
+    float near3 = clamp(1.0 - dist / 45.0, 0.0, 1.0);
+    if (near3 > 0.0) g += noised(q * 4.6 + vec2(time * 0.21, time * 0.17)).yz * 0.028 * near3 * patchy;
     // Calmer water near the banks (G6).
     float calm = mix(0.4, 1.0, smoothstep(0.0, SHORE_CALM, vShore));
     g *= calm;
@@ -189,108 +207,154 @@ const fragmentShader = /* glsl */ `
       + (1.0 - near1 * near1) * 3.5e-4 + (1.0 - near2 * near2) * 1.6e-4;
     float roughness = sqrt(hidden) * patchy * calm;
 
-    // Boat wake and oar ripples (design R11), only near the boat.
+    // Waves and foam of boats and oars; slick = how far the ripples of the river are wiped out.
+    vec2 made = vec2(0.0);
     float foam = 0.0;
+    float slick = 0.0;
+    float aerated = 0.0;
+    vec2 px = dFdx(p);
+    vec2 py = dFdy(p);
+    float pixel = min(length(px), length(py)) + 0.25 * max(length(px), length(py));
     vec2 rel = p - boat.xy;
     float boatDist2 = dot(rel, rel);
-    if (boatDist2 < 80.0 * 80.0) {
+    if (boatDist2 < 60.0 * 60.0) {
       vec2 dir = boat.zw;
       vec2 perp = vec2(-dir.y, dir.x);
-      float u = 3.75 - dot(rel, dir); // metres behind the bow
+      float u = BOAT_BOW - dot(rel, dir); // metres behind the bow
       float across = dot(rel, perp);
-      float speedF = clamp(boatSpeed / 4.5, 0.0, 1.0);
-      if (u > 0.0 && speedF > 0.0) {
-        // Irregular water breaks the pattern up a little.
-        float ragged = 0.55 + 0.9 * noised(q * 0.9 + 3.0).x;
-        g += (kelvin(u, across, dir, perp) + 0.6 * kelvin(u - 7.6, across, dir, perp)) * (speedF * ragged);
-        // Disturbed water behind the stern: a narrow band of small eddies with broken foam.
-        float us = u - 7.8;
-        if (us > -0.5 && us < 45.0 && abs(across) < 3.0) {
-          float w = 0.05 + 0.035 * max(us, 0.0);
-          float band = exp(-across * across / w) * exp(-max(us, 0.0) / 16.0) * smoothstep(-0.5, 0.3, us) * speedF;
-          vec3 eddy = 0.5 * noised(q * 5.0 + 7.0) + 0.5 * noised(q * 14.0);
-          g += eddy.yz * 0.1 * band;
-          foam += 0.3 * band * smoothstep(0.45, 0.85, eddy.x) * exp(-max(us, 0.0) / 6.0);
+      float power = smoothstep(0.3, 2.0, boatSpeed);
+      if (u > 0.0 && power > 0.0) {
+        // Two tables of nearby speeds, each scaled to the present one.
+        float step = clamp(log(wakeWaveSpeed / SCULL_SLOWEST) / LOG_STEP, 0.0, float(SCULL_SPEEDS - 1));
+        int low = min(int(step), SCULL_SPEEDS - 2);
+        vec2 du = -vec2(dot(px, dir), dot(py, dir));
+        vec2 dv = vec2(dot(px, perp), dot(py, perp));
+        vec2 slope = mix(wakeSlope(low, wakeWaveSpeed, u, across, du, dv), wakeSlope(low + 1, wakeWaveSpeed, u, across, du, dv), step - float(low));
+        made += (perp * slope.y - dir * slope.x) * (power * SCULL_WAVES);
+        // The hull drags a thin layer of water along: a smooth lane with a few bubbles behind the stern.
+        float us = u - 8.2;
+        if (us > -0.3 && abs(across) < 2.5) {
+          float w = 0.012 + 0.009 * max(us, 0.0);
+          float lane = exp(-across * across / w) * exp(-max(us, 0.0) / 25.0) * smoothstep(-0.3, 0.3, us) * power;
+          slick = 0.75 * lane;
+          made += (noised(q * 4.0 + 7.0).yz * 0.03 + noised(q * 9.0).yz * 0.02) * lane;
+          foam += 0.55 * foamCover(q, 0.2 * lane * (0.4 + noised(q * 0.8).x) * exp(-max(us, 0.0) / 3.0), 0.7, pixel);
         }
       }
-      // Splashes where the blades entered and puddles where they left the water (R12).
+      // Rings and puddles of the oars, only near the boat.
       for (int i = 0; i < RIPPLES; i++) {
         if (i >= rippleCount || boatDist2 > 35.0 * 35.0) break;
         vec4 rp = ripples[i];
         vec4 sh = rippleShapes[i];
         float age = rp.z;
         float strength = rp.w;
-        float puddle = sh.w;
         vec2 d = p - rp.xy;
-        float reach = 1.5 + age;
+        // Drips are the same rings on a smaller scale: lengths by 1/3, times by the root of it.
+        float drip = sh.w > 1.5 ? 1.0 : 0.0;
+        float reach = drip > 0.5 ? 0.35 + 0.65 * age : 1.0 + 1.1 * age;
         if (dot(d, d) > reach * reach) continue;
-        // Uneven water bends the rings and makes them stronger in some directions.
-        vec3 uneven = noised(d * 1.3 + sh.z * 40.0);
-        d += uneven.yz * (0.06 + 0.04 * age);
-        // Rings spread from the line the blade lay along (a point for a splash).
-        float halfLen = 0.25 * puddle;
+        float puddle = sh.w - 2.0 * drip;
+        // The blade leaves a line, not a point.
+        float halfLen = 0.2 * (1.0 - drip);
         vec2 dl = d - sh.xy * clamp(dot(d, sh.xy), -halfLen, halfLen);
-        float r = max(length(dl), 0.03);
-        // Waves from a short push on deep water (Cauchy-Poisson): long ones run ahead, short ones
-        // follow, so the group widens and gains rings. k is the local wave number at this place.
-        float phase = 9.81 * age * age / (4.0 * r);
-        float band = log(phase / r / 11.0 + 1e-6) / 0.75;
-        float fade = exp(-age * 0.5) * (1.0 - smoothstep(mix(1.8, 4.0, puddle), mix(3.0, 6.0, puddle), age));
-        g -= dl / r * (strength * 0.85 * exp(-band * band) * fade * (0.35 + 1.3 * uneven.x) * sin(phase) / sqrt(1.0 + r));
-        float core = exp(-r * r / (0.12 + 0.07 * age));
-        if (core > 0.01) {
-          // Churned water, with bubbles in broken patches instead of a white blob.
-          vec3 churn = 0.5 * noised(d * 7.0 + sh.z * 90.0) + 0.5 * noised(d * 19.0 + sh.z * 50.0);
-          g += churn.yz * (0.12 * strength * core * exp(-age * 0.6));
-          foam += strength * 0.55 * core * smoothstep(0.42, 0.85, churn.x) * exp(-age * mix(2.5, 0.9, puddle));
+        float r = max(length(dl), 0.01);
+        float zoom = 1.0 + 2.0 * drip;
+        vec2 at = vec2(r * zoom / RING_RADIUS, age * sqrt(zoom) / RING_TIME);
+        if (at.x < 1.0 && at.y < 1.0) {
+          vec2 ring = (textureLod(waves, vec3(at, float(RINGS)), log2(max(pixel * zoom * float(TABLE_W) / RING_RADIUS, 1.0))).rg * 255.0 - 128.0) / 127.0;
+          float slope = ring.x * waveScales[RINGS].x / sqrt(1.0 + 4.0 * r * zoom);
+          // In the first moment the dent is steep and hidden by the splash.
+          slope *= smoothstep(0.0, 0.7, age * sqrt(zoom));
+          slope /= 1.0 + 3.0 * abs(slope);
+          // The water is never even: rings are stronger in some directions.
+          float uneven = 1.0 + 0.4 * sin(dot(dl / r, vec2(4.6, 3.4)) + sh.z * 40.0);
+          made += dl / r * (slope * strength * uneven * (1.0 - smoothstep(0.6, 1.0, at.y)));
         }
-        if (puddle > 0.5 && r < 1.6) {
-          // Two whirls turning against each other at the blade ends: a smooth hollow with a spiral in it.
-          float sig = 0.17 + 0.05 * age;
-          float s = strength * exp(-age / 2.2);
-          for (int k = -1; k <= 1; k += 2) {
-            float turn = float(k);
-            vec2 dv = d - sh.xy * (0.25 + 0.03 * age) * turn;
-            float rv = length(dv) / sig;
-            float e = exp(-rv * rv);
-            float spiral = sin(atan(dv.y, dv.x) * turn + rv * 4.0 - age * 3.0);
-            g += dv / sig * e * s * (0.55 + 0.45 * spiral);
+        float spread = 0.1 + 0.05 * age;
+        float r2 = dot(dl, dl);
+        if (drip < 0.5 && r2 < 6.0 * spread) {
+          float core = exp(-r2 / spread);
+          float fresh = exp(-age / mix(0.7, 2.6, puddle));
+          vec2 seedAt = sh.zz * vec2(13.0, 29.0);
+          vec2 swirled = d;
+          if (puddle > 0.5) {
+            // Two whirls turning against each other, shed by the ends of the blade: a smooth hollow each,
+            // with the foam wound up around it. The puddle itself is smooth water welling up.
+            float size = 0.16 + 0.035 * age;
+            slick = max(slick, 0.85 * core * exp(-age / 5.0));
+            for (int k = -1; k <= 1; k += 2) {
+              float turn = float(k);
+              vec2 dv = d - sh.xy * (0.21 + 0.03 * age) * turn;
+              float e = exp(-dot(dv, dv) / (size * size));
+              made += dv / size * e * (0.5 * strength * exp(-age / 2.0));
+              float angle = turn * e * 5.0 * (1.0 - exp(-age * 0.9));
+              float ca = cos(angle);
+              float sa = sin(angle);
+              swirled += mat2(ca, sa, -sa, ca) * dv - dv;
+            }
           }
+          made += noised(swirled * 6.0 + seedAt).yz * (0.1 * strength * core * exp(-age));
+          foam += foamCover(swirled + seedAt, strength * core * fresh * 0.65, 1.3, pixel) * mix(0.8, 0.6, puddle);
+        }
+      }
+      // While a blade pulls, water piles up on its face and falls away behind its back.
+      if (bladePull > 0.0 && boatDist2 < 25.0) {
+        for (int k = 0; k < 2; k++) {
+          vec2 centre = k == 0 ? blades.xy : blades.zw;
+          vec2 d = p - centre;
+          vec2 shaft = normalize(centre - boat.xy);
+          vec2 face = vec2(-shaft.y, shaft.x);
+          if (dot(face, dir) > 0.0) face = -face;
+          vec2 b = vec2(dot(d, shaft) / 0.3, dot(d, face) / 0.16);
+          float e = exp(-dot(b, b)) * bladePull;
+          made += e * 0.4 * (face * (1.0 - 2.0 * b.y * b.y) - shaft * (2.0 * b.x * b.y * 0.53));
+          foam += 0.8 * foamCover(d + flowOffset * 0.3, 0.7 * exp(-dot(b, b) * 0.7) * bladePull, 1.1, pixel);
         }
       }
     }
 
-    // Wakes of ships: long crests along the arms of the wedge, churned water behind the stern.
+    // Ships: waves from their tables, foam at the bow and on steep crests, churned water behind the stern.
     for (int i = 0; i < SHIPS; i++) {
       if (i >= shipCount) break;
       vec2 sr = p - ships[i].xy;
       vec4 shape = shipShapes[i];
-      if (dot(sr, sr) > 200.0 * 200.0) continue;
+      if (dot(sr, sr) > 230.0 * 230.0 || shape.z < 0.5) continue;
       vec2 dir = ships[i].zw;
       vec2 perp = vec2(-dir.y, dir.x);
       float u = 0.5 * shape.x - dot(sr, dir); // metres behind the bow
+      if (u < -1.0) continue;
       float v = dot(sr, perp);
       float av = abs(v);
-      float power = clamp(shape.z / 5.0, 0.0, 1.0) * clamp(shape.y / 8.0, 0.3, 1.0);
-      if (u > 0.0) {
-        float k = 6.2831853 / clamp(0.4 * shape.z * shape.z, 3.0, 12.0);
-        float s = 0.32 * u + 0.35 * shape.y - av;
-        float w = 1.2 + 0.07 * u;
-        float arm = exp(-s * s / (w * w)) * exp(-u / 90.0) * smoothstep(0.0, 6.0, u);
-        vec2 out2 = (v < 0.0 ? -perp : perp) * 0.5774 - dir * 0.8165;
-        g += out2 * (0.2 * power * arm * cos(k * (0.8165 * u + 0.5774 * av)));
-        float us = u - shape.x;
-        float bandW = 0.4 * shape.y + 0.05 * max(us, 0.0);
-        float churned = us > -1.0 ? exp(-v * v / (bandW * bandW)) * exp(-max(us, 0.0) / 45.0) * power : 0.0;
-        // Foam along the bow and the hull.
-        float edge = exp(-pow((av - 0.5 * shape.y - 0.3) / 0.5, 2.0)) * exp(-u / (0.25 * shape.x)) * power;
-        if (churned + edge > 0.01) {
-          vec3 eddy = 0.5 * noised(q * 1.6) + 0.5 * noised(q * 4.7);
-          g += eddy.yz * 0.12 * churned;
-          foam += (0.55 * churned * exp(-max(us, 0.0) / 18.0) + 0.5 * edge) * smoothstep(0.35, 0.7, eddy.x);
-        }
+      float power = smoothstep(0.5, 2.5, shape.z);
+      float ragged = noised(q * 0.35).x;
+      vec2 du = -vec2(dot(px, dir), dot(py, dir));
+      vec2 dv = vec2(dot(px, perp), dot(py, perp));
+      vec2 slope = wakeSlope(int(shape.w), shape.z, u, v, du, dv) * (power * SHIP_WAVES * (0.7 + 0.6 * ragged));
+      // Water cannot stand steeper than about 0.4: there the crest breaks.
+      float steep = length(slope);
+      slope /= 1.0 + steep / 0.45;
+      made += perp * slope.y - dir * slope.x;
+      float white = smoothstep(0.25, 0.8, steep) * exp(-u / shape.x);
+      // Foam where the bow pushes the water aside, then along the hull.
+      float edge = (av - 0.5 * shape.y) / (0.12 * shape.y + 0.02 * u);
+      white += exp(-edge * edge) * exp(-max(u, 0.0) / (0.35 * shape.x)) * smoothstep(-1.0, 0.5, u) * power * 0.8;
+      float us = u - 0.97 * shape.x;
+      if (us > 0.0) {
+        // The turbulent wake widens ever more slowly and stays smooth and pale long after the foam is gone.
+        float half_ = 0.42 * shape.y * pow(1.0 + us / shape.y, 0.25);
+        float across = av / half_;
+        float band = (1.0 - smoothstep(0.65, 1.15, across + 0.35 * (ragged - 0.5))) * power;
+        float along = us / (6.0 * shape.y);
+        slick = max(slick, 0.8 * band * exp(-0.25 * along));
+        aerated = max(aerated, band * exp(-0.8 * along));
+        // Two strands of foam along the borders last longest.
+        white += band * (0.65 * exp(-1.6 * along) + 0.35 * exp(-0.5 * along) * smoothstep(0.35, 0.85, across));
+        made += (noised(q * 0.9).yz * 0.05 + noised(q * 2.6).yz * 0.04) * (band * exp(-0.7 * along));
       }
+      white *= 0.65 + 0.7 * ragged;
+      foam += max(foamCover(q, white, 5.0, pixel), 0.8 * foamCover(q + 3.7, white * 0.9, 1.9, pixel));
     }
+    g = g * (1.0 - slick) + made;
 
     vec3 N = normalize(vec3(-g.x, 1.0, -g.y));
 
@@ -304,7 +368,12 @@ const fragmentShader = /* glsl */ `
     vec3 skyColor = mix(horizon, zenith, pow(max(R.y, 0.0), 0.55));
     vec3 reflected = skyColor;
     if (useReflection > 0.5) {
-      vec2 uv = vReflectCoord.xy / vReflectCoord.w + N.xz * 0.03;
+      vec2 uv = vReflectCoord.xy / vReflectCoord.w;
+      // Where the picture shows what lies in the direction of the tilted mirror image. That is exact for things
+      // far away; close ones, such as the rower, move less, so go only part of the way.
+      vec4 bent = textureMatrix * vec4(R, 0.0);
+      vec2 shift = bent.w > 0.0 ? bent.xy / bent.w - uv : vec2(0.0);
+      uv += shift * mix(BEND, 0.6 * BEND, smoothstep(60.0, 500.0, dist)) * min(1.0, 0.25 / (length(shift) + 1e-4));
       // Rough water smears the picture along the line of sight, the more the further away it is.
       float far = smoothstep(15.0, 350.0, dist);
       vec2 smear = vec2(0.0, mix(0.001, 0.005, far));
@@ -322,10 +391,14 @@ const fragmentShader = /* glsl */ `
     // Shallow, murky water near the banks, reflecting a little less (G6).
     float shallow = 1.0 - smoothstep(0.0, SHORE_TINT, vShore);
     vec3 body = mix(riverColor, shallowColor, shallow * 0.7);
+    // Fine bubbles under the surface scatter light back.
+    body = mix(body, vec3(0.16, 0.24, 0.21), 0.55 * aerated);
     vec3 color = mix(body, reflected, fresnel * (1.0 - 0.25 * shallow));
     float glint = pow(max(dot(R, sunDirection), 0.0), 400.0);
     color += sunColor * glint * 2.5;
-    color = mix(color, vec3(0.78, 0.82, 0.82), clamp(foam, 0.0, 0.45));
+    // Foam is white in the light of the sky and the sun.
+    vec3 foamColor = 0.3 * (horizon + zenith) + 0.3 * sunColor;
+    color = mix(color, foamColor, 0.85 * min(foam, 1.0));
     if (boatDist2 < 49.0) {
       vec2 perp = vec2(-boat.w, boat.z);
       vec2 shift = -sunDirection.xz / sunDirection.y;
@@ -364,8 +437,23 @@ function cornerNoiseTexture(): THREE.DataTexture {
   return texture;
 }
 
+/** The wave tables as layers of one texture; smaller versions fade out waves too fine for the distance. */
+function waveTexture(tables: WaveTables): THREE.DataArrayTexture {
+  const texture = new THREE.DataArrayTexture(new Uint8Array(tables.data), TABLE_WIDTH, TABLE_HEIGHT, TABLE_COUNT);
+  texture.format = THREE.RGFormat;
+  texture.magFilter = THREE.LinearFilter;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.generateMipmaps = true;
+  texture.anisotropy = 4;
+  texture.unpackAlignment = 1;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+const KIND_CODES = { catch: 0, finish: 1, drip: 2 } as const;
+
 /** River surface with a wave shader (design R7) on the route's triangulated water polygons. */
-export function buildWater(route: LoadedRoute, reflectionOn: boolean): Water {
+export function buildWater(route: LoadedRoute, reflectionOn: boolean, tables: WaveTables): Water {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(route.water.positions, 3));
   geometry.setIndex(new THREE.BufferAttribute(route.water.indices, 1));
@@ -408,9 +496,20 @@ export function buildWater(route: LoadedRoute, reflectionOn: boolean): Water {
         shipShapes: { value: [] },
         shipCount: { value: 0 },
         oarSweep: { value: 0 },
+        blades: { value: new THREE.Vector4() },
+        bladePull: { value: 0 },
+        waves: { value: null },
+        waveScales: { value: [] },
+        waveHulls: { value: [] },
+        foamMap: { value: null },
       },
     ]),
-    defines: { NOISE_SIZE, RIPPLES: RIPPLE_COUNT, SHIPS: SHIP_COUNT, SHORE_TINT: SHORE_TINT.toFixed(1), SHORE_CALM: SHORE_CALM.toFixed(1) },
+    defines: {
+      TABLES: TABLE_COUNT, RINGS: RING_TABLE, TABLE_W: TABLE_WIDTH, SCULL_SPEEDS, WAKE_SPREAD, SCULL_SLOWEST,
+      LOG_STEP: Math.log(SPEED_STEP), RING_RADIUS: RING_RADIUS.toFixed(1), RING_TIME: RING_TIME.toFixed(1),
+      BEND: '0.5', BOAT_BOW: '4.1', SCULL_WAVES: '3.0', SHIP_WAVES: '0.65',
+      NOISE_SIZE, RIPPLES: RIPPLE_COUNT, SHIPS: SHIP_COUNT, SHORE_TINT: SHORE_TINT.toFixed(1), SHORE_CALM: SHORE_CALM.toFixed(1),
+    },
     vertexShader,
     fragmentShader,
     fog: true,
@@ -425,6 +524,10 @@ export function buildWater(route: LoadedRoute, reflectionOn: boolean): Water {
   material.uniforms.sunColor.value = SUN_COLOR;
   const ships = Array.from({ length: SHIP_COUNT }, () => new THREE.Vector4());
   const shipShapes = Array.from({ length: SHIP_COUNT }, () => new THREE.Vector4());
+  material.uniforms.waves.value = waveTexture(tables);
+  material.uniforms.waveScales.value = Array.from({ length: TABLE_COUNT }, (_, i) => new THREE.Vector2(tables.scales[i * 2], tables.scales[i * 2 + 1]));
+  material.uniforms.waveHulls.value = Array.from({ length: TABLE_COUNT }, (_, i) => new THREE.Vector3(HULLS[i]?.reach, HULLS[i]?.start, HULLS[i]?.speed));
+  material.uniforms.foamMap.value = foamTexture();
   material.uniforms.ships.value = ships;
   material.uniforms.shipShapes.value = shipShapes;
   material.uniforms.reflection.value = target.texture;
@@ -458,12 +561,16 @@ export function buildWater(route: LoadedRoute, reflectionOn: boolean): Water {
     setOars(sweep) {
       material.uniforms.oarSweep.value = sweep;
     },
+    setBlades(left, right, pull) {
+      material.uniforms.blades.value.set(left[0], left[1], right[0], right[1]);
+      material.uniforms.bladePull.value = pull;
+    },
     setShips(list) {
       const n = Math.min(list.length, SHIP_COUNT);
       for (let i = 0; i < n; i++) {
         const s = list[i];
         ships[i].set(s.x, s.z, s.dirX, s.dirZ);
-        shipShapes[i].set(s.length, s.beam, s.speed, 0);
+        shipShapes[i].set(s.length, s.beam, s.waterSpeed, SHIP_TABLES[s.kind]);
       }
       material.uniforms.shipCount.value = n;
     },
@@ -475,7 +582,7 @@ export function buildWater(route: LoadedRoute, reflectionOn: boolean): Water {
       for (let i = 0; i < n; i++) {
         const s = sources[i];
         ripples[i].set(s.x, s.z, time - s.start, s.strength);
-        shapes[i].set(s.shaftX, s.shaftZ, s.seed, s.kind === 'finish' ? 1 : 0);
+        shapes[i].set(s.shaftX, s.shaftZ, s.seed, KIND_CODES[s.kind]);
       }
       material.uniforms.rippleCount.value = n;
     },

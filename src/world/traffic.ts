@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { LoadedRoute } from '../route/route';
 import type { RouteMeta } from '../route/routeFormat';
 import { Mesher } from './mesher';
+import { CURRENT } from './ripples';
 import { appendBarge, appendCruiser, appendMotorboat } from './shipModels';
 
 // Ships on the river (improve-water-sky-and-life). Each kind keeps its own lane beside the rowing path, so
@@ -55,7 +56,9 @@ export interface ShipPose {
   heading: number;
   length: number;
   beam: number;
+  /** Speed over ground and through the water, m/s. */
   speed: number;
+  waterSpeed: number;
 }
 
 interface Slot {
@@ -168,7 +171,7 @@ export class Traffic {
     const len = Math.hypot(bx - ax, bz - az) || 1;
     const dirX = ((bx - ax) / len) * type.dir;
     const dirZ = ((bz - az) / len) * type.dir;
-    return { kind, x, z, y, dirX, dirZ, heading: Math.atan2(dirX, dirZ), length: type.length, beam: type.beam, speed };
+    return { kind, x, z, y, dirX, dirZ, heading: Math.atan2(dirX, dirZ), length: type.length, beam: type.beam, speed, waterSpeed: speed > 0 ? Math.max(0, speed + type.dir * CURRENT) : 0 };
   }
 }
 
