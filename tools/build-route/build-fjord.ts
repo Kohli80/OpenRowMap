@@ -25,6 +25,7 @@ import {
   type TreesMeta,
 } from '../../src/route/routeFormat.ts';
 import { checkBudget, formatMB, type AssetFile } from './lib/budget.ts';
+import { buildRoads } from './build-roads.ts';
 import { footprintSamples, measureHeight } from './lib/buildingHeights.ts';
 import { canopyModel, maskGrid } from './lib/canopy.ts';
 import { fineGround, overWater, satelliteLight, toScreen, unlit } from './lib/fjordGround.ts';
@@ -445,7 +446,7 @@ async function main(): Promise<void> {
     streams.filter((w) => !w.tags?.tunnel && w.tags?.intermittent !== 'yes').map((w): Stream => ({ id: w.id, river: w.tags?.waterway === 'river', name: w.tags?.name, points: w.geometry.map(proj.toLocal) })),
     terrainAt, distanceToPath, def.falls ?? {},
   );
-  const streets: Street[] = joinStreets(roads.filter((w) => ROADS[w.tags!.highway].rank > 0 || w.tags!.highway === 'residential').map((w) => ({ id: w.id, raised: false, tunnel: false, nodes: w.nodes, points: w.geometry.map(proj.toLocal), rank: ROADS[w.tags!.highway].rank, oneway: w.tags!.oneway === 'yes', width: ROADS[w.tags!.highway].width })))
+  const streets: Array<Omit<Street, 'heights'>> = joinStreets(roads.filter((w) => ROADS[w.tags!.highway].rank > 0 || w.tags!.highway === 'residential').map((w) => ({ id: w.id, raised: false, tunnel: false, nodes: w.nodes, points: w.geometry.map(proj.toLocal), rank: ROADS[w.tags!.highway].rank, oneway: w.tags!.oneway === 'yes', width: ROADS[w.tags!.highway].width })))
     .flatMap((l) => cutStreet(l, (p) => distanceToPath(p) < STREET_RADIUS && !inWater(p), 60))
     .map((l) => ({ points: simplify(l.points, 0.6).map((p): [number, number] => [round(p.x, 1), round(p.z, 1)]), rank: l.rank as Street['rank'], ...(l.oneway ? { oneway: true as const } : {}), lanes: 2 }));
 
@@ -491,6 +492,7 @@ async function main(): Promise<void> {
     attribution: ATTRIBUTION,
   };
   writeFileSync(join(outDir, 'route.json'), JSON.stringify(meta, null, 2) + '\n');
+  buildRoads(id);
 
   // 10. Checks.
   const shore = water[0].outer;

@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import { bridgeUse, leadWidth, type BridgeUse } from '../route/bridgeUse';
+import { bridgeUse, leadWidth, streetWidth, type BridgeUse } from '../route/bridgeUse';
 import type { Crossing, Street } from '../route/routeFormat';
 import { GLASS_SKY_GLSL, glassSkyUniforms } from './atmosphere';
 import { pointOnLine, toLine } from './cyclists';
 import { FINE_LAYER } from './fineDetail';
 import { Mesher, type Vec3 } from './mesher';
-import { layStreet, streetWidth, type Lane3D } from './streets';
+import { layStreet, type Lane3D } from './streets';
 import { detailedModels, type Detailed } from './vehicleModels';
 
 // Cars, buses, lorries, trains and people on the bridges (add-bridge-life). Everything runs by the clock alone, in
@@ -43,8 +43,6 @@ export interface Lane {
   loop: number;
   items: Array<{ at: number; kind: Vehicle; color: number }>;
 }
-
-type Lead = NonNullable<Crossing['before']>;
 
 /** Joins the pieces of one bridge end to end, so traffic does not vanish at every joint. */
 export function joinPieces(crossings: readonly Crossing[]): Crossing[] {
@@ -323,24 +321,19 @@ export interface BridgeTraffic {
 }
 
 /** The whole way of the traffic: over the bridge and on along the roads or tracks at both ends. */
-export function wayOf(c: Crossing, groundAt?: (x: number, z: number) => number): { points: Array<[number, number]>; heights: number[]; from: number; to: number } {
-  const lead = (l: Lead = []) => l.map(([x, z, h]): [number, number, number] => {
-    const ground = groundAt?.(x, z) ?? h;
-    // Far below the ground: in a tunnel.
-    return [x, z, h < ground - 2.5 ? h : Math.max(h, ground + 0.08)];
-  });
-  const [before, after] = [lead(c.before).reverse(), lead(c.after)];
+export function wayOf(c: Crossing): { points: Array<[number, number]>; heights: number[]; from: number; to: number } {
+  const [before, after] = [[...(c.before ?? [])].reverse(), c.after ?? []];
   const points = [...before.map(([x, z]): [number, number] => [x, z]), ...c.points, ...after.map(([x, z]): [number, number] => [x, z])];
   const { at } = toLine(points);
   return { points, heights: [...before.map((p) => p[2]), ...c.heights, ...after.map((p) => p[2])], from: at[before.length], to: at[before.length + c.points.length - 1] };
 }
 
 /** Asphalt over the bridges and on to where the road meets the ground. */
-export function bridgeRoads(crossings: readonly Crossing[], groundAt: (x: number, z: number) => number): Lane3D[] {
+export function bridgeRoads(crossings: readonly Crossing[]): Lane3D[] {
   return joinPieces(crossings).flatMap((c) => {
     const use = bridgeUse(c);
     if (use !== 'road' && use !== 'bus') return [];
-    const way = wayOf(c, groundAt);
+    const way = wayOf(c);
     const width = Math.min(leadWidth(c, use), c.width - 1.5);
     return [{ points: way.points, heights: way.heights.map((h) => h + 0.03), width, lanes: Math.max(1, Math.round(width / 3.9)) }];
   });
@@ -378,11 +371,11 @@ vShine = distance(color, vec3(${GLASS.r.toFixed(5)}, ${GLASS.g.toFixed(5)}, ${GL
 }
 
 /** `walks` are lines on the ground, such as an embankment, with people strolling along them at height `walkY`. */
-export function buildBridgeTraffic(crossings: readonly Crossing[], city: boolean, walks: Array<Array<[number, number]>> = [], walkY = 0, groundAt?: (x: number, z: number) => number, streets: readonly Street[] = []): BridgeTraffic {
+export function buildBridgeTraffic(crossings: readonly Crossing[], city: boolean, walks: Array<Array<[number, number]>> = [], walkY = 0, streets: readonly Street[] = []): BridgeTraffic {
   const group = new THREE.Group();
   group.name = 'bridge traffic';
   const roads = joinPieces(crossings).map((c) => {
-    const { points, heights, from, to } = wayOf(c, groundAt);
+    const { points, heights, from, to } = wayOf(c);
     const line = toLine(points);
     const use = bridgeUse(c);
     return { line, heights, from, to, half: leadWidth(c, use) / 2 - 1, lanes: lanesOf(use, c.width, line.length, c.points[0][0] + c.points[0][1], city, c.oneway) };
@@ -392,7 +385,7 @@ export function buildBridgeTraffic(crossings: readonly Crossing[], city: boolean
     if (line.length > 15) roads.push({ line, heights: points.map(() => walkY), from: 0, to: line.length, half: 9, lanes: lanesOf('foot', 3, line.length, points[0][0] - points[0][1], true).map((l) => ({ ...l, items: l.items.filter((_, i) => i % 2 === 0) })) });
   }
   for (const s of streets) {
-    const { points, heights } = layStreet(s.points, streetWidth(s), groundAt ?? (() => 0));
+    const { points, heights } = layStreet(s);
     const line = toLine(points);
     roads.push({ line, heights, from: 0, to: line.length, half: 20, lanes: streetLanes(s, line.length, points[0][0] * 3 + points[0][1], city) });
   }

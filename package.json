@@ -14,6 +14,7 @@
     "build:city": "node tools/build-route/build-city.ts",
     "build:fjord": "node tools/build-route/build-fjord.ts",
     "build:bridges": "node tools/build-route/build-bridges.ts",
+    "build:roads": "node tools/build-route/build-roads.ts",
     "build:rower": "node tools/build-rower/build.ts",
     "build:surfaces": "node tools/build-surfaces/build.ts",
     "build:trees": "node tools/build-trees/build.ts",

@@ -14,6 +14,7 @@ import { toLaea } from './lib/laea.ts';
 import { overpass, type OsmWay } from './lib/osm.ts';
 import { applyLayout } from './lib/bridgeLayout.ts';
 import type { LandmarkList } from './lib/landmarks.ts';
+import { buildRoads, restoreGround } from './build-roads.ts';
 import { cutStreet, joinStreets, simplify, type StreetWay } from './lib/streets.ts';
 
 /** Roads and tracks are followed this far beyond a bridge, metres; one sees further on the open Danube. */
@@ -39,6 +40,7 @@ const round = (v: number, digits = 2) => Math.round(v * 10 ** digits) / 10 ** di
 const local = ([x, z]: readonly number[]): Vec2 => ({ x, z });
 
 export async function buildBridges(id: string): Promise<void> {
+  restoreGround(id);
   const here = dirname(fileURLToPath(import.meta.url));
   const out = join(here, '../../public/routes', id);
   const cache = join(here, 'cache');
@@ -226,7 +228,7 @@ export async function buildBridges(id: string): Promise<void> {
   for (let i = 0; i < path.length; i += PATH_STRIDE * Math.max(1, Math.round(20 / meta.path.spacing))) river.push({ x: path[i], z: path[i + 1] });
   const fromRiver = (q: Vec2) => river.reduce((m, r) => Math.min(m, dist(r, q)), Infinity);
   const taken: Vec2[] = bridges.flatMap((c) => [...c.points, ...(c.before ?? []), ...(c.after ?? [])].map(local));
-  const streets: Street[] = [];
+  const streets: Array<Omit<Street, 'heights'>> = [];
   for (const line of joinStreets(streetWays)) {
     const dense = { ...line, points: densify(line.points, 12) };
     const keep = (q: Vec2) => fromRiver(q) <= STREET_RANGE[line.rank] && !taken.some((t) => dist(t, q) < SAME_ROAD);
@@ -240,6 +242,9 @@ export async function buildBridges(id: string): Promise<void> {
   const km = (rank: number) => (streets.filter((s) => s.rank === rank).reduce((m, s) => m + alongOf(s.points.map(local)).at(-1)!, 0) / 1000).toFixed(1);
   console.log(`  streets: ${streets.length} lines, main ${km(2)} km, through ${km(1)} km, side ${km(0)} km`);
   console.log(`  bridges: ${bridges.length} decks, spacing ${DECK_SPACING} m, ${bridges.filter((c) => c.oneway).length} one-way`);
+
+  // 4. Even roads and the ground under them.
+  buildRoads(id);
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) await buildBridges(process.argv[2]);

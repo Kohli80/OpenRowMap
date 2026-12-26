@@ -21,6 +21,7 @@ The plan lives in the OpenSpec change [`add-danube-rowing-mvp`](openspec/changes
 | `npm run build` | Type-check and build the static site into `dist/` |
 | `npm run preview` | Serve the built `dist/` locally |
 | `npm run build:bridges -- <id>` | Renew bridge heights, roads beyond the bridges and streets of a route |
+| `npm run build:roads -- <id>` | Smooth the heights of the roads again and fit the ground to them |
 | `npm test` | Run unit tests once (Vitest) |
 | `npm run test:watch` | Run unit tests in watch mode |
 
@@ -140,6 +141,8 @@ npm run build:route -- linz-ottensheim
 Cars, buses, lorries, trains, trams and people cross the bridges on both routes (`src/world/bridgeTraffic.ts`). What runs over a bridge follows from OpenStreetMap on the Danube and from its name and width on the Thames (`src/route/bridgeUse.ts`). The way goes on beyond the bridge along the real road or track (700 m on the Danube, 380 m in London, 45 m into tunnels), and vehicles fade in and out at its ends. Within 190 m of the boat the vehicles are drawn from detailed models (`src/world/vehicleModels.ts`), further away from simple ones.
 
 Streets on both banks come from OpenStreetMap (`streets.json`, drawn by `src/world/streets.ts`): main roads within 520 m of the rowing path, through streets within 420 m, side streets within 230 m. Their traffic is typical for the rank of the street, not counted.
+
+The measured ground jumps by metres where a road runs along a slope, so the route build gives every road an even height course (`tools/build-route/lib/roads.ts`): outliers do not count, short ups and downs vanish, and streets meet at the same height. The ground under the roads is then cut away or filled up to fit. `tools/build-route/ground/` keeps the measured heights at the changed places, so running the step again starts from them.
 
 Along the Thames, lamps stand on the embankment wall and people walk behind it (`src/world/quay.ts`).
 

@@ -1,10 +1,11 @@
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
+import { streetWidth } from '../src/route/bridgeUse';
 import type { Crossing, Street } from '../src/route/routeFormat';
 import { VEHICLE_LENGTH, bridgeRoads, buildBridgeTraffic, joinPieces, streetLanes, wayOf } from '../src/world/bridgeTraffic';
 import { toLine } from '../src/world/cyclists';
-import { buildStreets, layStreet, streetWidth } from '../src/world/streets';
+import { buildStreets } from '../src/world/streets';
 import { alongOf, densify, fitDeck, leadOn, rampHeights, toRoadWays, type RoadWay } from '../tools/build-route/lib/bridgeDecks';
 import { cutStreet, joinStreets, simplify, type StreetWay } from '../tools/build-route/lib/streets';
 
@@ -72,12 +73,30 @@ describe('streets on the banks (add-riverside-streets)', () => {
     expect(streetLanes({ rank: 2, oneway: true }, 500, 3, false).every((l) => l.speed > 0)).toBe(true);
   });
 
-  it('lies above the ground over its whole width', () => {
-    const ground = (x: number, z: number) => 0.2 * z + Math.sin(x / 20);
-    const { points, heights } = layStreet([[0, 0], [200, 30]], 8, ground);
-    points.forEach(([x, z], i) => expect(heights[i]).toBeGreaterThan(ground(x, z)));
-    const group = buildStreets([{ points: [[0, 0], [200, 30]], rank: 2 }], ground);
-    expect(group.children.length).toBeGreaterThan(0);
+  it('closes the gap to lower ground with a wall that faces outwards', () => {
+    const street: Street = { points: [[0, 0], [200, 0]], heights: Array.from({ length: 34 }, () => 10), rank: 2 };
+    const faces = (ground: (x: number, z: number) => number) => {
+      let [walls, lowest] = [0, Infinity];
+      const meshes: THREE.Mesh[] = [];
+      buildStreets([street], ground).traverse((o) => o instanceof THREE.Mesh && meshes.push(o));
+      for (const mesh of meshes) {
+        const [p, index] = [mesh.geometry.getAttribute('position'), mesh.geometry.getIndex()!];
+        const [a, b, c, n] = [0, 1, 2, 3].map(() => new THREE.Vector3());
+        for (let i = 0; i < index.count; i += 3) {
+          [a, b, c].forEach((v, k) => v.fromBufferAttribute(p, index.getX(i + k)));
+          n.crossVectors(b.clone().sub(a), c.clone().sub(a)).normalize();
+          lowest = Math.min(lowest, a.y, b.y, c.y);
+          if (Math.abs(n.y) > 0.5) continue;
+          walls++;
+          expect(Math.sign(n.z)).toBe(Math.sign(a.z));
+        }
+      }
+      return { walls, lowest };
+    };
+    expect(faces(() => 9.9).walls).toBe(0);
+    const bank = faces((_, z) => (z > 0 ? 7 : 9.9));
+    expect(bank.walls).toBe(66);
+    expect(bank.lowest).toBeLessThan(7);
   });
 
   it.each(['linz-ottensheim', 'london-thames'])('%s has main roads on both banks', (id) => {
@@ -109,14 +128,14 @@ describe('traffic beyond the bridges (raise-bridges)', () => {
       if (w.from > 100) led++;
       for (let i = 1; i < at.length; i++) {
         const run = at[i] - at[i - 1];
-        if (run > 0.5) expect(Math.abs(w.heights[i] - w.heights[i - 1])).toBeLessThan(0.16 * run + 0.6);
+        if (run > 0.5) expect(Math.abs(w.heights[i] - w.heights[i - 1])).toBeLessThan(0.16 * run + 0.3);
       }
     }
     expect(led).toBeGreaterThan(5);
   });
 
   it('fades vehicles in and out instead of letting them pop up', () => {
-    const t = buildBridgeTraffic(json<Crossing[]>('london-thames', 'crossings'), true, [], 0, undefined, json<Street[]>('london-thames', 'streets'));
+    const t = buildBridgeTraffic(json<Crossing[]>('london-thames', 'crossings'), true, [], 0, json<Street[]>('london-thames', 'streets'));
     // The simple cars and the detailed ones nearby: going from one to the other must not lose any.
     const makes = t.group.children.filter((c) => c.name === 'car') as THREE.InstancedMesh[];
     expect(makes.length).toBe(5);
@@ -137,7 +156,7 @@ describe('traffic beyond the bridges (raise-bridges)', () => {
   });
 
   it('paves the road bridges', () => {
-    const roads = bridgeRoads(json<Crossing[]>('linz-ottensheim', 'crossings'), () => 0);
+    const roads = bridgeRoads(json<Crossing[]>('linz-ottensheim', 'crossings'));
     expect(roads.length).toBeGreaterThan(4);
     for (const r of roads) expect(r.points.length).toBe(r.heights.length);
   });

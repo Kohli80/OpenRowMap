@@ -441,6 +441,8 @@ export interface Street {
   oneway?: true;
   /** Lanes of both directions together, where the map gives them. */
   lanes?: number;
+  /** Heights of the asphalt at evenly spaced places from the first point to the last, metres above sea level (build-roads.ts). */
+  heights: number[];
 }
 
 export type CrossingKind = 'bridge' | 'weir' | 'dam';

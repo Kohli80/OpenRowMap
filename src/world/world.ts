@@ -28,7 +28,7 @@ import { buildCyclists } from './cyclists';
 import { buildFalls } from './falls';
 import { buildSky, setSkyTime } from './sky';
 import { buildTerrain } from './terrain';
-import { buildStreets } from './streets';
+import { asphaltAt, buildStreets } from './streets';
 import { buildShips } from './traffic';
 import { buildSigns } from './signs';
 import { buildWheels } from './wheel';
@@ -197,14 +197,20 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
   const bank = quay ? undefined : buildBank(route, terrain.heightAt);
   if (bank) scene.add(bank.group);
   if (quay) scene.add(buildQuay(route, quay.top, terrain.heightAt), buildPromenade(promenades(route.water, 0.3), quay.top));
-  const traffic = buildBridgeTraffic(route.crossings, !!quay, quay ? promenades(route.water, 3) : [], quay?.top, terrain.heightAt, route.streets);
-  scene.add(buildStreets(route.streets, terrain.heightAt, bridgeRoads(route.crossings, terrain.heightAt)));
+  const traffic = buildBridgeTraffic(route.crossings, !!quay, quay ? promenades(route.water, 3) : [], quay?.top, route.streets);
+  scene.add(buildStreets(route.streets, terrain.heightAt, bridgeRoads(route.crossings)));
   scene.add(traffic.group);
   const boat = buildBoat(await rowerModel);
   scene.add(boat.group);
   const ships = buildShips(route);
   const birds = buildBirds(route);
-  const cyclists = buildCyclists(route.cyclePaths, terrain.heightAt);
+  const asphalt = asphaltAt(route.streets);
+  const cyclists = buildCyclists(route.cyclePaths, (x, z) => {
+    const ground = terrain.heightAt(x, z);
+    const road = asphalt(x, z);
+    // Onto the asphalt, but not up a wall.
+    return road !== undefined && road > ground && road < ground + 1 ? road : ground;
+  });
   const animals = buildAnimals(route, quay ? promenades(route.water, 4.6) : route.cyclePaths, quay ? () => quay.top : terrain.heightAt);
   const falls = buildFalls(route, terrain.heightAt);
   scene.add(falls.group, ships.group, birds.group, cyclists.group, animals.group);
