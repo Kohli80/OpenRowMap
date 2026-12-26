@@ -19,6 +19,8 @@ export class DistanceSmoother {
 
   /** Feed a new distance reading (metres) received at `now` (ms). */
   push(distance: number, now: number): void {
+    // Some rowers repeat the distance in every message; only a new one starts a glide.
+    if (distance <= this.to) return;
     if (this.lastPushAt !== undefined) {
       const gap = Math.min(MAX_INTERVAL, Math.max(MIN_INTERVAL, now - this.lastPushAt));
       this.interval = this.interval * 0.7 + gap * 0.3;

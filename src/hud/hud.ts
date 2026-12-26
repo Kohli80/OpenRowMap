@@ -17,7 +17,8 @@ export type HudConnection = ConnectionState | 'simulated';
 type TileKey = 'pace' | 'strokeRate' | 'distance' | 'time';
 
 export interface Choice {
-  options: ReadonlyArray<{ id: string; label: string }>;
+  /** `hint` is shown below a menu while the option is chosen. */
+  options: ReadonlyArray<{ id: string; label: string; hint?: string }>;
   selected: string;
   onSelect(id: string): void;
 }
@@ -26,6 +27,10 @@ export interface StartOptions {
   bluetooth: BluetoothSupport;
   onBluetooth(): void;
   onSimulation(): void;
+  /** Connect with a picker that shows every Bluetooth device; the button appears only when given. */
+  onAllDevices?(): void;
+  /** Choice of the Bluetooth protocol. */
+  protocol?: Choice;
   /** Shown under the buttons, e.g. after a failed connection attempt. */
   message?: string;
   /** Choice of the light mood. */
@@ -81,6 +86,32 @@ function choiceRow(label: string, key: string, { options, selected, onSelect }: 
   });
   row.append(...buttons);
   return row;
+}
+
+/** A menu for choices with too many or too long names for buttons. */
+function choiceMenu(label: string, key: string, { options, selected, onSelect }: Choice): HTMLElement {
+  const box = el('div', 'hud-menu');
+  const row = el('label', 'hud-choice');
+  const select = el('select');
+  select.dataset[key] = '';
+  for (const { id, label: text } of options) {
+    const option = el('option', undefined, text);
+    option.value = id;
+    option.selected = id === selected;
+    select.append(option);
+  }
+  const hint = el('p', 'hint');
+  const showHint = () => {
+    hint.textContent = options.find((o) => o.id === select.value)?.hint ?? '';
+  };
+  select.addEventListener('change', () => {
+    showHint();
+    onSelect(select.value);
+  });
+  showHint();
+  row.append(el('span', undefined, label), select);
+  box.append(row, hint);
+  return box;
 }
 
 /** Heads-up display: live metrics, route progress, connection state, notices and the finish screen. */
@@ -162,6 +193,13 @@ export class Hud {
     bt.disabled = !o.bluetooth.ok;
     actions.append(bt, button('Simulation starten', o.onSimulation, true));
     card.append(actions);
+    if (o.message) card.append(el('p', 'warn', o.message));
+    if (o.onAllDevices && o.bluetooth.ok) {
+      const all = button('Nicht in der Liste? Alle Bluetooth-Geräte zeigen', o.onAllDevices, true);
+      all.classList.add('small');
+      card.append(all);
+    }
+    if (o.protocol) card.append(choiceMenu('Protokoll', 'protocol', o.protocol));
     if (o.route) card.append(choiceRow('Strecke', 'route', o.route));
     if (o.light) card.append(choiceRow('Licht', 'light', o.light));
     if (o.weather) card.append(choiceRow('Wetter', 'weather', o.weather));
@@ -170,18 +208,17 @@ export class Hud {
       p.dataset.notice = 'unsupported';
       card.append(p);
     }
-    if (o.message) card.append(el('p', 'warn', o.message));
     this.showOverlay(card, true);
   }
 
-  /** A notice in the middle of the screen, e.g. a lost connection, with an optional action. */
-  showNotice(id: string, text: string, action?: { label: string; onClick: () => void }): void {
+  /** A notice in the middle of the screen, e.g. a lost connection, with optional actions, the first one highlighted. */
+  showNotice(id: string, text: string, ...buttons: Array<{ label: string; onClick: () => void }>): void {
     const card = el('div', 'hud-card');
     card.dataset.notice = id;
     card.append(el('p', 'warn', text));
-    if (action) {
+    if (buttons.length > 0) {
       const actions = el('div', 'hud-actions');
-      actions.append(button(action.label, action.onClick));
+      actions.append(...buttons.map((b, i) => button(b.label, b.onClick, i > 0)));
       card.append(actions);
     }
     this.showOverlay(card, false);

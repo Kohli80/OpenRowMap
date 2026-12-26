@@ -4,7 +4,9 @@ import { createDebugMetrics } from './hud/debugMetrics';
 import { Hud } from './hud/hud';
 import { loadRoute, routeDir } from './route/route';
 import { DEFAULT_ROUTE, ROUTES, isRouteId, type RouteId } from './route/routes';
-import { BleRowerSource, PickerCancelledError, checkBluetoothSupport } from './rower/bleRower';
+import { ConnectionPanel } from './hud/connectionPanel';
+import { BleRowerSource, ConnectAbortedError, ConnectError, PickerCancelledError, checkBluetoothSupport } from './rower/bleRower';
+import { PROTOCOLS, isProtocolChoice, protocolLabel, type ProtocolChoice } from './rower/protocols';
 import { MetricsStore, type RowerSource } from './rower/rowerSource';
 import { SimRowerSource, stepSimSpeed } from './rower/simRower';
 import { ScaledClock } from './session/scaledClock';
@@ -20,6 +22,8 @@ const HUD_INTERVAL_MS = 250;
 const LIGHT_KEY = 'openrowmap.light';
 const WEATHER_KEY = 'openrowmap.weather';
 const ROUTE_KEY = 'openrowmap.route';
+const PROTOCOL_KEY = 'openrowmap.protocol';
+const AUTO_HINT = 'Erkennt am Gerät, welches Protokoll es spricht';
 const LIGHT_LABELS: Record<LightMood, string> = { morning: 'Morgen', noon: 'Mittag', evening: 'Abend' };
 const WEATHER_LABELS: Record<Weather, string> = { clear: 'Klar', mist: 'Leichter Nebel', rain: 'Regen' };
 
@@ -50,6 +54,16 @@ function storedRoute(): RouteId {
     return isRouteId(v) ? v : DEFAULT_ROUTE;
   } catch {
     return DEFAULT_ROUTE;
+  }
+}
+
+/** The Bluetooth protocol chosen last on this device; storage may be blocked. */
+function storedProtocol(): ProtocolChoice {
+  try {
+    const v = localStorage.getItem(PROTOCOL_KEY);
+    return isProtocolChoice(v) ? v : 'auto';
+  } catch {
+    return 'auto';
   }
 }
 
@@ -122,7 +136,9 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
   const smoother = new DistanceSmoother();
   const tablet = new TabletMode();
   let source: RowerSource | undefined;
-  let ble: BleRowerSource | undefined;
+  const ble = new BleRowerSource({ diagnose: params.debug });
+  let protocol = storedProtocol();
+  if (params.debug) new ConnectionPanel(debugRoot, ble.log);
   let sim: SimRowerSource | undefined;
   // Session time runs at the simulation speed and stays continuous when the arrow keys change it.
   let clock = new ScaledClock(1, performance.now());
@@ -143,6 +159,8 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
         hud.showLive(true);
         newSession();
         void tablet.enter();
+        // The monitor may have gone to sleep behind the finish screen.
+        if (source === ble && ble.lostConnection) showLost();
       });
       void tablet.exit();
     });
@@ -161,26 +179,51 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
         if (partial.totalDistance !== undefined) smoother.push(session.distance, performance.now());
       }),
       next.onStateChange((state) => {
+        // The counts of before are old; the session goes on from the first ones that are reported now.
+        if (state === 'connected') {
+          store.forget('totalDistance');
+          store.forget('strokeCount');
+        }
         session.setConnected(state === 'connected');
         if (next.kind === 'sim' && state === 'connected') hud.setConnection('simulated', speedLabel(clock.scale));
-        else hud.setConnection(state);
+        else hud.setConnection(state, next === ble && state === 'connected' ? protocolDetail() : undefined);
         if (state === 'connected') hud.hideOverlay();
-        if (state === 'disconnected' && next === ble && ble.lostConnection && session.state !== 'finished') {
-          hud.showNotice('disconnected', 'Verbindung zum Rudergerät verloren. Die Fahrt ist pausiert.', {
-            label: 'Neu verbinden',
-            onClick: reconnect,
-          });
-        }
+        if (state === 'disconnected' && next === ble && ble.lostConnection && session.state !== 'finished') showLost();
       }),
     ];
     hud.hideOverlay();
     hud.showLive(true);
   };
 
+  const protocolDetail = () => ble.protocolName && `· ${ble.protocolName}`;
+  /** The way back for a tablet without an Esc key, to choose another device or protocol. */
+  const leave = {
+    label: 'Zum Startbildschirm',
+    onClick: () => {
+      offerAllDevices = true;
+      backToStart();
+    },
+  };
+  /** Connected, but no rowing data: say so, and take the notice away when they come. */
+  let silentShown = false;
+  ble.onStatus(() => {
+    if (source !== ble || ble.state !== 'connected') return;
+    hud.setConnection('connected', protocolDetail());
+    const silent = ble.silent || ble.problem !== undefined;
+    if (silent) hud.showNotice('no-data', ble.problem ?? 'Verbunden, aber es kommen noch keine Ruderdaten. Zieh ein paar kräftige Schläge.', leave);
+    else if (silentShown) hud.hideOverlay();
+    silentShown = silent;
+  });
+
+  const showLost = () => {
+    hud.showNotice('disconnected', 'Verbindung zum Rudergerät verloren. Die Fahrt ist pausiert.', { label: 'Neu verbinden', onClick: reconnect }, leave);
+  };
+
   const reconnect = () => {
-    hud.showNotice('reconnecting', 'Verbinde mit dem Rudergerät…');
-    ble?.connect().catch((err: unknown) => {
-      hud.showNotice('disconnected', `Neu verbinden fehlgeschlagen: ${errorText(err)}`, { label: 'Erneut versuchen', onClick: reconnect });
+    hud.showNotice('reconnecting', 'Verbinde mit dem Rudergerät…', leave);
+    ble.connect().catch((err: unknown) => {
+      if (err instanceof ConnectAbortedError || source !== ble) return;
+      hud.showNotice('disconnected', `Neu verbinden fehlgeschlagen: ${errorText(err)}`, { label: 'Erneut versuchen', onClick: reconnect }, leave);
     });
   };
 
@@ -218,6 +261,8 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
   };
 
   document.addEventListener('keydown', (e) => {
+    // A menu with the focus needs its own keys.
+    if (e.target instanceof HTMLSelectElement && e.key !== 'Escape') return;
     if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
       e.preventDefault();
       changeSimSpeed(e.key === 'ArrowUp' ? 1 : -1);
@@ -232,8 +277,31 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
     }
   });
 
+  /** Offered once the usual picker did not lead to a rower. */
+  let offerAllDevices = false;
+  const connectRower = (allDevices: boolean) => {
+    silentShown = false;
+    // requestDevice must run first, synchronously inside the tap, to get the user gesture.
+    const connecting = ble.connect({ choice: protocol, pick: true, allDevices });
+    void tablet.enter();
+    useSource(ble, 1);
+    connecting.catch((err: unknown) => {
+      // The user has gone back to the start screen, or on to the simulation, in the meantime.
+      if (err instanceof ConnectAbortedError || source !== ble) return;
+      void tablet.exit();
+      if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+      offerAllDevices = true;
+      void showStart(err instanceof PickerCancelledError ? undefined : `Verbindung fehlgeschlagen. ${errorText(err)}${params.debug ? '' : ' Einzelheiten zeigt die App mit ?debug=1 in der Adresse.'}`);
+    });
+  };
+
   // Runs in the background; only the start screen waits for it.
   const bluetoothCheck = checkBluetoothSupport();
+  void bluetoothCheck.then((support) => {
+    if (support.ok) ble.log.add('browser', 'ok', 'Web Bluetooth ist verfügbar');
+    else ble.log.add('browser', 'error', `Web Bluetooth ist nicht nutzbar: ${support.reason}`);
+    ble.log.setStage('browser', support.ok ? 'ok' : 'failed');
+  });
   const showStart = async (message?: string) => {
     const bluetooth = await bluetoothCheck;
     startShown = true;
@@ -262,18 +330,21 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
           if (isWeather(id)) setWeather(id);
         },
       },
-      onBluetooth: () => {
-        ble ??= new BleRowerSource();
-        // requestDevice must run first, synchronously inside the tap, to get the user gesture.
-        const connecting = ble.connect();
-        void tablet.enter();
-        useSource(ble, 1);
-        connecting.catch((err: unknown) => {
-          void tablet.exit();
-          if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
-          void showStart(err instanceof PickerCancelledError ? undefined : `Verbindung fehlgeschlagen: ${errorText(err)}`);
-        });
+      protocol: {
+        options: [{ id: 'auto', label: 'Automatisch', hint: AUTO_HINT }, ...PROTOCOLS.map((p) => ({ id: p.id, label: protocolLabel(p), hint: p.machines }))],
+        selected: protocol,
+        onSelect: (id) => {
+          if (!isProtocolChoice(id)) return;
+          protocol = id;
+          try {
+            localStorage.setItem(PROTOCOL_KEY, id);
+          } catch {
+            // Not remembered; the choice still applies now.
+          }
+        },
       },
+      onBluetooth: () => connectRower(false),
+      onAllDevices: offerAllDevices || params.debug ? () => connectRower(true) : undefined,
       onSimulation: () => startSimulation(true),
     });
   };
@@ -328,5 +399,6 @@ function speedLabel(speed: number): string | undefined {
 }
 
 function errorText(err: unknown): string {
+  if (err instanceof ConnectError) return err.userText;
   return err instanceof Error ? err.message : String(err);
 }

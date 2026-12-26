@@ -117,6 +117,21 @@ describe('Session timing (4.2)', () => {
 });
 
 describe('Session finish (4.2)', () => {
+  it('counts strokes on when the machine starts its count again after a reconnect', () => {
+    const { session, feed, advance } = setup(10_000);
+    feed({ totalDistance: 0, strokeRate: 24, strokeCount: 0 });
+    advance(300);
+    feed({ totalDistance: 1200, strokeCount: 120 });
+    session.setConnected(false);
+    advance(60);
+    session.setConnected(true);
+    feed({ totalDistance: 0, strokeCount: 0 });
+    advance(300);
+    feed({ totalDistance: 1200, strokeCount: 120 });
+    expect(session.distance).toBe(2400);
+    expect(session.summary().avgStrokeRate).toBe(24);
+  });
+
   it('finishes at the route length with a summary', () => {
     const { session, feed, advance } = setup(1000);
     const finished: SessionSummary[] = [];

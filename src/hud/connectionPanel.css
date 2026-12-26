@@ -1,0 +1,88 @@
+#hud {
+  --diagnosis: min(430px, 40vw);
+}
+/* The start screen stays usable beside the panel. */
+#hud:has(#debug-connection:not(.folded)) .hud-overlay {
+  padding-right: calc(var(--diagnosis) + 24px);
+}
+.hud-overlay.dim:not([hidden]) ~ div #debug-metrics {
+  display: none;
+}
+
+#debug-connection {
+  position: absolute;
+  top: 92px;
+  right: 12px;
+  width: var(--diagnosis);
+  max-height: calc(100vh - 92px - 186px);
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.78);
+  color: #fff;
+  font: 12px/1.45 ui-monospace, monospace;
+  pointer-events: auto;
+  user-select: text;
+}
+#debug-connection header {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+#debug-connection strong {
+  flex: 1;
+}
+#debug-connection button {
+  font: inherit;
+  padding: 6px 10px;
+  border: 1px solid #89a;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+}
+#debug-connection ol {
+  margin: 8px 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+#debug-connection li {
+  color: #9ab;
+}
+#debug-connection li[data-state='running'] {
+  color: #f2c14e;
+}
+#debug-connection li[data-state='ok'] {
+  color: #6fcf7f;
+}
+#debug-connection li[data-state='failed'] {
+  color: #ff8a70;
+  font-weight: 700;
+}
+#debug-connection .lines {
+  overflow-y: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  border-top: 1px solid #456;
+  padding-top: 6px;
+}
+#debug-connection .lines [data-level='ok'] {
+  color: #6fcf7f;
+}
+#debug-connection .lines [data-level='warn'] {
+  color: #f2c14e;
+}
+#debug-connection .lines [data-level='error'] {
+  color: #ff8a70;
+}
+#debug-connection .lines [data-level='data'] {
+  color: #9cd0ff;
+}
+#debug-connection.folded ol,
+#debug-connection.folded .lines {
+  display: none;
+}

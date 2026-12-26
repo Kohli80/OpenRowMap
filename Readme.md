@@ -1,6 +1,6 @@
 # OpenRowMap
 
-Row on an FTMS rowing machine (JOROTO MR380) and travel through a stylised 3D world of a real river: the Danube from Linz upstream to Ottensheim, the Thames through London from Westminster Bridge to Tower Bridge, or the Geirangerfjord in Norway. Runs in Chrome on an Android tablet via Web Bluetooth.
+Row on a Bluetooth rowing machine (made for a JOROTO MR380) and travel through a stylised 3D world of a real river: the Danube from Linz upstream to Ottensheim, the Thames through London from Westminster Bridge to Tower Bridge, or the Geirangerfjord in Norway. Runs in Chrome on an Android tablet via Web Bluetooth.
 
 The plan lives in the OpenSpec change [`add-danube-rowing-mvp`](openspec/changes/add-danube-rowing-mvp/).
 
@@ -197,7 +197,7 @@ npm run build:fjord -- geirangerfjord
 
 ### Using the app
 
-Opening the app shows a start screen with **Rudergerät verbinden** (Web Bluetooth, FTMS) and **Simulation starten**. Starting a session switches to fullscreen and landscape and keeps the screen awake, where the browser allows it. The HUD shows pace /500m, stroke rate, distance, time and the distance remaining. The values sit in the corners, so the water behind the boat stays visible. At the end of the route a summary appears with **Neue Fahrt**. If the Bluetooth connection drops, the session pauses and offers **Neu verbinden**.
+Opening the app shows a start screen with **Rudergerät verbinden** (Web Bluetooth) and **Simulation starten**. Starting a session switches to fullscreen and landscape and keeps the screen awake, where the browser allows it. The HUD shows pace /500m, stroke rate, distance, time and the distance remaining. The values sit in the corners, so the water behind the boat stays visible. At the end of the route a summary appears with **Neue Fahrt**. If the Bluetooth connection drops, the session pauses and offers **Neu verbinden**.
 
 The start screen offers the route (**Strecke**): **Donau: Linz**, **Themse: London** or **Norwegen: Geirangerfjord**. Choosing one loads the page again with it, and the device remembers it.
 
@@ -208,6 +208,27 @@ And it offers the weather (**Wetter**), which goes with every light: **Klar**, *
 On the river the boat meets a barge and is overtaken by an excursion ship and a motorboat. Ships keep to their own lanes at least 8 m from the boat's centre line, and under bridges they stay inside the 25 m that are free of piers. Where the boat's arch is narrow, the Thames cruiser takes another one. Swans, gulls and cyclists are decoration as well; nothing of this affects the session.
 
 Ducks, cormorants and people with dogs live along both routes, grey herons on the Danube (`src/world/animals.ts`). Two guests are rare and dive when the boat comes close: a beaver on the Danube at 4.9, 8.1 and 11.6 km, a seal on the Thames at 1.5 and 3.2 km.
+
+#### Rowing machines and Bluetooth protocols
+
+Under **Protokoll** the start screen offers **Automatisch** or one of these. None of them has been tried with a real rowing machine in this app yet, so each carries the word *ungetestet* there and in the connection label.
+
+| Protocol | Machines | Status |
+|---|---|---|
+| FTMS Rudergerät | Bluetooth standard (Rower Data 0x2AD1): many newer machines, WaterRower with ComModule | ungetestet |
+| Concept2 PM5 | Concept2 RowErg; choose *Connect* on the monitor | ungetestet |
+| iConsole+ | Skandika, Christopeit, Toorx, Odin, Merach NovaRow R50 and others | ungetestet; packets recorded from an Odin R700 are decoded correctly |
+| FitShow / FitPlus | Names FS-…, MRK-… (Merach), XWROW-… | ungetestet |
+| SmartRow | WaterRower with the SmartRow pulley; firmware V3 is locked and not supported | ungetestet |
+| FTMS als Fahrrad | Rowers whose module reports an exercise bike (0x2AD2) | ungetestet |
+| Leistungsmesser | Devices that send watts only (Cycling Power 0x1818) | ungetestet |
+
+- **Automatic choice:** the services and the name of the device decide which protocol starts first. If no data come for 12 s, the others join in one by one; the one that shows strokes stays and is used again for **Neu verbinden**.
+- **Missing values:** where a machine sends no distance, it is worked out from pace or watts (P = 2.8 v³); a missing pace comes from the distance or the watts (`src/rower/metricsCompleter.ts`).
+- **Rower not in the list:** after a failed attempt a button shows all Bluetooth devices.
+- **After a test with a real machine:** set `tested: true` for that protocol in `src/rower/protocols/`; the word disappears everywhere.
+
+With `?debug=1` the panel **Bluetooth-Diagnose** shows the way to the connection: browser, picker, radio link (3 tries), services and characteristics with their rights, protocols tried, commands sent, the first packets in hex with the values read from them, and at which step it failed with a hint. **Kopieren** puts everything on the clipboard, with the end of the attempt before. If the device speaks no known protocol or sends no rowing data, the diagnosis listens to all its characteristics. The browser shows only services the app has asked for, so a service that is missing there may still exist.
 
 If the browser cannot use Bluetooth (no Web Bluetooth, not HTTPS/localhost, Bluetooth off), the connect button is disabled with an explanation, and the simulation is still available.
 
@@ -238,7 +259,7 @@ Keyboard:
 | `?route=london-thames` | Route for this visit: `linz-ottensheim`, `london-thames` or `geirangerfjord`; without it the one chosen last, at first the Danube |
 | `?light=morning` | Light mood for this visit: `morning`, `noon` or `evening` |
 | `?weather=rain` | Weather for this visit: `clear`, `mist` or `rain` |
-| `?debug=1` | Overlay with frames per second, quality level, resolution, detail textures held, draw calls, triangles, trees, session state and raw rower data |
+| `?debug=1` | Overlay with frames per second, quality level, resolution, detail textures held, draw calls, triangles, trees, session state and raw rower data; panel **Bluetooth-Diagnose** with every step of the connection |
 | `?quality=low\|basic\|medium\|high` | Force a quality level and turn off the automatic adjustment of quality and resolution |
 | `?view=x,y,z,tx,ty,tz` | Fixed camera at the boat position plus (x, y, z) metres (east, up, south), looking at the boat plus (tx, ty, tz); combine with `?at=` to look at the banks |
 

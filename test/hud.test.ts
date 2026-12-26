@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { formatKm, formatMetres, formatPace, formatStrokeRate, formatTime } from '../src/hud/format';
 import { Hud } from '../src/hud/hud';
 import { checkBluetoothSupport } from '../src/rower/bleRower';
+import { PROTOCOLS, protocolLabel } from '../src/rower/protocols';
 
 describe('formatting', () => {
   it('formats pace as m:ss per 500 m', () => {
@@ -36,6 +37,54 @@ function makeHud(): { hud: Hud; root: HTMLElement } {
   hud.showLive(true);
   return { hud, root };
 }
+
+describe('start screen: Bluetooth', () => {
+  const start = (hud: Hud, more: Partial<Parameters<Hud['showStart']>[0]> = {}) =>
+    hud.showStart({ bluetooth: { ok: true }, onBluetooth: () => undefined, onSimulation: () => undefined, ...more });
+
+  it('offers the protocols with the note about untested ones', () => {
+    const { hud, root } = makeHud();
+    const onSelect = vi.fn();
+    start(hud, {
+      protocol: {
+        options: [{ id: 'auto', label: 'Automatisch', hint: 'Erkennt es' }, ...PROTOCOLS.map((p) => ({ id: p.id, label: protocolLabel(p), hint: p.machines }))],
+        selected: 'auto',
+        onSelect,
+      },
+    });
+    const select = root.querySelector('select')!;
+    expect(select.value).toBe('auto');
+    expect([...select.options].map((o) => o.textContent)).toContain('Concept2 PM5 (ungetestet)');
+    expect(root.querySelector('.hint')!.textContent).toBe('Erkennt es');
+    select.value = 'smartrow';
+    select.dispatchEvent(new Event('change'));
+    expect(onSelect).toHaveBeenCalledWith('smartrow');
+    expect(root.querySelector('.hint')!.textContent).toMatch(/WaterRower/);
+  });
+
+  it('offers all devices only when asked to', () => {
+    const { hud, root } = makeHud();
+    const all = () => [...root.querySelectorAll('button')].find((b) => b.textContent!.includes('Alle Bluetooth-Geräte'));
+    start(hud);
+    expect(all()).toBeUndefined();
+    const onAllDevices = vi.fn();
+    start(hud, { onAllDevices });
+    all()!.click();
+    expect(onAllDevices).toHaveBeenCalledOnce();
+  });
+});
+
+describe('notices', () => {
+  it('offers every way out as a button', () => {
+    const { hud, root } = makeHud();
+    const back = vi.fn();
+    hud.showNotice('lost', 'Verloren', { label: 'Neu verbinden', onClick: () => undefined }, { label: 'Zum Startbildschirm', onClick: back });
+    const buttons = [...root.querySelectorAll<HTMLButtonElement>('[data-notice="lost"] button')];
+    expect(buttons.map((b) => b.textContent)).toEqual(['Neu verbinden', 'Zum Startbildschirm']);
+    buttons[1].click();
+    expect(back).toHaveBeenCalledOnce();
+  });
+});
 
 const tile = (root: HTMLElement, key: string) => root.querySelector(`[data-metric="${key}"] .value`)!.textContent;
 

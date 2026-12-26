@@ -52,6 +52,13 @@ export class MetricsStore {
     return this.current;
   }
 
+  /** Makes a field unavailable again, until it is reported anew. */
+  forget(field: keyof RowerMetrics): void {
+    const next = { ...this.current };
+    delete next[field];
+    this.current = Object.freeze(next);
+  }
+
   isAvailable(field: keyof RowerMetrics): boolean {
     return this.current[field] !== undefined;
   }

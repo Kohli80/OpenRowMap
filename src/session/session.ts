@@ -43,7 +43,8 @@ export class Session {
   private lastTotal: number | undefined;
   private rebaseOnNextSample = false;
 
-  private startStrokeCount: number | undefined;
+  /** Strokes of this session, and the count reported last; undefined until there is one to go on from. */
+  private strokes = 0;
   private lastStrokeCount: number | undefined;
   private strokeRateSum = 0;
   private strokeRateSamples = 0;
@@ -82,7 +83,8 @@ export class Session {
     if (this._state === 'finished' || !this.connected) return;
 
     if (m.strokeCount !== undefined) {
-      this.startStrokeCount ??= m.strokeCount;
+      // Like the distance, the count may start again at 0.
+      if (this.lastStrokeCount !== undefined) this.strokes += Math.max(0, m.strokeCount - this.lastStrokeCount);
       this.lastStrokeCount = m.strokeCount;
     }
 
@@ -109,6 +111,7 @@ export class Session {
       this.stopClock();
       // The rower may keep counting (or reset) while we are away: re-anchor on the next sample.
       this.rebaseOnNextSample = true;
+      this.lastStrokeCount = undefined;
     } else if (this._state === 'rowing') {
       this.startClock();
     }
@@ -121,12 +124,8 @@ export class Session {
 
   summary(): SessionSummary {
     const elapsed = this.elapsed;
-    const strokes =
-      this.startStrokeCount !== undefined && this.lastStrokeCount !== undefined
-        ? this.lastStrokeCount - this.startStrokeCount
-        : undefined;
     let avgStrokeRate: number | undefined;
-    if (strokes !== undefined && strokes > 0 && elapsed > 0) avgStrokeRate = strokes / (elapsed / 60);
+    if (this.strokes > 0 && elapsed > 0) avgStrokeRate = this.strokes / (elapsed / 60);
     else if (this.strokeRateSamples > 0) avgStrokeRate = this.strokeRateSum / this.strokeRateSamples;
     return {
       distance: this._distance,
@@ -152,7 +151,7 @@ export class Session {
     return (
       this._distance > 0 ||
       (m.strokeRate !== undefined && m.strokeRate > 0) ||
-      (m.strokeCount !== undefined && this.startStrokeCount !== undefined && m.strokeCount > this.startStrokeCount)
+      this.strokes > 0
     );
   }
 
