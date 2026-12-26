@@ -311,3 +311,4 @@ This folder is inside a Nextcloud sync folder. [.sync-exclude.lst](.sync-exclude
 | Date       | Action    | Item                          |
 |------------|-----------|-------------------------------|
 | 2026-12-20 | Installed | OpenSpec CLI v2.4.1 + 9 skills |
+| 2026-12-26 | Installed | Skills `game-ui-frontend` (openai/plugins) and `threejs-game-ui-designer` (majidmanzarpour/threejs-game-skills), shortened |
