@@ -3,6 +3,7 @@ import type { LoadedRoute } from '../route/route';
 import { RIPPLE_COUNT, type RippleSource } from './ripples';
 import { HORIZON_COLOR, SUN_COLOR, SUN_DIRECTION, ZENITH_COLOR } from './atmosphere';
 import { shadeUniforms } from './shade';
+import type { ReflectionSettings } from './quality';
 import { SHIP_COUNT, type ShipPose } from './traffic';
 import { foamTexture } from './foamTexture';
 import { HULLS, RING_RADIUS, RING_TABLE, RING_TIME, SCULL_SLOWEST, SCULL_SPEEDS, SHIP_TABLES, SPEED_STEP, TABLE_COUNT, TABLE_HEIGHT, TABLE_WIDTH, WAKE_SPREAD, type WaveTables } from './waveTables';
@@ -16,8 +17,6 @@ export const SHORE_TINT = 25;
 export const SHORE_CALM = 10;
 /** Shore distances are only needed up to here; further vertices get this value. */
 export const SHORE_MAX = 60;
-/** Reflection target size relative to the drawing buffer (design R7). */
-const REFLECTION_SCALE = 0.5;
 /** Cells of the wave noise before it repeats, a power of two; ripples of 1.8 m then repeat after 465 m. */
 const NOISE_SIZE = 256;
 
@@ -32,7 +31,7 @@ export interface Water {
     waterLevel: number,
     hooks?: { before?: () => void; after?: () => void },
   ): void;
-  setReflection(on: boolean): void;
+  setReflection(settings: ReflectionSettings | null): void;
   /** Boat position, unit direction of travel and speed through the water in m/s, for the wake. */
   setBoat(x: number, z: number, dirX: number, dirZ: number, speed: number): void;
   /** Oar sweep in radians (0 = square to the boat), for the shadow of the oars. */
@@ -511,7 +510,7 @@ function waveTexture(tables: WaveTables): THREE.DataArrayTexture {
 const KIND_CODES = { catch: 0, finish: 1, drip: 2 } as const;
 
 /** River surface with a wave shader (design R7) on the route's triangulated water polygons. */
-export function buildWater(route: LoadedRoute, reflectionOn: boolean, tables: WaveTables): Water {
+export function buildWater(route: LoadedRoute, reflectionSettings: ReflectionSettings | null, tables: WaveTables): Water {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(route.water.positions, 3));
   geometry.setIndex(new THREE.BufferAttribute(route.water.indices, 1));
@@ -521,7 +520,7 @@ export function buildWater(route: LoadedRoute, reflectionOn: boolean, tables: Wa
   const target = new THREE.WebGLRenderTarget(1, 1, {
     type: THREE.HalfFloatType,
     resolveDepthBuffer: false,
-    samples: 4, // thin cables and roof edges would fall apart into dots
+    samples: reflectionSettings?.samples ?? 0, // without, thin cables and roof edges fall apart into dots
     generateMipmaps: true,
     minFilter: THREE.LinearMipmapLinearFilter,
   });
@@ -605,7 +604,9 @@ export function buildWater(route: LoadedRoute, reflectionOn: boolean, tables: Wa
   mesh.matrixAutoUpdate = false;
 
   const mirror = new Mirror();
-  let reflection = reflectionOn;
+  let reflection = reflectionSettings;
+  /** Frames since the mirror image was drawn. */
+  let age = 0;
   let lastTime = 0;
   const size = new THREE.Vector2();
 
@@ -650,9 +651,12 @@ export function buildWater(route: LoadedRoute, reflectionOn: boolean, tables: Wa
       }
       material.uniforms.rippleCount.value = n;
     },
-    setReflection(on) {
-      reflection = on;
-      if (!on) target.setSize(1, 1);
+    setReflection(settings) {
+      reflection = settings;
+      target.samples = settings?.samples ?? 0;
+      // Gives the memory back; the next image starts at its new size.
+      target.setSize(1, 1);
+      target.dispose();
     },
     update(time, renderer, scene, camera, waterLevel, hooks) {
       material.uniforms.time.value = time;
@@ -667,9 +671,13 @@ export function buildWater(route: LoadedRoute, reflectionOn: boolean, tables: Wa
       if (!reflection) return;
 
       renderer.getDrawingBufferSize(size);
-      const w = Math.max(1, Math.round(size.x * REFLECTION_SCALE));
-      const h = Math.max(1, Math.round(size.y * REFLECTION_SCALE));
-      if (target.width !== w || target.height !== h) target.setSize(w, h);
+      const w = Math.max(1, Math.round(size.x * reflection.scale));
+      const h = Math.max(1, Math.round(size.y * reflection.scale));
+      const resized = target.width !== w || target.height !== h;
+      // In between, the last image stays in place on the water, because `textureMatrix` stays with it.
+      if (++age < reflection.every && !resized) return;
+      age = 0;
+      if (resized) target.setSize(w, h);
 
       if (!mirror.setup(camera, waterLevel, textureMatrix)) return;
       mesh.visible = false;

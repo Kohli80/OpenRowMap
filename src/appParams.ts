@@ -13,7 +13,7 @@ export interface AppParams {
   at: number | undefined;
   /** Debug: show the raw metrics and fps overlay (`?debug=1`). */
   debug: boolean;
-  /** Force a quality level (`?quality=low|medium|high`); undefined means automatic. */
+  /** Force a quality level (`?quality=low|basic|medium|high`); undefined means automatic. */
   quality: QualityLevel | undefined;
   /** Light mood (`?light=noon|morning|evening`); undefined means the one chosen last. */
   light: LightMood | undefined;

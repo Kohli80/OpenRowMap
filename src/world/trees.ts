@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { SUN_DIRECTION } from './atmosphere';
 import type { LoadedRoute } from '../route/route';
-import { BROADLEAF_CELLS, CITY_CELL, CITY_CELLS, CELLS, CONIFER_CELLS, CROWN_FILL, SHRUB_CELL, SHRUB_CELLS, buildTreeAtlas } from './treeAtlas';
+import { ATLAS_WIDTH, BROADLEAF_CELLS, CELL_HEIGHT, CITY_CELL, CITY_CELLS, CELLS, CONIFER_CELLS, CROWN_FILL, SHRUB_CELL, SHRUB_CELLS } from './treeAtlas';
 import { decodeTreeChunk, isVegetation, treeFile, type ShrubRecord, type TreeRecord, type TreesMeta, type VegetationMeta } from '../route/routeFormat';
 
 /** Trees are placed per tile; the set is rebuilt when the boat enters another tile (design R5). */
@@ -198,19 +198,20 @@ export class TreeChunkLoader {
   }
 }
 
-/** The tree pictures as a texture (see treeAtlas.ts). */
-let atlas: THREE.DataTexture | undefined;
-function atlasTexture(): THREE.DataTexture {
-  if (atlas) return atlas;
-  const { data, width, height } = buildTreeAtlas();
-  const texture = new THREE.DataTexture(data, width, height, THREE.RGBAFormat);
+/** The tree pictures (see treeAtlas.ts), shared by all leaf materials: empty, so nothing is drawn, until they have arrived. */
+const pictures = { value: new THREE.DataTexture(new Uint8Array(4), 1, 1) };
+pictures.value.needsUpdate = true;
+
+/** Hands over the content of public/textures/trees.bin. */
+export function setTreePictures(file: ArrayBuffer): void {
+  if (file.byteLength !== ATLAS_WIDTH * CELL_HEIGHT * 4) throw new Error('trees.bin does not match treeAtlas.ts; run npm run build:trees');
+  const texture = new THREE.DataTexture(new Uint8Array(file), ATLAS_WIDTH, CELL_HEIGHT, THREE.RGBAFormat);
   texture.magFilter = THREE.LinearFilter;
   texture.minFilter = THREE.LinearMipmapLinearFilter;
   texture.generateMipmaps = true;
   texture.anisotropy = 2;
   texture.needsUpdate = true;
-  atlas = texture;
-  return texture;
+  pictures.value = texture;
 }
 
 /** An upright quad, x from -1 to 1 and y from 0 to 1; the shader turns it to the camera. */
@@ -227,7 +228,6 @@ export function createLeafMaterial(): { material: THREE.MeshLambertMaterial; max
   // Coverage from the picture, smoothed by the multisampling (alpha to coverage).
   const material = new THREE.MeshLambertMaterial({ alphaTest: 0.4, alphaToCoverage: true, side: THREE.DoubleSide });
   material.defines = { ...material.defines, SHADE_LEAVES: '' };
-  const picture = { value: atlasTexture() };
   // Trees further than maxDistance from the camera are dropped in the vertex shader;
   // the water reflection pass uses this to draw only nearby trees (design R7).
   const maxDistance = { value: 1e9 };
@@ -237,7 +237,7 @@ export function createLeafMaterial(): { material: THREE.MeshLambertMaterial; max
     shader.uniforms.leafSun = sunDirection;
     shader.uniforms.maxDistance = maxDistance;
     shader.uniforms.windTime = windTime;
-    shader.uniforms.treeAtlas = picture;
+    shader.uniforms.treeAtlas = pictures;
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',

@@ -41,7 +41,7 @@ export class OrthoStreamer {
     private readonly ortho: OrthoMeta,
     chunks: TerrainChunk[],
     private readonly renderer: THREE.WebGLRenderer,
-    private readonly baseTexture: THREE.Texture | null,
+    private readonly setPicture: (chunk: TerrainChunk, picture: THREE.Texture | null) => void,
     private limit: number,
   ) {
     for (const c of chunks) this.byKey.set(c.key, c);
@@ -102,10 +102,8 @@ export class OrthoStreamer {
       disposeTexture(texture);
       return;
     }
-    const chunk = this.byKey.get(key)!;
     this.renderer.initTexture(texture);
-    chunk.material.map = texture;
-    chunk.material.needsUpdate = true;
+    this.setPicture(this.byKey.get(key)!, texture);
     this.held.set(key, texture);
   }
 
@@ -115,9 +113,7 @@ export class OrthoStreamer {
     if (i >= 0) disposeTexture(this.ready.splice(i, 1)[0].texture);
     const texture = this.held.get(key);
     if (!texture) return;
-    const chunk = this.byKey.get(key)!;
-    chunk.material.map = this.baseTexture;
-    chunk.material.needsUpdate = true;
+    this.setPicture(this.byKey.get(key)!, null);
     disposeTexture(texture);
     this.held.delete(key);
   }

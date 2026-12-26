@@ -1,6 +1,7 @@
 /**
- * Tree pictures for the camera-facing tree quads, computed once at start-up: thousands of leaves are
- * splatted with a depth test into one cell per tree shape. No three.js here, so it can be tested.
+ * Tree pictures for the camera-facing tree quads: thousands of leaves are splatted with a depth test into one
+ * cell per tree shape. Worked out beforehand (`npm run build:trees`, public/textures/trees.bin), because it takes
+ * about a second. No imports here, because Node loads it as well.
  * Channels: R, G = normal x, y (0.5 = 0) in the quad's plane, B = brightness, A = coverage.
  * Row 0 is the bottom of the trees.
  */
@@ -16,6 +17,7 @@ export const REED_CELL = SHRUB_CELL + SHRUB_CELLS;
 export const CITY_CELL = REED_CELL + 1;
 export const CITY_CELLS = 3;
 export const CELLS = CITY_CELL + CITY_CELLS;
+export const ATLAS_WIDTH = CELL_WIDTH * CELLS;
 /** Part of the cell's half width the crown radius fills; the rest is room for stray leaves. */
 export const CROWN_FILL = 0.88;
 
@@ -314,8 +316,7 @@ function reeds(cell: Cell, seed: number): void {
 
 /** Draws all cells. */
 export function buildTreeAtlas(): TreeAtlas {
-  const width = CELL_WIDTH * CELLS;
-  const atlas = { data: new Uint8Array(width * CELL_HEIGHT * 4), width, height: CELL_HEIGHT };
+  const atlas = { data: new Uint8Array(ATLAS_WIDTH * CELL_HEIGHT * 4), width: ATLAS_WIDTH, height: CELL_HEIGHT };
   for (let i = 0; i < BROADLEAF_CELLS; i++) broadleaf(new Cell(atlas, i, 4, 16), 104 + i);
   for (let i = 0; i < CONIFER_CELLS; i++) conifer(new Cell(atlas, BROADLEAF_CELLS + i, 4, 16), 200 + i);
   for (let i = 0; i < SHRUB_CELLS; i++) shrub(new Cell(atlas, SHRUB_CELL + i, 1.4, 2), 300 + i);

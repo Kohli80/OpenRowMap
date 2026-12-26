@@ -19,14 +19,14 @@ describe('packed assets', () => {
   });
 
   const routes = readdirSync('public/routes');
-  const files = ['models/rower.bin', 'models/waves.bin', ...routes.flatMap((r) => ['path', 'water', 'terrain', 'buildings'].map((f) => `routes/${r}/${f}.bin`))];
+  const files = ['models/rower.bin', 'models/waves.bin', 'textures/trees.bin', ...routes.flatMap((r) => ['path', 'water', 'terrain', 'buildings'].map((f) => `routes/${r}/${f}.bin`))];
   it.each(files)('%s comes back byte for byte and smaller', async (file) => {
     const raw = readFileSync(`public/${file}`);
     const rows = file.endsWith('terrain.bin') ? [JSON.parse(readFileSync(`public/${file.replace('terrain.bin', 'route.json')}`, 'utf8')).terrain.width] : [];
     const packed = pack(raw, rows);
     expect(packed.length).toBeLessThan(raw.length * 0.6);
     expect(same(await unpack(bufferOf(packed)), raw)).toBe(true);
-  }, 30_000);
+  }, 120_000);
 
   it('passes files through that are not packed', async () => {
     const raw = readFileSync('public/routes/linz-ottensheim/path.bin');

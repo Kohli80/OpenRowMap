@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { FINE_LAYER } from './fineDetail';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { ANKLE, FOOT_ANGLE, HIP_HEIGHT, buildRower, seatZ, type Handle } from './rower';
 import type { RowerModel } from './rowerFormat';
@@ -125,7 +126,7 @@ function loft(from: number, to: number, stations: number, section: (t: number) =
   return g;
 }
 
-/** Hull, decks, cockpit and riggers in one geometry. */
+/** Hull, decks and cockpit in one geometry. */
 function hullGeometry(): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [];
   // Sheer: the gunwale rises a little towards the ends.
@@ -180,6 +181,18 @@ function hullGeometry(): THREE.BufferGeometry {
       tinted(new THREE.BoxGeometry(0.09, 0.02, 0.035).translate(0, -0.012, -0.075), COLORS.sole),
     ];
     for (const g of shoe) parts.push(g.rotateX(FOOT_ANGLE).translate(s * ANKLE.x, ANKLE.y, ANKLE.z));
+  }
+  // Plate with the lane number on the bow.
+  parts.push(tinted(new THREE.BoxGeometry(0.012, 0.17, 0.17).translate(0, GUNWALE + 0.14, HULL_LENGTH / 2 - 0.35), COLORS.bladeTip));
+  // Bow ball.
+  parts.push(tinted(new THREE.SphereGeometry(0.035, 8, 6).translate(0, GUNWALE + 0.05, HULL_LENGTH / 2 + 0.01), COLORS.bladeTip));
+  return mergeGeometries(parts);
+}
+
+/** Both riggers with the oarlocks. */
+function riggerGeometry(): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  for (const s of [1, -1]) {
     // Wing rigger: a flat tapering arm from the gunwale to the oarlock with a stay towards the bow, then the pin.
     const lock = new THREE.Vector3(s * RIGGER, PIVOT_HEIGHT - s * 0.012 - 0.06, 0);
     const root = new THREE.Vector3(s * (HULL_HALF_WIDTH - 0.02), GUNWALE + 0.09, -0.12);
@@ -190,10 +203,6 @@ function hullGeometry(): THREE.BufferGeometry {
     parts.push(tinted(new THREE.BoxGeometry(0.035, 0.075, 0.018).translate(s * RIGGER, lock.y + 0.065, 0.034), COLORS.carbon));
     parts.push(tinted(new THREE.BoxGeometry(0.035, 0.016, 0.075).translate(s * RIGGER, lock.y + 0.028, 0), COLORS.carbon));
   }
-  // Plate with the lane number on the bow.
-  parts.push(tinted(new THREE.BoxGeometry(0.012, 0.17, 0.17).translate(0, GUNWALE + 0.14, HULL_LENGTH / 2 - 0.35), COLORS.bladeTip));
-  // Bow ball.
-  parts.push(tinted(new THREE.SphereGeometry(0.035, 8, 6).translate(0, GUNWALE + 0.05, HULL_LENGTH / 2 + 0.01), COLORS.bladeTip));
   return mergeGeometries(parts);
 }
 
@@ -244,14 +253,20 @@ export function buildBoat(model: RowerModel): Boat {
   const glossy = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 90, specular: 0x777777, side: THREE.DoubleSide });
   // Lacquer and carbon mirror the sky at flat angles, and the waves throw light on the hull.
   addSurfaces(glossy, true);
-  const add = (g: THREE.BufferGeometry, parent: THREE.Object3D = group) => {
-    g.setAttribute('surface', new THREE.BufferAttribute(new Uint8Array(g.getAttribute('position').count).fill(SURFACE.lacquer), 1));
-    const mesh = new THREE.Mesh(g, glossy);
+  // Seen from behind the boat, a glossy streak on the oar shafts is narrower than a pixel and looks like a dotted line.
+  const satin = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 8, specular: 0x1c1c1c, side: THREE.DoubleSide });
+  addSurfaces(satin, true);
+  const add = (g: THREE.BufferGeometry, parent: THREE.Object3D = group, material = glossy) => {
+    g.setAttribute('surface', new THREE.BufferAttribute(new Uint8Array(g.getAttribute('position').count).fill(material === glossy ? SURFACE.lacquer : SURFACE.none), 1));
+    const mesh = new THREE.Mesh(g, material);
     parent.add(mesh);
     return mesh;
   };
 
   add(hullGeometry());
+  // Riggers and oar shafts are not in the water's mirror: the waves break such thin things up into dark lines that
+  // look like cracks.
+  add(riggerGeometry()).layers.set(FINE_LAYER);
   // Seat with its two hollows and the wheels under it.
   const seat = add(
     mergeGeometries([
@@ -271,7 +286,7 @@ export function buildBoat(model: RowerModel): Boat {
     const oar = new THREE.Group();
     if (side < 0) oar.rotation.y = Math.PI;
     pivot.add(oar);
-    add(shaftGeometry(), oar);
+    add(shaftGeometry(), oar, satin).layers.set(FINE_LAYER);
     return { side, pivot, blade: add(bladeGeometry(), oar) };
   });
 

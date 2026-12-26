@@ -158,13 +158,15 @@ export function buildAnimals(route: LoadedRoute, walks: Array<Array<[number, num
   // Seals live in the sea: in the tidal Thames and in the fjord.
   const seals = city || route.meta.banks?.kind === 'rock';
   const clock = { value: 0 };
-  const herd = (geometry: THREE.BufferGeometry, material: THREE.Material, capacity: number, fine = false) => {
+  const herd = (geometry: THREE.BufferGeometry, material: THREE.Material, capacity: number, { fine = false, coloured = false } = {}) => {
     const mesh = new THREE.InstancedMesh(geometry, material, Math.max(1, capacity));
     const phase = new THREE.InstancedBufferAttribute(new Float32Array(Math.max(1, capacity)), 1);
     geometry.setAttribute('phase', phase);
     mesh.count = 0;
     mesh.frustumCulled = false;
     if (fine) mesh.layers.set(FINE_LAYER);
+    // From the start, because colours need another shader (warmUp.ts).
+    if (coloured) mesh.setColorAt(0, new THREE.Color());
     group.add(mesh);
     return {
       put(matrix: THREE.Matrix4, seed: number, color?: THREE.Color) {
@@ -203,9 +205,9 @@ export function buildAnimals(route: LoadedRoute, walks: Array<Array<[number, num
   const heron = herd(heronGeometry(), hunting, 8);
   const perched = herd(cormorantGeometry(false), sitting, 10);
   const drying = herd(cormorantGeometry(true), sitting, 10);
-  const perch = herd(city ? pilesGeometry() : buoyGeometry(), sitting, 10);
-  const dog = herd(dogGeometry(), trotting, 16, true);
-  const walker = herd(walkerGeometry(), walking, 16, true);
+  const perch = herd(city ? pilesGeometry() : buoyGeometry(), sitting, 10, { coloured: !city });
+  const dog = herd(dogGeometry(), trotting, 16, { fine: true, coloured: true });
+  const walker = herd(walkerGeometry(), walking, 16, { fine: true, coloured: true });
   const guest = herd(seals ? sealGeometry() : beaverGeometry(), swimming, 1);
   const all = [drake, hen, duckling, heron, perched, drying, perch, dog, walker, guest];
 

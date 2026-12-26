@@ -11,7 +11,7 @@ import { shadeUniforms } from './shade';
 export const RAIN_BOX = [44, 24, 44] as const;
 /** Fall of a middling drop with a light wind, m/s. */
 const FALL = [1.3, -8.2, 0.7] as const;
-export const RAIN_DROPS: Record<QualityLevel, number> = { low: 1800, medium: 3500, high: 5500 };
+export const RAIN_DROPS: Record<QualityLevel, number> = { low: 1800, basic: 3500, medium: 3500, high: 5500 };
 
 export interface Rain {
   mesh: THREE.Mesh;

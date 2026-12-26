@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chunkGeometry, lattice } from '../src/world/terrain';
+import { chunkGeometry, lattice, thinnedIndex } from '../src/world/terrain';
 import { DTM_END, DTM_FULL, dtmWeight, sampleDtm, type Raster } from '../tools/build-route/lib/alsTerrain';
 
 const terrain = { width: 11, height: 11, cellSize: 10, minX: 0, minZ: 0, minHeight: 0, maxHeight: 0, heightScale: 1, heightOffset: 0, file: 'terrain.bin' };
@@ -67,6 +67,54 @@ describe('terrain level of detail', () => {
     expect(p.getY(6)).toBeCloseTo(heights[12], 5);
     // Vertex (row 0, col 1) is on the edge between two even vertices: their mean.
     expect(p.getY(1)).toBeCloseTo((heights[0] + heights[2]) / 2, 5);
+  });
+});
+
+describe('fewer triangles where far ground is flat', () => {
+  /** A grid of 20 m cells, the last column and row narrower, as at the edge of the terrain. */
+  const grid = (rows: number, cols: number, y: (r: number, c: number) => number) => {
+    const p: number[] = [];
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) p.push(c === cols - 1 ? c * 20 - 10 : c * 20, y(r, c), r === rows - 1 ? r * 20 - 10 : r * 20);
+    return p;
+  };
+  /** Twice the area seen from above, by triangle; negative where a face points down. */
+  const areas = (p: number[], index: number[]) =>
+    Array.from({ length: index.length / 3 }, (_, t) => {
+      const [a, b, c] = [index[t * 3] * 3, index[t * 3 + 1] * 3, index[t * 3 + 2] * 3];
+      return (p[b + 2] - p[a + 2]) * (p[c] - p[a]) - (p[b] - p[a]) * (p[c + 2] - p[a + 2]);
+    });
+  /** Edges used by one triangle only. */
+  const openEdges = (index: number[]) => {
+    const count = new Map<string, number>();
+    for (let t = 0; t < index.length; t += 3) for (let k = 0; k < 3; k++) {
+      const [a, b] = [index[t + k], index[t + ((k + 1) % 3)]];
+      const key = `${Math.min(a, b)}-${Math.max(a, b)}`;
+      count.set(key, (count.get(key) ?? 0) + 1);
+    }
+    expect(Math.max(...count.values())).toBeLessThanOrEqual(2);
+    return [...count].filter(([, n]) => n === 1).map(([key]) => key).sort();
+  };
+  const border = (rows: number, cols: number) => {
+    const out: string[] = [];
+    for (let c = 0; c + 1 < cols; c++) out.push(`${c}-${c + 1}`, `${(rows - 1) * cols + c}-${(rows - 1) * cols + c + 1}`);
+    for (let r = 0; r + 1 < rows; r++) out.push(`${r * cols}-${(r + 1) * cols}`, `${r * cols + cols - 1}-${(r + 1) * cols + cols - 1}`);
+    return out.sort();
+  };
+
+  it.each([[9, 9], [8, 11], [12, 7], [2, 2], [3, 3]])('covers a grid of %i x %i without cracks, overlaps or lost border vertices', (rows, cols) => {
+    // Rough in places, so merged and plain cells lie side by side.
+    const p = grid(rows, cols, (r, c) => (r > 3 && c > 4 ? ((r * 37 + c * 11) % 7) * 3 : 0.3 * r));
+    const index = thinnedIndex(p, rows, cols, 2.5);
+    const area = areas(p, index);
+    expect(Math.min(...area)).toBeGreaterThan(0);
+    expect(area.reduce((a, b) => a + b, 0) / 2).toBeCloseTo(((cols - 1) * 20 - 10) * ((rows - 1) * 20 - 10), 6);
+    expect(openEdges(index)).toEqual(border(rows, cols));
+  });
+
+  it('saves most triangles on flat ground and none on rough ground', () => {
+    const full = 64 * 64 * 6;
+    expect(thinnedIndex(grid(65, 65, () => 5), 65, 65, 2.5).length).toBeLessThan(full * 0.35);
+    expect(thinnedIndex(grid(65, 65, (r, c) => ((r + c) % 2) * 20), 65, 65, 2.5).length).toBe(full);
   });
 });
 

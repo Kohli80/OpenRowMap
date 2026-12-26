@@ -32,7 +32,9 @@ import { buildStreets } from './streets';
 import { buildShips } from './traffic';
 import { buildSigns } from './signs';
 import { buildWheels } from './wheel';
-import { buildTrees } from './trees';
+import { buildTrees, setTreePictures } from './trees';
+import { warmUp } from './warmUp';
+import { MirroredBuildings } from './mirrored';
 import { buildWater } from './water';
 import { decodeWaves, type WaveTables } from './waveTables';
 
@@ -60,10 +62,21 @@ export interface World {
 const ROWER_FILE = `${import.meta.env.BASE_URL}models/rower.bin`;
 const WAVES_FILE = `${import.meta.env.BASE_URL}models/waves.bin`;
 const SURFACES_FILE = `${import.meta.env.BASE_URL}textures/surfaces.avif`;
+const TREES_FILE = `${import.meta.env.BASE_URL}textures/trees.bin`;
 
 /** Starts the downloads that every route needs; call before the route is loaded, so they do not wait for it. */
 export function primeWorld(): void {
-  for (const file of [ROWER_FILE, WAVES_FILE, SURFACES_FILE]) primeAsset(file);
+  for (const file of [ROWER_FILE, WAVES_FILE, SURFACES_FILE, TREES_FILE]) primeAsset(file);
+}
+
+/** Loads the pictures of trees and reeds. Without them only the shadows of the trees would show, so a failed download is repeated while the world already runs. */
+async function loadTreePictures(attempts = 5): Promise<void> {
+  try {
+    setTreePictures(await fetchBinary(TREES_FILE));
+  } catch (err) {
+    console.warn(err);
+    if (attempts > 1) setTimeout(() => void loadTreePictures(attempts - 1), 8000);
+  }
 }
 
 /** Loads the rower's body. */
@@ -90,6 +103,7 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
   const rowerModel = loadRower();
   const waveTables = loadWaves();
   const surfaces = loadSurfaces(SURFACES_FILE).catch((err: unknown) => console.warn(err));
+  const treePictures = loadTreePictures();
   const fjord = route.meta.banks?.kind === 'rock';
   HAZE_CLEAR.value = BASE_FOG * (fjord ? FJORD_HAZE.clear : 1);
   setCurrent(fjord ? 0 : 0.8);
@@ -122,9 +136,12 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
   // Boat, rower and near ships also throw sharp shadows on themselves and each other. Still things: shade.ts.
   sun.castShadow = true;
   sun.shadow.mapSize.setScalar(quality.shadowBox > 50 ? 2048 : 1024);
-  sun.shadow.normalBias = 0.03;
+  // Points look a little off their surface, by more than the shadow map's texels, or a surface would speckle itself.
+  sun.shadow.normalBias = Math.max(0.03, (1.7 * quality.shadowBox) / sun.shadow.mapSize.x);
   sun.shadow.radius = 2;
   Object.assign(sun.shadow.camera, { left: -quality.shadowBox / 2, right: quality.shadowBox / 2, top: quality.shadowBox / 2, bottom: -quality.shadowBox / 2, near: 1, far: 260 });
+  // Also of parts that the camera of the mirror image leaves out: it may draw the shadows first.
+  sun.shadow.camera.layers.enable(FINE_LAYER);
   scene.add(sun, sun.target);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -158,10 +175,12 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
   const terrain = buildTerrain(route, baseTexture);
   if (fjord) setLandShade(route.heights, route.meta.terrain.width, route.meta.terrain.height, route.meta.terrain.cellSize, route.meta.terrain.minX, route.meta.terrain.minZ);
   scene.add(terrain.group);
-  scene.add(buildBuildings(route, terrain));
+  const buildings = buildBuildings(route, terrain);
+  scene.add(buildings);
   scene.add(buildCrossings(route, terrain.heightAt));
   const parts = buildParts(route);
   scene.add(parts.group);
+  const mirroredBuildings = new MirroredBuildings([buildings, parts.group]);
   const signs = buildSigns(route);
   if (signs) scene.add(signs);
   const wheels = buildWheels(route);
@@ -170,7 +189,7 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
   scene.add(landmarks.group);
   const trees = buildTrees(route, terrain.heightAt, quality.treeRange, (file) => fetchBinary(options.dir + file));
   scene.add(trees.group);
-  const streamer = new OrthoStreamer(options.dir, route.meta.ortho, terrain.chunks, renderer, baseTexture, quality.detailTextures);
+  const streamer = new OrthoStreamer(options.dir, route.meta.ortho, terrain.chunks, renderer, terrain.setPicture, quality.detailTextures);
   const water = buildWater(route, quality.reflection, await waveTables);
   scene.add(water.mesh);
   // In a city, walls instead of stones and reeds.
@@ -198,7 +217,7 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
   for (const o of scene.children) if (['terrain', 'buildings', 'crossings', 'parts', 'landmarks', 'quay'].includes(o.name)) castShade(o);
   const shade = buildShade(renderer, scene, trees.crowns, Math.floor(route.path.poseAt(0).y), quality.shadePixels);
 
-  await surfaces;
+  await Promise.all([surfaces, treePictures]);
 
   const camera = new THREE.PerspectiveCamera(55, 1, 0.5, fjord ? FJORD_FAR : FAR);
   const chase = new ChaseCamera(camera, terrain.heightAt);
@@ -213,6 +232,9 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
   };
   window.addEventListener('resize', resize);
   resize();
+
+  camera.layers.enable(FINE_LAYER);
+  await warmUp(renderer, scene, camera, quality.reflection ? water.mesh : null);
 
   let time = 0;
   let shadowsDrawn = false;
@@ -322,7 +344,6 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
       sky.position.copy(camera.position);
       setSkyTime(sky, time);
       rain.update(performance.now());
-      camera.layers.enable(FINE_LAYER);
       camera.updateMatrixWorld();
       // The box of sharp shadows lies ahead of the boat; a small one only holds the boat.
       const ahead = quality.shadowBox > 50 ? quality.shadowBox * 0.3 : 0;
@@ -333,8 +354,16 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
       sun.shadow.intensity = level === 'low' ? 0 : 1 - overcast;
       shade.update(pose.x, pose.z, dirX, dirZ, trees.growth);
       water.update(time, renderer, scene, camera, pose.y, {
-        before: () => trees.setMaxDistance(REFLECTED_TREES),
-        after: () => trees.setMaxDistance(Infinity),
+        before: () => {
+          trees.setMaxDistance(REFLECTED_TREES);
+          terrain.setMirrored(true);
+          mirroredBuildings.hide(camera.position.x, camera.position.z, pose.y, quality.reflection?.leastHeight ?? 0);
+        },
+        after: () => {
+          trees.setMaxDistance(Infinity);
+          terrain.setMirrored(false);
+          mirroredBuildings.restore();
+        },
       });
       streamer.update(camera.position.x, camera.position.z, performance.now());
       trees.update(camera.position.x, camera.position.z, pose.y);

@@ -293,11 +293,12 @@ export function buildParts(route: Pick<LoadedRoute, 'parts'>): Parts {
     group.add(ship);
     triangles += ship.geometry.index!.count / 3;
   }
-  for (const t of tiles.values()) {
+  for (const [key, t] of tiles) {
     for (const kind of PART_SURFACES) {
       if (t[kind].indices.length === 0) continue;
       const mesh = new THREE.Mesh(t[kind].geometry(kind !== 'plain', SURFACE.stone), materials[kind]);
       mesh.matrixAutoUpdate = false;
+      mesh.userData.tile = key;
       group.add(mesh);
       triangles += t[kind].indices.length / 3;
     }

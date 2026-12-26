@@ -15,9 +15,11 @@ function run(c: QualityController, start: number, fps: number, ms: number): numb
 
 describe('quality levels (8.1)', () => {
   it('cuts cost from high to low', () => {
-    const { low, medium, high } = QUALITY_SETTINGS;
-    expect(high.reflection).toBe(true);
-    expect(medium.reflection).toBe(false);
+    const { low, basic, medium, high } = QUALITY_SETTINGS;
+    // A smaller mirror image on the tablet; it goes before trees and pictures do.
+    expect(medium.reflection!.scale).toBeLessThan(high.reflection!.scale);
+    expect(basic).toEqual({ ...medium, reflection: null });
+    expect(low.reflection).toBeNull();
     expect(low.detailTextures).toBeLessThan(medium.detailTextures);
     expect(medium.detailTextures).toBeLessThan(high.detailTextures);
     expect(low.treeRange).toBe(400); // spec: trees within at least 400 m at the lowest level
@@ -42,7 +44,7 @@ describe('QualityController (8.1)', () => {
     expect(changes).toEqual(['medium']);
     // Still too slow: after the next settle time and window it drops again, then stops at low.
     run(c, t, 20, 60_000);
-    expect(changes).toEqual(['medium', 'low']);
+    expect(changes).toEqual(['medium', 'basic', 'low']);
     expect(c.level).toBe('low');
   });
 
@@ -56,7 +58,7 @@ describe('QualityController (8.1)', () => {
 
   it('never raises the level during a session', () => {
     const c = new QualityController('medium', false, 0);
-    const t = run(c, 0, 15, 20_000);
+    const t = run(c, 0, 15, 30_000);
     expect(c.level).toBe('low');
     run(c, t, 120, 60_000);
     expect(c.level).toBe('low');

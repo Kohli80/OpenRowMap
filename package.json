@@ -16,6 +16,7 @@
     "build:bridges": "node tools/build-route/build-bridges.ts",
     "build:rower": "node tools/build-rower/build.ts",
     "build:surfaces": "node tools/build-surfaces/build.ts",
+    "build:trees": "node tools/build-trees/build.ts",
     "build:waves": "node tools/build-waves/build.ts"
   },
   "dependencies": {

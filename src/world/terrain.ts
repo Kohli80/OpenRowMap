@@ -7,6 +7,13 @@ import type { RouteMeta } from '../route/routeFormat';
 export const FINE_RANGE = 700;
 /** Full-resolution meshes are dropped again beyond this distance. */
 export const COARSE_RANGE = 900;
+/** Beyond this distance flat ground is drawn with fewer triangles; it returns to the plain coarse mesh THIN_BACK metres nearer. */
+export const THIN_RANGE = 2300;
+const THIN_BACK = 300;
+/** Ground counts as flat when fewer triangles move it by at most this much, metres: about two pixels at THIN_RANGE. */
+export const THIN_TOLERANCE = 2.5;
+/** In the water's mirror, full-resolution ground is only drawn up to this distance. */
+const MIRROR_FINE_RANGE = 300;
 
 export interface TerrainChunk {
   key: string;
@@ -17,16 +24,23 @@ export interface TerrainChunk {
   /** Chunk edge in metres. */
   size: number;
   mesh: THREE.Mesh;
-  material: THREE.MeshLambertMaterial;
+  /** Everything covered with the chunk's picture: the ground and the roofs on it. */
+  covered: THREE.Mesh[];
 }
 
 export interface Terrain {
   group: THREE.Group;
   chunks: TerrainChunk[];
+  /** Shows the base image; shared by all chunks without a detail image, because every material costs time in every pass. */
+  ground: THREE.MeshLambertMaterial;
+  /** Covers a chunk with its detail image, or with the base image again. */
+  setPicture(chunk: TerrainChunk, picture: THREE.Texture | null): void;
   /** Terrain height at a point (full resolution, same triangles as the mesh), metres above sea level. */
   heightAt(x: number, z: number): number;
   /** Switches chunks near the camera to the full-resolution mesh and far ones back (G4). */
   update(cameraX: number, cameraZ: number): void;
+  /** Call before and after drawing the water's mirror image, which needs no full-resolution ground except close by. */
+  setMirrored(on: boolean): void;
   /** Chunks drawn with the full-resolution mesh. */
   readonly fineChunks: number;
 }
@@ -129,6 +143,72 @@ export function chunkGeometry(
   return geometry;
 }
 
+/**
+ * Triangles of a grid of `rows` × `cols` vertices, in which four cells become one where that moves the ground by at
+ * most `tolerance` metres. All vertices on the border of the grid and next to finer cells stay in use, so no cracks open.
+ */
+export function thinnedIndex(positions: ArrayLike<number>, rows: number, cols: number, tolerance: number): number[] {
+  const blockRows = (rows - 1) >> 1;
+  const blockCols = (cols - 1) >> 1;
+  const at = (r: number, c: number) => r * cols + c;
+  const y = (v: number) => positions[v * 3 + 1];
+  const flat = new Uint8Array(blockRows * blockCols);
+  for (let j = 0; j < blockRows; j++) {
+    for (let i = 0; i < blockCols; i++) {
+      const [r, c] = [j * 2, i * 2];
+      const [a, b, d, e, m] = [at(r, c), at(r, c + 2), at(r + 2, c), at(r + 2, c + 2), at(r + 1, c + 1)];
+      // The last cells of the terrain may be narrower than the others.
+      const tx = (positions[m * 3] - positions[a * 3]) / (positions[b * 3] - positions[a * 3]);
+      const tz = (positions[m * 3 + 2] - positions[a * 3 + 2]) / (positions[d * 3 + 2] - positions[a * 3 + 2]);
+      // Same split as below: triangles (a, d, b) and (b, d, e).
+      const middle = tx + tz <= 1 ? y(a) + (y(b) - y(a)) * tx + (y(d) - y(a)) * tz : y(e) + (y(d) - y(e)) * (1 - tx) + (y(b) - y(e)) * (1 - tz);
+      const off = Math.max(
+        Math.abs(middle - y(m)),
+        Math.abs(y(a) + (y(b) - y(a)) * tx - y(at(r, c + 1))),
+        Math.abs(y(d) + (y(e) - y(d)) * tx - y(at(r + 2, c + 1))),
+        Math.abs(y(a) + (y(d) - y(a)) * tz - y(at(r + 1, c))),
+        Math.abs(y(b) + (y(e) - y(b)) * tz - y(at(r + 1, c + 2))),
+      );
+      if (off <= tolerance) flat[j * blockCols + i] = 1;
+    }
+  }
+  const merged = (j: number, i: number) => j >= 0 && i >= 0 && j < blockRows && i < blockCols && flat[j * blockCols + i] === 1;
+  const out: number[] = [];
+  // Counter-clockwise seen from above (+y), so faces point up.
+  const cell = (a: number, b: number, d: number, e: number) => out.push(a, d, b, b, d, e);
+  for (let r = 0; r < rows - 1; r++) {
+    for (let c = 0; c < cols - 1; c++) if (!merged(r >> 1, c >> 1)) cell(at(r, c), at(r, c + 1), at(r + 1, c), at(r + 1, c + 1));
+  }
+  for (let j = 0; j < blockRows; j++) {
+    for (let i = 0; i < blockCols; i++) {
+      if (!merged(j, i)) continue;
+      const [r, c] = [j * 2, i * 2];
+      // The corners, and between them the vertices that a finer neighbour or another chunk uses.
+      const ring = [at(r, c)];
+      if (!merged(j, i - 1)) ring.push(at(r + 1, c));
+      ring.push(at(r + 2, c));
+      if (!merged(j + 1, i)) ring.push(at(r + 2, c + 1));
+      ring.push(at(r + 2, c + 2));
+      if (!merged(j, i + 1)) ring.push(at(r + 1, c + 2));
+      ring.push(at(r, c + 2));
+      if (!merged(j - 1, i)) ring.push(at(r, c + 1));
+      if (ring.length === 4) cell(ring[0], ring[3], ring[1], ring[2]);
+      else ring.forEach((v, k) => out.push(at(r + 1, c + 1), v, ring[(k + 1) % ring.length]));
+    }
+  }
+  return out;
+}
+
+/** The same vertices and normals with fewer triangles, for ground far away. */
+function thinned(coarse: THREE.BufferGeometry, cells: ChunkCells): THREE.BufferGeometry {
+  const positions = coarse.getAttribute('position');
+  const far = new THREE.BufferGeometry();
+  for (const [name, attribute] of Object.entries(coarse.attributes)) far.setAttribute(name, attribute);
+  far.setIndex(thinnedIndex(positions.array, lattice(cells.rows, 2).length, lattice(cells.cols, 2).length, THIN_TOLERANCE));
+  far.boundingSphere = coarse.boundingSphere!.clone();
+  return far;
+}
+
 /** Terrain below the lowest water is river bed. */
 function quayOpening(water: Float32Array): number {
   let level = Infinity;
@@ -140,14 +220,20 @@ interface ChunkState {
   chunk: TerrainChunk;
   cells: ChunkCells;
   coarse: THREE.BufferGeometry;
+  /** For ground far away; the coarse one in a city, whose openings for the river it does not know. */
+  thin: THREE.BufferGeometry;
   fine: THREE.BufferGeometry | null;
+  /** Metres from the camera, and whether that is far enough for `thin`. */
+  distance: number;
+  far: boolean;
 }
 
 /**
  * Builds the terrain as chunk meshes covered with the base orthophoto (design R3).
  * Each chunk has two UV sets: `uv` into the base image and `uv1` into its own detail image,
  * so a detail texture can replace the base one per chunk. Images are not flipped: v grows southwards.
- * Chunks follow the imagery chunks (`ortho.detail.size` metres); far ones use every second vertex (G4).
+ * Chunks follow the imagery chunks (`ortho.detail.size` metres); far ones use every second vertex (G4), and
+ * still further away fewer triangles where the ground is flat.
  */
 export function buildTerrain(route: LoadedRoute, baseTexture: THREE.Texture | null): Terrain {
   const meta = route.meta.terrain;
@@ -167,23 +253,53 @@ export function buildTerrain(route: LoadedRoute, baseTexture: THREE.Texture | nu
   const chunks: TerrainChunk[] = [];
   const states: ChunkState[] = [];
 
+  const newMaterial = (map: THREE.Texture | null) => {
+    const material = new THREE.MeshLambertMaterial({ map, color: map ? 0xffffff : 0x7f9a5a });
+    // A photo already shows the shadows on the ground; the build has darkened it under crowns and beside walls.
+    if (rock) material.defines = { ...material.defines, FJORD_ROCK: '' };
+    else if (!quay) material.defines = { ...material.defines, SHADE_PHOTO: '' };
+    addMeadowDetail(material);
+    return material;
+  };
+  const ground = newMaterial(baseTexture);
+  // Materials for detail images, used again and again: a new one would have to look up its shader.
+  const placeholder = new THREE.DataTexture(new Uint8Array([127, 154, 90, 255]), 1, 1);
+  placeholder.colorSpace = THREE.SRGBColorSpace;
+  placeholder.channel = 1;
+  placeholder.needsUpdate = true;
+  const spare = [newMaterial(placeholder)];
+  const pictured = new Map<TerrainChunk, THREE.MeshLambertMaterial>();
+
   for (let r0 = 0, row = 0; r0 < height - 1; r0 += cellsPerChunk, row++) {
     for (let c0 = 0, col = 0; c0 < width - 1; c0 += cellsPerChunk, col++) {
       const cells = { r0, c0, rows: Math.min(cellsPerChunk, height - 1 - r0), cols: Math.min(cellsPerChunk, width - 1 - c0) };
       const coarse = chunkGeometry(meta, ortho, h, cells, chunkSize, 2, openBelow);
-      const material = new THREE.MeshLambertMaterial({ map: baseTexture, color: baseTexture ? 0xffffff : 0x7f9a5a });
-      // A photo already shows the shadows on the ground; the build has darkened it under crowns and beside walls.
-      if (rock) material.defines = { ...material.defines, FJORD_ROCK: '' };
-      else if (!quay) material.defines = { ...material.defines, SHADE_PHOTO: '' };
-      addMeadowDetail(material);
-      const mesh = new THREE.Mesh(coarse, material);
+      const mesh = new THREE.Mesh(coarse, ground);
       mesh.matrixAutoUpdate = false;
       group.add(mesh);
-      const chunk = { key: chunkKey(row, col), row, col, minX: minX + c0 * cellSize, minZ: minZ + r0 * cellSize, size: chunkSize, mesh, material };
+      const chunk = { key: chunkKey(row, col), row, col, minX: minX + c0 * cellSize, minZ: minZ + r0 * cellSize, size: chunkSize, mesh, covered: [mesh] };
       chunks.push(chunk);
-      states.push({ chunk, cells, coarse, fine: null });
+      states.push({ chunk, cells, coarse, thin: quay ? coarse : thinned(coarse, cells), fine: null, distance: 0, far: false });
     }
   }
+  // Never drawn: lets the shader for detail images be prepared before the first one arrives (warmUp.ts).
+  const sample = new THREE.Mesh(states[0].coarse, spare[0]);
+  sample.visible = false;
+  group.add(sample);
+
+  const setPicture = (chunk: TerrainChunk, picture: THREE.Texture | null) => {
+    const before = pictured.get(chunk);
+    if (before && !picture) {
+      pictured.delete(chunk);
+      spare.push(before);
+    }
+    const material = picture ? (before ?? spare.pop() ?? newMaterial(picture)) : ground;
+    if (picture) {
+      material.map = picture;
+      pictured.set(chunk, material);
+    }
+    for (const mesh of chunk.covered) mesh.material = material;
+  };
 
   const heightAt = (x: number, z: number): number => {
     const fc = Math.min(width - 1.0001, Math.max(0, (x - minX) / cellSize));
@@ -202,6 +318,10 @@ export function buildTerrain(route: LoadedRoute, baseTexture: THREE.Texture | nu
   };
 
   let fineChunks = 0;
+  let mirrored = false;
+  const show = (s: ChunkState) => {
+    s.chunk.mesh.geometry = s.fine && !(mirrored && s.distance > MIRROR_FINE_RANGE) ? s.fine : s.far ? s.thin : s.coarse;
+  };
   const update = (x: number, z: number) => {
     let built = false;
     for (const s of states) {
@@ -212,23 +332,30 @@ export function buildTerrain(route: LoadedRoute, baseTexture: THREE.Texture | nu
       if (!s.fine && d < near && !built) {
         // At most one new mesh per frame, so crossing into a new chunk does not stall a frame.
         s.fine = chunkGeometry(meta, ortho, h, s.cells, chunkSize, 1, openBelow);
-        chunk.mesh.geometry = s.fine;
         built = true;
         fineChunks++;
       } else if (s.fine && d > far) {
-        chunk.mesh.geometry = s.coarse;
         s.fine.dispose();
         s.fine = null;
         fineChunks--;
       }
+      s.distance = d;
+      s.far = d > (s.far ? THIN_RANGE - THIN_BACK : THIN_RANGE);
+      show(s);
     }
   };
 
   return {
     group,
     chunks,
+    ground,
+    setPicture,
     heightAt,
     update,
+    setMirrored(on) {
+      mirrored = on;
+      for (const s of states) if (s.fine) show(s);
+    },
     get fineChunks() {
       return fineChunks;
     },

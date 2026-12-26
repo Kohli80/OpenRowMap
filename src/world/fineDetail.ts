@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-/** Layer of small parts that only the main camera sees: the picture in the water does without them. */
+/** Layer of small parts for the main camera and the sun's shadows: the picture in the water does without them. */
 export const FINE_LAYER = 1;
 
 /** Shows a mesh in world coordinates only within `range` metres (from its middle) and not in the water's mirror. */

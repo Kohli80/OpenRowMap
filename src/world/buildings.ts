@@ -359,8 +359,10 @@ export function buildBuildings(route: LoadedRoute, terrain: Terrain): THREE.Grou
     roofs.setAttribute('uv1', new THREE.BufferAttribute(uv1, 2));
     roofs.setIndex(a.roofIndices);
     roofs.computeBoundingSphere();
-    const roofMesh = new THREE.Mesh(roofs, chunk.material);
+    const roofMesh = new THREE.Mesh(roofs, terrain.ground);
     roofMesh.matrixAutoUpdate = false;
+    chunk.covered.push(roofMesh);
+    wallMesh.userData.tile = roofMesh.userData.tile = chunk.key;
 
     group.add(wallMesh, roofMesh);
   }

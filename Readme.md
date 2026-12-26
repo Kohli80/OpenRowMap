@@ -113,7 +113,7 @@ npm run build:route -- linz-ottensheim
   - **Shrubs:** canopy of 0.8–3 m outside crowns, one per 3 m cell.
   - **Checks:** median tree height 10–30 m, no tree over 50 m, at least 100 trees per hectare in OSM forest. If the files would exceed the total budget, shrubs and then short trees beyond 600 m from the path are dropped.
   - **Debug:** `canopy.png` shows the canopy height in green, masked water in blue, footprints in red and decks in brown.
-  - **In the app:** tree files load in the background near the boat (2 at a time). Trees and shrubs (within 150 m) are quads that turn to the camera, with pictures of eight broadleaf shapes, two conifers and two bushes. The app computes these pictures at start-up from thousands of leaves (`src/world/treeAtlas.ts`), with normals and self-shading, so they are lit by the sun. Colours come from the photo, lifted towards a warm green. Beyond 800 m only every third tree is drawn, wider. Trees sway in the wind. Close meadows get fine brightness variation that fades out by 160 m.
+  - **In the app:** tree files load in the background near the boat (2 at a time). Trees and shrubs (within 150 m) are quads that turn to the camera, with pictures of eight broadleaf shapes, two conifers and two bushes. These pictures are drawn beforehand from thousands of leaves (`npm run build:trees`, see [Trees](#trees)), with normals and self-shading, so they are lit by the sun. Colours come from the photo, lifted towards a warm green. Beyond 800 m only every third tree is drawn, wider. Trees sway in the wind. Close meadows get fine brightness variation that fades out by 160 m.
   - **Fallback:** routes without laser scan data place trees in the OSM forest mask (`vegetation.bin`).
 - **Cycle paths:** OSM cycleways and ways with `bicycle=designated`, on land within 300 m of the rowing path, without bridges and tunnels, joined into lines of at least 300 m (`paths.json`). The app lets cyclists ride on them.
 - **Bridge heights and streets:** `npm run build:bridges -- <route id>` renews only these; both route builds run it at the end.
@@ -130,6 +130,10 @@ npm run build:route -- linz-ottensheim
 ### Surfaces
 
 `npm run build:surfaces` creates `public/textures/surfaces.avif`: eight photo-scanned surfaces (plaster, brick, concrete, stone, steel, sheet metal, wood, roof tiles) from [Poly Haven](https://polyhaven.com), released under CC0. Red and green hold the relief, blue the brightness, so walls, bridges and ships keep their own colours. The list is in [src/world/surfaceList.ts](src/world/surfaceList.ts), the shader in `src/world/surfaces.ts`; downloads are cached in `tools/build-surfaces/cache/`. Roof details (`src/world/roofDetails.ts`) and bridge railings are drawn only nearby and not in the water's mirror (`src/world/fineDetail.ts`).
+
+### Trees
+
+`npm run build:trees` draws the pictures of the trees (`src/world/treeAtlas.ts`) into `public/textures/trees.bin`. Run it after a change to that file; `test/treeAtlas.test.ts` fails when the two differ.
 
 ### Traffic
 
@@ -232,10 +236,10 @@ Keyboard:
 | `?light=morning` | Light mood for this visit: `morning`, `noon` or `evening` |
 | `?weather=rain` | Weather for this visit: `clear`, `mist` or `rain` |
 | `?debug=1` | Overlay with frames per second, quality level, resolution, detail textures held, draw calls, triangles, trees, session state and raw rower data |
-| `?quality=low\|medium\|high` | Force a quality level and turn off the automatic adjustment of quality and resolution |
+| `?quality=low\|basic\|medium\|high` | Force a quality level and turn off the automatic adjustment of quality and resolution |
 | `?view=x,y,z,tx,ty,tz` | Fixed camera at the boat position plus (x, y, z) metres (east, up, south), looking at the boat plus (tx, ty, tz); combine with `?at=` to look at the banks |
 
-Rendering: neutral tone mapping, which keeps the photo colours. Near-black slopes in the photo are lifted to a dark green, and the banks up to a few metres above the water become riprap with patches of moss, wet and dark at the waterline. Within 400 m of the boat, single stones and reeds stand along the shore (`src/world/bank.ts`). Steep slopes and bare embankments, where the photo is stretched, get grass and rock projected from the side (`src/world/meadow.ts`). The waves behind the boat and the ships come from ship-wave theory (Michell, Kelvin), worked out beforehand for each hull and speed; each stroke leaves puddles with two whirls, foam, drips and rings that spread like real water waves (`src/world/waveTables.ts`, `src/world/water.ts`). `npm run build:waves` works the tables out again (`public/models/waves.bin`). The terrain is drawn at 20 m and switches to the full 10 m grid for chunks within 700 m of the camera (back beyond 900 m); edges between the two match, so no cracks open. The water is lighter and calmer within 25 m of the banks. Clouds drift on a layer 1,500 m up and show in the water reflection.
+Rendering: neutral tone mapping, which keeps the photo colours. Near-black slopes in the photo are lifted to a dark green, and the banks up to a few metres above the water become riprap with patches of moss, wet and dark at the waterline. Within 400 m of the boat, single stones and reeds stand along the shore (`src/world/bank.ts`). Steep slopes and bare embankments, where the photo is stretched, get grass and rock projected from the side (`src/world/meadow.ts`). The waves behind the boat and the ships come from ship-wave theory (Michell, Kelvin), worked out beforehand for each hull and speed; each stroke leaves puddles with two whirls, foam, drips and rings that spread like real water waves (`src/world/waveTables.ts`, `src/world/water.ts`). `npm run build:waves` works the tables out again (`public/models/waves.bin`). The terrain is drawn at 20 m and switches to the full 10 m grid for chunks within 700 m of the camera (back beyond 900 m). Beyond 2.3 km (back at 2 km), flat ground gets fewer triangles, except in London (`thinnedIndex` in `src/world/terrain.ts`). In the water's mirror the 10 m grid is used only up to 300 m. Edges between all of them match, so no cracks open. The water is lighter and calmer within 25 m of the banks. Clouds drift on a layer 1,500 m up and show in the water reflection.
 
 Shadows: the sun never moves, so `src/world/shade.ts` draws the world around the boat from above and works out, for every spot, the height above which the sun reaches it and how much sky is open. All lit materials read this picture; it is renewed every 100 m, a stage per frame. Boat, rower and ships use an ordinary shadow map. Cornices, sills and balconies of houses by the river (`src/world/wallDetails.ts`) follow the same rules as the facade shader (`src/world/facade.ts`); change both together.
 
@@ -245,7 +249,9 @@ Haze: it scatters blue light most, so distant hills turn blue before they fade, 
 
 Resolution: below 45 fps the app draws fewer pixels, in steps down to 70 %, and returns to full resolution when there is room (`src/world/resolutionController.ts`). If fewer pixels do not help, it goes back to 100 %.
 
-Quality levels: the app starts at **medium** on touch devices and **high** otherwise. If the frame rate stays below 30 fps for 5 seconds although the resolution can do no more, it drops one level (never back up during a session). **high** has water reflections, 12 detail images and trees up to 1,600 m; **medium** 8 images and 1,100 m; **low** 5 images, 400 m and a pixel ratio of 1.
+Quality levels: the app starts at **medium** on touch devices and **high** otherwise. If the frame rate stays below 30 fps for 5 seconds although the resolution can do no more, it drops one level (never back up during a session). **high** has a fine mirror image in the water, 12 detail images and trees up to 1,600 m; **medium** a smaller mirror image, 8 images and 1,100 m; **basic** is medium with only the sky's colours in the water; **low** has 5 images, 400 m and a pixel ratio of 1. At medium, low buildings far away are not mirrored (`src/world/mirrored.ts`).
+
+Start: all shaders are compiled before the first picture (`src/world/warmUp.ts`), so it does not stand still there.
 
 ### Nextcloud sync
 
