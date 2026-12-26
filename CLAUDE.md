@@ -1,0 +1,69 @@
+# OpenRowMap: working notes
+
+What the app does and how it is built is in [Readme.md](Readme.md). This file holds what is needed to test and check it, on Windows, without finding it out again.
+
+## Tests
+
+- **One file:** `npm test -- test/session.test.ts`
+- **Everything, in about 45 s:** three independent parts at the same time. In Git Bash, from the root of the repository:
+
+  ```bash
+  cd "$PWD" && out=$(mktemp -d)
+  npx tsc --noEmit
+  for i in 1 2 3; do npx vitest run --shard=$i/3 --maxWorkers=4 > "$out/$i.txt" 2>&1 & done; wait
+  grep -hE "FAIL|Error|Tests |Test Files" "$out"/*.txt
+  ```
+
+  Keep `--maxWorkers=4`; without it the three parts start far too many processes. Part 3 is the slow one (ships under all bridges, `test/clearance.test.ts`).
+- **All files fail with "no tests", `Cannot read properties of undefined (reading 'config')` or "failed to find the runner":** nothing is wrong with the code. The shell stands in `c:\…` with a small drive letter, and Vitest loads itself twice. Run `cd "$PWD"` in Git Bash first (as above), or use PowerShell.
+- Three tests are skipped on purpose.
+
+## Test server
+
+- **While developing:** `npm run dev`, <http://localhost:5173>. The port is fixed, because the tablet expects it.
+- **The app as published:** `npm run build`, then `npm run preview -- --port 4173 --strictPort --host 127.0.0.1`, <http://127.0.0.1:4173>.
+- Run either in the background and stop it afterwards by its own process id.
+- Build only into `dist/`. With another `--outDir`, `tools/build-assets/plugin.ts` does not rename the files, and every route ends in 404.
+- Do not open `dist/index.html` as a file; it needs a server.
+
+## Check in the browser
+
+Useful addresses (all in `src/appParams.ts`):
+
+| Address | Shows |
+|---|---|
+| `/?route=linz-ottensheim` | start screen; also `london-thames`, `geirangerfjord` |
+| `/?sim=1&speed=8` | simulated ride at once, without the start screen, always from the start of the route |
+| `/?speed=100` | start screen; a simulation started there reaches the end in about 40 s |
+| `/?at=3000&view=x,y,z,tx,ty,tz` | world standing still at 3 km, camera beside the boat |
+| `&quality=low`, `&debug=1` | quick to load; frame rate and connection |
+
+At `speed=8` the barge meets the boat after about 8 s, and the excursion ship passes after about 15 s.
+
+Pictures and clicks without a visible window: `npm install puppeteer-core` in a temporary folder outside the repository (it uses the Chrome that is installed), start the preview server, then for example:
+
+```js
+import puppeteer from 'puppeteer-core';
+const browser = await puppeteer.launch({
+  executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe',
+  headless: true,
+  args: ['--use-angle=d3d11', '--ignore-gpu-blocklist', '--enable-gpu'], // else WebGL runs on the processor
+});
+try {
+  const page = await browser.newPage();
+  page.on('pageerror', (e) => console.log('ERROR', e.message));
+  await page.setViewport({ width: 1280, height: 800 });
+  await page.goto('http://127.0.0.1:4173/?route=linz-ottensheim&sim=1&speed=8');
+  // The world is there when the boat moves.
+  await page.waitForFunction(() => /[1-9]/.test(document.querySelector('[data-metric=distance] .value')?.textContent ?? ''), { timeout: 60_000 });
+  await page.screenshot({ path: 'shot.jpg', type: 'jpeg' });
+} finally {
+  await browser.close();
+}
+```
+
+Always give waits a time limit: if the route does not load, the page waits for ever. Screens carry `data-screen` (`start`, `finish`, `sources`), choices `data-route`, `data-ride`, `data-light`, `data-weather`.
+
+## Publishing
+
+`npm run build`, then `npx wrangler@latest pages deploy dist --project-name openrowmap --branch main`. Afterwards compare the published `index.html` with `dist/index.html`.
