@@ -11,6 +11,7 @@ import { BleRowerSource, ConnectAbortedError, ConnectError, PickerCancelledError
 import { PROTOCOLS, isProtocolChoice, protocolLabel, type ProtocolChoice } from './rower/protocols';
 import { MetricsStore, type RowerSource } from './rower/rowerSource';
 import { SimRowerSource, stepSimSpeed } from './rower/simRower';
+import { clearRide, loadRide, saveRide } from './session/savedRide';
 import { ScaledClock } from './session/scaledClock';
 import { Session } from './session/session';
 import { TabletMode } from './tabletMode';
@@ -21,6 +22,8 @@ import { LIGHT_MOODS, WEATHERS, isLightMood, isWeather, type LightMood, type Wea
 import { createWorld, primeWorld, type World } from './world/world';
 
 const HUD_INTERVAL_MS = 250;
+/** How often a ride under way is saved, in case the browser is closed without notice. */
+const SAVE_INTERVAL_MS = 5000;
 const LIGHT_KEY = 'openrowmap.light';
 const WEATHER_KEY = 'openrowmap.weather';
 const ROUTE_KEY = 'openrowmap.route';
@@ -93,6 +96,12 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
   let protocol = storedProtocol();
   /** Brings the chosen light and weather into the world, once there is one. */
   let applyMood = () => {};
+  /** The ride left unfinished on this route, and whether the next one goes on from there. */
+  let saved = loadRide(routeId);
+  let resume = true;
+  const from = () => (resume ? saved : undefined);
+  /** Shows the boat where the next ride begins, once there is a world. */
+  let placeBoat = () => {};
   const setLight = (next: LightMood) => {
     light = next;
     applyMood();
@@ -144,6 +153,15 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
         selected: routeId,
         onSelect: (id) => {
           if (isRouteId(id) && id !== routeId) openRoute(id);
+        },
+      },
+      saved: saved && {
+        distance: saved.distance,
+        elapsed: saved.elapsed,
+        resume,
+        onSelect: (next) => {
+          resume = next;
+          placeBoat();
         },
       },
       light: {
@@ -251,23 +269,36 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
 
   const newSession = () => {
     const sessionClock = clock;
-    session = new Session({ routeLength: route.path.length, now: () => sessionClock.now(performance.now()) });
+    session = new Session({ routeLength: route.path.length, from: from(), now: () => sessionClock.now(performance.now()) });
     session.setConnected(source?.state === 'connected');
     store.reset();
-    smoother.reset(0, performance.now());
+    placeBoat();
     session.onFinish((summary) => {
+      if (source) clearRide(routeId, source.kind);
       hud.showLive(false);
-      hud.showFinish(summary, endLabel, () => {
-        hud.hideOverlay();
-        hud.showLive(true);
-        newSession();
-        void tablet.enter();
-        // The monitor may have gone to sleep behind the finish screen.
-        if (source === ble && ble.lostConnection) showLost();
-      });
+      hud.showFinish(summary, endLabel, () => backToStart());
       void tablet.exit();
     });
   };
+
+  placeBoat = () => smoother.reset(from()?.distance ?? 0, performance.now());
+  // The route has become shorter since: there is nothing left to row.
+  if (saved && saved.distance >= route.path.length) {
+    saved = undefined;
+    if (startShown) showStart(startMessage);
+  }
+  placeBoat();
+
+  /** Remembers how far the ride under way has got. */
+  const keepRide = () => {
+    if (startShown || !source || session.state !== 'rowing' || session.distance <= (from()?.distance ?? 0)) return;
+    saveRide(routeId, { ...session.progress(), kind: source.kind });
+  };
+  // A tablet may end a page in the background without another word.
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') keepRide();
+  });
+  window.addEventListener('pagehide', keepRide);
 
   const useSource = (next: RowerSource, scale: number) => {
     for (const off of unsubscribe) off();
@@ -352,6 +383,7 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
   /** Esc: stop the source and go back to the start screen (K3). */
   const backToStart = () => {
     if (startShown) return;
+    keepRide();
     for (const off of unsubscribe) off();
     unsubscribe = [];
     // Unsubscribed first, so a deliberate Bluetooth stop shows no "connection lost" notice.
@@ -359,6 +391,8 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
     source = undefined;
     sim = undefined;
     clock = new ScaledClock(1, performance.now());
+    saved = loadRide(routeId);
+    resume = true;
     newSession();
     hud.setConnection('disconnected');
     void tablet.exit();
@@ -409,12 +443,15 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
     smoother.reset(params.at, performance.now());
     hud.showLive(true);
   } else if (params.sim) {
+    // Without the start screen there is no question; this way always begins at the start.
+    resume = false;
     startSimulation(false);
   }
 
   // Frame loop. HUD text is refreshed a few times per second, the 3D world every frame.
   let last = performance.now();
   let lastHud = 0;
+  let lastSave = last;
   let frames = 0;
   let fps = 0;
   let fpsSince = last;
@@ -438,6 +475,10 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
       fps = (frames * 1000) / (now - fpsSince);
       frames = 0;
       fpsSince = now;
+    }
+    if (now - lastSave >= SAVE_INTERVAL_MS) {
+      lastSave = now;
+      keepRide();
     }
     if (now - lastHud >= HUD_INTERVAL_MS) {
       lastHud = now;

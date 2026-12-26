@@ -175,6 +175,46 @@ describe('Session finish (4.2)', () => {
   });
 });
 
+describe('Session that goes on with an earlier ride (save-ride-progress)', () => {
+  /** 400 m rowed in 100 s with 40 strokes, then a new session from there. */
+  const resumed = (routeLength = 1000) => {
+    const first = setup(routeLength);
+    first.feed({ totalDistance: 70, strokeRate: 24, strokeCount: 3 });
+    first.advance(100);
+    first.feed({ totalDistance: 470, strokeCount: 43 });
+    let t = 5000;
+    const session = new Session({ routeLength, from: first.session.progress(), now: () => t * 1000 });
+    const store = new MetricsStore();
+    return { session, feed: (m: RowerMetrics) => session.update(store.merge(m)), advance: (s: number) => (t += s) };
+  };
+
+  it('waits at the old place until the first stroke, whatever the monitor shows', () => {
+    const { session, feed, advance } = resumed();
+    advance(60);
+    feed({ totalDistance: 0, strokeRate: 0, strokeCount: 0 });
+    advance(60);
+    expect(session.state).toBe('waiting');
+    expect(session.distance).toBe(400);
+    expect(session.elapsed).toBe(100);
+    feed({ totalDistance: 10, strokeRate: 24, strokeCount: 1 });
+    expect(session.state).toBe('rowing');
+    expect(session.distance).toBe(410);
+  });
+
+  it('sums up both parts at the end', () => {
+    const { session, feed, advance } = resumed();
+    feed({ totalDistance: 900, strokeRate: 24, strokeCount: 500 });
+    advance(150);
+    feed({ totalDistance: 1500, strokeCount: 560 });
+    expect(session.state).toBe('finished');
+    const s = session.summary();
+    expect(s.distance).toBe(1000);
+    expect(s.elapsed).toBe(250);
+    expect(s.avgPace).toBe(125);
+    expect(s.avgStrokeRate).toBeCloseTo(24);
+  });
+});
+
 describe('Session with the simulated rower', () => {
   it('reaches the end of a 2 km route at a plausible average pace', () => {
     let t = 0;

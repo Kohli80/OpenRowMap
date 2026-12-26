@@ -41,6 +41,8 @@ export interface StartOptions {
   weather?: Choice;
   /** Choice of the route. */
   route?: Choice;
+  /** An unfinished ride on this route: asks whether to go on with it. */
+  saved?: { distance: number; elapsed: number; resume: boolean; onSelect(resume: boolean): void };
   /** Opens the list of sources and licences; the button appears only when given. */
   onSources?(): void;
 }
@@ -213,6 +215,22 @@ export class Hud {
     status.setAttribute('role', 'status');
     card.append(el('h1', undefined, this.routeName.textContent ?? ''), status);
     if (o.route) card.append(choiceRow('Strecke', 'route', o.route));
+    if (o.saved) {
+      const { distance, elapsed, resume, onSelect } = o.saved;
+      const box = el('div', 'hud-saved');
+      box.append(
+        el('p', undefined, `Hier hast du nach ${formatKm(distance)} und ${formatTime(elapsed)} aufgehört. Fortsetzen oder neu starten?`),
+        choiceRow('Fahrt', 'ride', {
+          options: [
+            { id: 'resume', label: 'Fortsetzen' },
+            { id: 'restart', label: 'Neu starten' },
+          ],
+          selected: resume ? 'resume' : 'restart',
+          onSelect: (id) => onSelect(id === 'resume'),
+        }),
+      );
+      card.append(box);
+    }
     const actions = el('div', 'hud-actions');
     const bt = button('Rudergerät verbinden', o.onBluetooth);
     const sim = button('Simulation starten', o.onSimulation, true);
@@ -270,7 +288,7 @@ export class Hud {
     this.showOverlay(card, false);
   }
 
-  showFinish(summary: SessionSummary, endLabel: string, onNewSession: () => void): void {
+  showFinish(summary: SessionSummary, endLabel: string, onStart: () => void): void {
     const card = el('div', 'hud-card');
     card.dataset.screen = 'finish';
     card.append(el('h2', undefined, `Geschafft: ${endLabel} erreicht!`));
@@ -286,7 +304,7 @@ export class Hud {
     item('Ø Pace /500m', formatPace(summary.avgPace), 'avgPace');
     item('Ø Schlagzahl spm', formatStrokeRate(summary.avgStrokeRate), 'avgStrokeRate');
     const actions = el('div', 'hud-actions');
-    actions.append(button('Neue Fahrt', onNewSession));
+    actions.append(button('Zum Startbildschirm', onStart));
     card.append(grid, actions);
     this.showOverlay(card, true);
   }

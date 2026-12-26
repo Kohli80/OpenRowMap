@@ -25,6 +25,8 @@ The plan lives in the OpenSpec change [`add-danube-rowing-mvp`](openspec/changes
 | `npm test` | Run unit tests once (Vitest) |
 | `npm run test:watch` | Run unit tests in watch mode |
 
+[CLAUDE.md](CLAUDE.md) describes how to run all tests quickly on Windows, how to serve the built app and how to check it in a browser without a window.
+
 ### Running on the Android tablet (USB + `adb reverse`)
 
 Web Bluetooth needs a secure context. The tablet opens the PC's dev server as `localhost`, which counts as secure, so no certificates are needed.
@@ -197,7 +199,7 @@ npm run build:fjord -- geirangerfjord
 
 ### Using the app
 
-Opening the app always shows a start screen at once, with the choice of the route on top, **Rudergerät verbinden** (Web Bluetooth) and **Simulation starten**. The route loads behind it; the two buttons work as soon as it is there. The world is built in small pieces, so that the page answers taps meanwhile (`src/breathe.ts`). Starting a session switches to fullscreen and landscape and keeps the screen awake, where the browser allows it. The HUD shows pace /500m, stroke rate, distance, time and the distance remaining. The values sit in the corners, so the water behind the boat stays visible. At the end of the route a summary appears with **Neue Fahrt**. If the Bluetooth connection drops, the session pauses and offers **Neu verbinden**.
+Opening the app always shows a start screen at once, with the choice of the route on top, **Rudergerät verbinden** (Web Bluetooth) and **Simulation starten**. The route loads behind it; the two buttons work as soon as it is there. The world is built in small pieces, so that the page answers taps meanwhile (`src/breathe.ts`). Starting a session switches to fullscreen and landscape and keeps the screen awake, where the browser allows it. The HUD shows pace /500m, stroke rate, distance, time and the distance remaining. The values sit in the corners, so the water behind the boat stays visible. At the end of the route a summary appears; its button leads back to the start screen. If the Bluetooth connection drops, the session pauses and offers **Neu verbinden**.
 
 The start screen offers the route (**Strecke**): **Donau: Linz**, **Themse: London** or **Norwegen: Geirangerfjord**. Choosing one loads the page again with it, and the device remembers it.
 
@@ -207,7 +209,7 @@ And it offers the weather (**Wetter**), which goes with every light: **Klar**, *
 
 **Quellen & Lizenzen** at the end of the start screen opens a list of all sources and licences, with links and the licence texts of the libraries. **Zurück** or Esc leads back.
 
-On the river the boat meets a barge and is overtaken by an excursion ship and a motorboat. Ships keep to their own lanes at least 8 m from the boat's centre line, and under bridges they stay inside the 25 m that are free of piers. Where the boat's arch is narrow, the Thames cruiser takes another one. Swans, gulls and cyclists are decoration as well; nothing of this affects the session.
+On the river the boat meets a barge and is overtaken by an excursion ship and a motorboat. Ships keep to their own lanes at least 8 m from the boat's centre line, and under bridges they stay inside the 25 m that are free of piers. Where the boat's arch is narrow, the Thames cruiser takes another one. The flags at the stern of barge and excursion ship wave (`src/world/shipFlag.ts`). Swans, gulls and cyclists are decoration as well; nothing of this affects the session.
 
 Within a stroke the boat gets a little faster while the blades pull and loses speed to the water while they are carried back; the bow rises at the catch and dips at the finish (`src/world/hullMotion.ts`). Only the picture shows this: the mean speed and all values stay those of the rowing machine.
 
@@ -245,6 +247,8 @@ Camera, with the mouse or on a touch screen:
 | Double click, double tap | Back to the usual place behind the boat |
 
 The way back of the browser (button or gesture on a tablet) leads from a ride, the finish or the sources to the start screen, and only from there away from the page (`src/backButton.ts`). In fullscreen the first step back may only leave fullscreen.
+
+The browser remembers for each route where a ride was left unfinished (`src/session/savedRide.ts`): distance, time and strokes, every five seconds and when the ride or the page is left. For a route with such a ride the start screen asks **Fortsetzen** or **Neu starten**. Reaching the end clears it. The first 50 m are not saved, and the simulation never replaces a ride on a rowing machine. `?sim=1` always begins at the start.
 
 Keyboard:
 

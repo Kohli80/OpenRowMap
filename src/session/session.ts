@@ -13,9 +13,22 @@ export interface SessionSummary {
   avgStrokeRate: number | undefined;
 }
 
+/** What a ride has got to, to go on from later. */
+export interface Progress {
+  /** Metres along the route. */
+  distance: number;
+  /** Seconds of session time. */
+  elapsed: number;
+  strokes: number;
+  strokeRateSum: number;
+  strokeRateSamples: number;
+}
+
 export interface SessionOptions {
   /** Length of the route in metres; reaching it finishes the session. */
   routeLength: number;
+  /** An earlier ride on this route to go on with. */
+  from?: Progress;
   /** Clock in milliseconds. Defaults to performance.now. */
   now?: () => number;
 }
@@ -37,8 +50,11 @@ export class Session {
   private _state: SessionState = 'waiting';
   private _distance = 0;
   private connected = true;
+  /** Where the session began: 0, or what an earlier ride had got to. */
+  private startDistance = 0;
+  private startStrokes = 0;
 
-  /** Reported total that corresponds to session distance 0. */
+  /** Reported total that corresponds to the start of the route. */
   private base: number | undefined;
   private lastTotal: number | undefined;
   private rebaseOnNextSample = false;
@@ -57,13 +73,21 @@ export class Session {
   constructor(options: SessionOptions) {
     this.routeLength = options.routeLength;
     this.now = options.now ?? (() => performance.now());
+    if (options.from) {
+      const { distance, elapsed, strokes, strokeRateSum, strokeRateSamples } = options.from;
+      this._distance = this.startDistance = Math.min(distance, this.routeLength);
+      this.elapsedMs = elapsed * 1000;
+      this.strokes = this.startStrokes = strokes;
+      this.strokeRateSum = strokeRateSum;
+      this.strokeRateSamples = strokeRateSamples;
+    }
   }
 
   get state(): SessionState {
     return this._state;
   }
 
-  /** Metres rowed in this session, 0 .. routeLength. */
+  /** Metres along the route, 0 .. routeLength. */
   get distance(): number {
     return this._distance;
   }
@@ -122,6 +146,10 @@ export class Session {
     return () => this.finishListeners.delete(listener);
   }
 
+  progress(): Progress {
+    return { distance: this._distance, elapsed: this.elapsed, strokes: this.strokes, strokeRateSum: this.strokeRateSum, strokeRateSamples: this.strokeRateSamples };
+  }
+
   summary(): SessionSummary {
     const elapsed = this.elapsed;
     let avgStrokeRate: number | undefined;
@@ -138,7 +166,7 @@ export class Session {
   private updateDistance(total: number): void {
     const dropped = this.lastTotal !== undefined && total < this.lastTotal;
     if (this.base === undefined) {
-      this.base = total;
+      this.base = total - this._distance;
     } else if (dropped || this.rebaseOnNextSample) {
       this.base = total - this._distance;
     }
@@ -149,9 +177,9 @@ export class Session {
 
   private hasStarted(m: Readonly<RowerMetrics>): boolean {
     return (
-      this._distance > 0 ||
+      this._distance > this.startDistance ||
       (m.strokeRate !== undefined && m.strokeRate > 0) ||
-      this.strokes > 0
+      this.strokes > this.startStrokes
     );
   }
 

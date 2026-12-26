@@ -139,6 +139,32 @@ describe('start screen while the route loads', () => {
   });
 });
 
+describe('start screen: unfinished ride (save-ride-progress)', () => {
+  const start = { bluetooth: { ok: true } as const, onBluetooth: () => undefined, onSimulation: () => undefined };
+
+  it('asks whether to go on, with going on chosen', () => {
+    const { hud, root } = makeHud();
+    const onSelect = vi.fn();
+    hud.showStart({ ...start, saved: { distance: 4210, elapsed: 1160, resume: true, onSelect } });
+    const [box] = root.querySelectorAll('.hud-saved');
+    expect(box.textContent).toContain('4,2 km');
+    expect(box.textContent).toContain('19:20');
+    const pressed = () => root.querySelector<HTMLElement>('[data-ride][aria-pressed=true]')!.dataset.ride;
+    expect(pressed()).toBe('resume');
+    root.querySelector<HTMLButtonElement>('[data-ride=restart]')!.click();
+    expect(onSelect).toHaveBeenLastCalledWith(false);
+    expect(pressed()).toBe('restart');
+    root.querySelector<HTMLButtonElement>('[data-ride=resume]')!.click();
+    expect(onSelect).toHaveBeenLastCalledWith(true);
+  });
+
+  it('asks nothing without one', () => {
+    const { hud, root } = makeHud();
+    hud.showStart(start);
+    expect(root.querySelector('.hud-saved')).toBeNull();
+  });
+});
+
 describe('start screen: sources and licences', () => {
   it('offers them only where the app can open them', () => {
     const { hud, root } = makeHud();
@@ -259,18 +285,20 @@ describe('HUD notices and attribution (7.2)', () => {
 });
 
 describe('finish screen (7.3)', () => {
-  it('summarises the session and offers a new one', () => {
+  it('summarises the session and leads to the start screen', () => {
     const { hud, root } = makeHud();
-    const onNew = vi.fn();
-    hud.showFinish({ distance: 11579, elapsed: 3010, avgPace: 130, avgStrokeRate: 23.6 }, 'Kraftwerk Ottensheim-Wilhering', onNew);
+    const onStart = vi.fn();
+    hud.showFinish({ distance: 11579, elapsed: 3010, avgPace: 130, avgStrokeRate: 23.6 }, 'Kraftwerk Ottensheim-Wilhering', onStart);
     const value = (key: string) => root.querySelector(`[data-summary="${key}"] .value`)!.textContent;
     expect(root.querySelector('[data-screen="finish"] h2')!.textContent).toContain('Ottensheim');
     expect(value('distance')).toMatch(/^11\s579 m$/);
     expect(value('time')).toBe('50:10');
     expect(value('avgPace')).toBe('2:10');
     expect(value('avgStrokeRate')).toBe('24');
-    root.querySelector<HTMLButtonElement>('[data-screen="finish"] button')!.click();
-    expect(onNew).toHaveBeenCalledOnce();
+    const button = root.querySelector<HTMLButtonElement>('[data-screen="finish"] button')!;
+    expect(button.textContent).toBe('Zum Startbildschirm');
+    button.click();
+    expect(onStart).toHaveBeenCalledOnce();
   });
 });
 
