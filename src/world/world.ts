@@ -273,7 +273,7 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
       applyPixelRatio();
     },
     stats: () =>
-      [`quality        ${level}`, `resolution     ${Math.round(resolution * 100)} %`, `detail tex     ${streamer.count}/${quality.detailTextures}`, `draw calls     ${renderer.info.render.calls}`, `triangles      ${renderer.info.render.triangles}`, `render passes  ${1 + water.extraPasses}`, `trees          ${trees.count}`, `terrain fine   ${terrain.fineChunks}`, `landmark tris  ${landmarks.triangles + parts.triangles}`].join('\n'),
+      [`resolution     ${canvas.width} × ${canvas.height} px (${Math.round(resolution * 100)} %)`, `screen         ${window.innerWidth} × ${window.innerHeight}, pixel ratio ${+window.devicePixelRatio.toFixed(2)}`, `quality        ${level}`, `detail tex     ${streamer.count}/${quality.detailTextures}`, `draw calls     ${renderer.info.render.calls}`, `triangles      ${renderer.info.render.triangles}`, `render passes  ${1 + water.extraPasses}`, `trees          ${trees.count}`, `terrain fine   ${terrain.fineChunks}`, `landmark tris  ${landmarks.triangles + parts.triangles}`].join('\n'),
     frame(dt, distance, strokeRate) {
       time += dt;
       const pose = route.path.poseAt(distance);

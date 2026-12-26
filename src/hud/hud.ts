@@ -3,6 +3,7 @@ import type { BluetoothSupport } from '../rower/bleRower';
 import type { ConnectionState } from '../rower/rowerSource';
 import type { SessionSummary } from '../session/session';
 import { formatKm, formatMetreNumber, formatMetres, formatPace, formatStrokeRate, formatTime } from './format';
+import { createSourcesPage } from './sourcesPage';
 
 export interface HudValues {
   distance: number;
@@ -39,6 +40,8 @@ export interface StartOptions {
   weather?: Choice;
   /** Choice of the route. */
   route?: Choice;
+  /** Opens the list of sources and licences; the button appears only when given. */
+  onSources?(): void;
 }
 
 const CONNECTION_TEXT: Record<HudConnection, string> = {
@@ -208,7 +211,20 @@ export class Hud {
       p.dataset.notice = 'unsupported';
       card.append(p);
     }
+    if (o.onSources) {
+      const sources = button('Quellen & Lizenzen', o.onSources, true);
+      sources.classList.add('small');
+      sources.dataset.action = 'sources';
+      card.append(sources);
+    }
     this.showOverlay(card, true);
+  }
+
+  /** The list of all sources and licences. */
+  showSources(onBack: () => void): void {
+    const page = createSourcesPage(onBack);
+    this.showOverlay(page, true);
+    page.querySelector<HTMLElement>('.body')!.focus({ preventScroll: true });
   }
 
   /** A notice in the middle of the screen, e.g. a lost connection, with optional actions, the first one highlighted. */

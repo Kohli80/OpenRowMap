@@ -109,7 +109,7 @@ const fragmentShader = /* glsl */ `
     g += dir * (steep * fade * cos(dot(dir, p) * k - w * time));
   }
 
-  // Value noise with analytic derivatives (after Inigo Quilez); returns (value, d/dx, d/dy).
+  // Value noise with analytic derivatives (adapted from Inigo Quilez, MIT, see src/hud/sources.ts); returns (value, d/dx, d/dy).
   // The random corner values come from a texture (cornerNoiseTexture), all four of a cell in one texel. Exact
   // cell numbers matter: a float hash gives neighbouring cells slightly different values for their shared
   // corner kilometres from the origin, which shows as straight creases in the water.

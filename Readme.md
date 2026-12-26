@@ -169,17 +169,17 @@ Data sources:
 | Data | Source | Licence |
 |---|---|---|
 | River centreline (`waterway=river`) and water areas (`natural=water` + `water=river`) | OpenStreetMap via the Overpass API (with mirror fallback) | © OpenStreetMap contributors, ODbL |
-| Orthophoto | [basemap.at](https://basemap.at) `bmaporthofoto30cm`, WMTS tiles at zoom 14 (base) and 17 (detail), at most 4 requests at once | © basemap.at, CC BY 4.0 |
+| Orthophoto | [basemap.at](https://basemap.at) `bmaporthofoto30cm`, WMTS tiles at zoom 14 (base) and 17 (detail), at most 4 requests at once | Datenquelle: basemap.at, CC BY 4.0 |
 | Terrain, trees and building heights (laser scan) | [BEV](https://data.bev.gv.at) airborne laser scan, surface (DSM) and terrain (DTM) models at 1 m, Cloud Optimized GeoTIFF in EPSG:3035, read by byte range | © BEV – Bundesamt für Eich- und Vermessungswesen, CC BY 4.0 |
 | Geirangerfjord: elevation, heights of trees and houses | [Høydedata](https://hoydedata.no/), WCS of Kartverket, 1 m | © Kartverket, CC BY 4.0 |
 | Geirangerfjord: ground colours | [Sentinel-2 on AWS](https://registry.opendata.aws/sentinel-2-l2a-cogs/), July 2026 | contains modified Copernicus Sentinel data 2026 |
 | Geirangerfjord: coast, streams, houses, roads | OpenStreetMap via the Overpass API | © OpenStreetMap contributors, ODbL |
 | London: buildings, river, roads, trees, parks | OpenStreetMap via the Overpass API | © OpenStreetMap contributors, ODbL |
-| London: elevation | [Terrain Tiles on AWS](https://registry.opendata.aws/terrain-tiles/) (Mapzen), Terrarium tiles at zoom 14 | contains Environment Agency information © Environment Agency and database right |
+| London: elevation | [Terrain Tiles on AWS](https://registry.opendata.aws/terrain-tiles/) (Mapzen), Terrarium tiles at zoom 14 | © Environment Agency copyright and/or database right 2015. All rights reserved. Open Government Licence v3.0 |
 | Elevation | [Terrain Tiles on AWS](https://registry.opendata.aws/terrain-tiles/) (Mapzen), Terrarium tiles at zoom 13. In Austria they are based on the DGM Österreich (10 m). | © offene Daten Österreichs – Digitales Geländemodell (DGM) Österreich, CC BY 3.0 AT |
 | Surfaces of walls, bridges and ships | [Poly Haven](https://polyhaven.com) | CC0 1.0 |
 
-The attribution is stored in `route.json` and shown in the app.
+The attribution is stored in `route.json` and shown at the bottom of the app. The page **Quellen & Lizenzen** lists every source with its licence: data, textures, models, libraries, protocols and literature. Add whatever is newly used to `src/hud/sources.ts`; `test/sources.test.ts` checks that no route credit, surface or shipped library is missing.
 
 ### Fjord route: the Geirangerfjord
 
@@ -204,6 +204,8 @@ The start screen offers the route (**Strecke**): **Donau: Linz**, **Themse: Lond
 The start screen also offers the light: **Morgen** (mist over the water), **Mittag** and **Abend**. The choice is remembered on the device. Only colours, haze and brightness change; the sun direction stays, because the shadows in the orthophoto fit only that one.
 
 And it offers the weather (**Wetter**), which goes with every light: **Klar**, **Leichter Nebel** and **Regen**. It is remembered as well.
+
+**Quellen & Lizenzen** at the end of the start screen opens a list of all sources and licences, with links and the licence texts of the libraries. **Zurück** or Esc leads back.
 
 On the river the boat meets a barge and is overtaken by an excursion ship and a motorboat. Ships keep to their own lanes at least 8 m from the boat's centre line, and under bridges they stay inside the 25 m that are free of piers. Where the boat's arch is narrow, the Thames cruiser takes another one. Swans, gulls and cyclists are decoration as well; nothing of this affects the session.
 
@@ -259,7 +261,7 @@ Keyboard:
 | `?route=london-thames` | Route for this visit: `linz-ottensheim`, `london-thames` or `geirangerfjord`; without it the one chosen last, at first the Danube |
 | `?light=morning` | Light mood for this visit: `morning`, `noon` or `evening` |
 | `?weather=rain` | Weather for this visit: `clear`, `mist` or `rain` |
-| `?debug=1` | Overlay with frames per second, quality level, resolution, detail textures held, draw calls, triangles, trees, session state and raw rower data; panel **Bluetooth-Diagnose** with every step of the connection |
+| `?debug=1` | Overlay with frames per second, resolution (pixels drawn, share of the quality level's full resolution), screen size and pixel ratio, quality level, detail textures held, draw calls, triangles, trees, session state and raw rower data; panel **Bluetooth-Diagnose** with every step of the connection |
 | `?quality=low\|basic\|medium\|high` | Force a quality level and turn off the automatic adjustment of quality and resolution |
 | `?view=x,y,z,tx,ty,tz` | Fixed camera at the boat position plus (x, y, z) metres (east, up, south), looking at the boat plus (tx, ty, tz); combine with `?at=` to look at the banks |
 

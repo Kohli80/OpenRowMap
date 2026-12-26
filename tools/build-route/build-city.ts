@@ -122,7 +122,7 @@ interface CityDefinition {
 
 const ATTRIBUTION = [
   '© OpenStreetMap contributors (ODbL)',
-  'Elevation: Terrain Tiles on AWS (Mapzen); contains Environment Agency information © Environment Agency and database right',
+  'Elevation: © Environment Agency copyright and/or database right 2015. All rights reserved. (Open Government Licence v3.0), via Terrain Tiles on AWS (Mapzen)',
 ];
 const CHUNK_SIZE = 1280;
 const CORRIDOR = 1500;

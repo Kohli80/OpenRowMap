@@ -50,7 +50,7 @@ interface RouteDefinition {
 
 const ATTRIBUTION = [
   '© OpenStreetMap contributors (ODbL)',
-  'Orthofoto: © basemap.at (CC BY 4.0)',
+  'Datenquelle: basemap.at (CC BY 4.0)',
   'Elevation: © offene Daten Österreichs – Digitales Geländemodell (DGM) Österreich (CC BY 3.0 AT), via Terrain Tiles on AWS (Mapzen)',
 ];
 

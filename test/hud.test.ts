@@ -74,6 +74,30 @@ describe('start screen: Bluetooth', () => {
   });
 });
 
+describe('start screen: sources and licences', () => {
+  it('offers them only where the app can open them', () => {
+    const { hud, root } = makeHud();
+    const start = { bluetooth: { ok: true } as const, onBluetooth: () => undefined, onSimulation: () => undefined };
+    hud.showStart(start);
+    expect(root.querySelector('[data-action=sources]')).toBeNull();
+    const onSources = vi.fn();
+    hud.showStart({ ...start, onSources });
+    root.querySelector<HTMLButtonElement>('[data-action=sources]')!.click();
+    expect(onSources).toHaveBeenCalledOnce();
+  });
+
+  it('replaces the start screen and leads back', () => {
+    const { hud, root } = makeHud();
+    const onBack = vi.fn();
+    hud.showSources(onBack);
+    const card = root.querySelector('[data-screen=sources]')!;
+    expect(root.querySelector('[data-screen=start]')).toBeNull();
+    expect(document.activeElement).toBe(card.querySelector('.body'));
+    card.querySelector('button')!.click();
+    expect(onBack).toHaveBeenCalledOnce();
+  });
+});
+
 describe('notices', () => {
   it('offers every way out as a button', () => {
     const { hud, root } = makeHud();

@@ -145,6 +145,8 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
   let session = new Session({ routeLength: route.path.length });
   let unsubscribe: Array<() => void> = [];
   let startShown = false;
+  /** Leads from the page with the sources back to the start screen, while that page is open. */
+  let closeSources: (() => void) | undefined;
 
   const newSession = () => {
     const sessionClock = clock;
@@ -171,6 +173,7 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
     source = next;
     clock = new ScaledClock(scale, performance.now());
     startShown = false;
+    closeSources = undefined;
     newSession();
     unsubscribe = [
       next.onMetrics((partial) => {
@@ -236,7 +239,7 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
 
   /** Arrow Up/Down: next simulation speed step (add-keyboard-controls K1, K2). */
   const changeSimSpeed = (dir: 1 | -1) => {
-    if (!sim || source !== sim || sim.state !== 'connected') return;
+    if (!sim || sim.state !== 'connected') return;
     const next = stepSimSpeed(sim.speed, dir);
     if (next === sim.speed) return;
     sim.setSpeed(next);
@@ -264,10 +267,13 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
     // A menu with the focus needs its own keys.
     if (e.target instanceof HTMLSelectElement && e.key !== 'Escape') return;
     if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+      // Without a simulation the keys scroll the card that is open.
+      if (!sim || source !== sim) return;
       e.preventDefault();
       changeSimSpeed(e.key === 'ArrowUp' ? 1 : -1);
     } else if (e.key === 'Escape') {
-      backToStart();
+      if (closeSources) closeSources();
+      else backToStart();
     } else if ((e.key === 'l' || e.key === 'L') && !e.ctrlKey && !e.metaKey && !e.altKey) {
       setLight(LIGHT_MOODS[(LIGHT_MOODS.indexOf(light) + 1) % LIGHT_MOODS.length]);
       if (startShown) void showStart();
@@ -305,6 +311,7 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
   const showStart = async (message?: string) => {
     const bluetooth = await bluetoothCheck;
     startShown = true;
+    closeSources = undefined;
     hud.showLive(false);
     hud.showStart({
       bluetooth,
@@ -346,6 +353,12 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
       onBluetooth: () => connectRower(false),
       onAllDevices: offerAllDevices || params.debug ? () => connectRower(true) : undefined,
       onSimulation: () => startSimulation(true),
+      onSources: () => {
+        // No longer the start screen, so L and W leave the page alone.
+        startShown = false;
+        closeSources = () => void showStart(message);
+        hud.showSources(closeSources);
+      },
     });
   };
 
