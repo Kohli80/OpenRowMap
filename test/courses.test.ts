@@ -3,16 +3,15 @@ import { describe, expect, it } from 'vitest';
 import { bridgesAlong, nextBridge } from '../src/route/bridgesAhead';
 import { COURSES, coursePoints, rowedPart, usualTime } from '../src/route/courses';
 import { RoutePath, backwards } from '../src/route/route';
-import type { Crossing, RouteMeta } from '../src/route/routeFormat';
+import type { Crossing } from '../src/route/routeFormat';
 import { ROUTES, tripKey, tripText, type RouteId } from '../src/route/routes';
 
 function load(id: RouteId): { path: RoutePath; crossings: Crossing[] } {
   const dir = `public/routes/${id}/`;
-  const meta = JSON.parse(readFileSync(`${dir}route.json`, 'utf8')) as RouteMeta;
   const b = readFileSync(`${dir}path.bin`);
   const bridges = `${dir}crossings.json`;
   const data = new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer);
-  return { path: new RoutePath(data, meta.path.spacing), crossings: existsSync(bridges) ? (JSON.parse(readFileSync(bridges, 'utf8')) as Crossing[]) : [] };
+  return { path: new RoutePath(data), crossings: existsSync(bridges) ? (JSON.parse(readFileSync(bridges, 'utf8')) as Crossing[]) : [] };
 }
 
 describe.each(ROUTES.map((r) => r.id))('course of %s in the menus (new-hud-and-menus)', (id) => {

@@ -192,7 +192,7 @@ export function setLandShade(heights: Float32Array, width: number, height: numbe
 export function castShade(group: THREE.Object3D): void {
   group.traverse((o) => {
     // Parts that only the main camera sees are too thin for the picture.
-    if (o instanceof THREE.Mesh && o.layers.isEnabled(0)) o.layers.enable(SHADE_LAYER);
+    if (o instanceof THREE.Mesh && o.layers.isEnabled(0) && !o.userData.noShade) o.layers.enable(SHADE_LAYER);
   });
 }
 

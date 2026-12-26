@@ -17,7 +17,7 @@ const load = (id: string) => {
   const meta = JSON.parse(readFileSync(`${dir}/route.json`, 'utf8'));
   const w = bytes(`${dir}/water.bin`);
   const water = { positions: new Float32Array(w, 0, meta.water.vertexCount * 3), indices: new Uint32Array(w, meta.water.vertexCount * 12, meta.water.indexCount) };
-  return { meta, water, path: new RoutePath(new Float32Array(bytes(`${dir}/path.bin`)), meta.path.spacing), crossings: JSON.parse(readFileSync(`${dir}/crossings.json`, 'utf8')) } as unknown as LoadedRoute;
+  return { meta, water, path: new RoutePath(new Float32Array(bytes(`${dir}/path.bin`))), crossings: JSON.parse(readFileSync(`${dir}/crossings.json`, 'utf8')) } as unknown as LoadedRoute;
 };
 
 describe('animal models (add-animals)', () => {

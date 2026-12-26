@@ -34,14 +34,12 @@ export class RoutePath {
   private readonly samples: number;
   private readonly spacing: number;
 
-  constructor(
-    private readonly data: Float32Array,
-    spacing: number,
-  ) {
+  constructor(private readonly data: Float32Array) {
     this.samples = data.length / PATH_STRIDE;
     if (this.samples < 2) throw new Error('Route path needs at least two samples');
     this.length = data[(this.samples - 1) * PATH_STRIDE + 2];
-    this.spacing = spacing;
+    // Not the spacing in route.json: that is rounded, and some kilometres on the boat would stop and leap at each sample.
+    this.spacing = this.length / (this.samples - 1);
   }
 
   /** Pose at `distance` metres from the start; clamped to the start and end of the route. */
@@ -163,7 +161,7 @@ export function parseRoute(meta: RouteMeta, files: RouteFiles): LoadedRoute {
 
   return {
     meta,
-    path: new RoutePath(pathData, meta.path.spacing),
+    path: new RoutePath(pathData),
     heights,
     water: {
       positions: new Float32Array(water, 0, meta.water.vertexCount * 3),

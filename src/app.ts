@@ -321,7 +321,7 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
     });
   };
 
-  placeBoat = () => smoother.reset(from()?.distance ?? 0, performance.now());
+  placeBoat = () => smoother.reset(from()?.distance ?? 0);
   // The route has become shorter since: there is nothing left to row.
   if (saved && saved.distance >= route.path.length) {
     saved = undefined;
@@ -352,7 +352,7 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
       next.onMetrics((partial) => {
         session.update(metrics.merge(partial));
         // Only readings with a distance drive the boat; stroke-only packets must not restart the glide.
-        if (partial.totalDistance !== undefined) smoother.push(session.distance, performance.now());
+        if (partial.totalDistance !== undefined) smoother.push(session.distance, performance.now(), metrics.metrics.strokeRate, clock.scale);
       }),
       next.onStateChange((state) => {
         // The counts of before are old; the session goes on from the first ones that are reported now.
@@ -515,7 +515,7 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
     ble.log.setStage('browser', support.ok ? 'ok' : 'failed');
   });
   if (params.at !== undefined) {
-    smoother.reset(params.at, performance.now());
+    smoother.reset(params.at);
     hud.showLive(true);
   } else if (params.sim) {
     // Without the menus there is no question; this way always begins at the start.
@@ -527,7 +527,7 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
   /** Names the sights the boat comes past, one after the other. */
   const nameSights = (now: number) => {
     if (!names || !hud.liveShown) guide.hide(now);
-    const sight = names && hud.liveShown ? guide.update(params.at ?? session.distance, now, (s) => {
+    const sight = names && hud.liveShown ? guide.update(smoother.valueAt(now), now, (s) => {
       const at = placeOf(s);
       return at !== undefined && hud.sightFits(s.name, at);
     }) : undefined;
@@ -576,7 +576,8 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
         elapsed: session.elapsed,
         pace: metrics.metrics.pace,
         strokeRate: metrics.metrics.strokeRate,
-        bridge: nextBridge(bridges, distance),
+        // Where the boat is in the picture, a few metres behind the distance rowed.
+        bridge: nextBridge(bridges, smoother.valueAt(now)),
       });
       showDebug?.(metrics.metrics, `fps            ${fps.toFixed(0)}\n${world.stats()}\nsession        ${session.state}\n--- rower`);
     }

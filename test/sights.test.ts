@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 import { placeName, type Rect } from '../src/hud/sightName';
 import { COURSES } from '../src/route/courses';
 import { RoutePath, backwards } from '../src/route/route';
-import type { RouteMeta } from '../src/route/routeFormat';
 import { ROUTES } from '../src/route/routes';
 import { GAP_MS, NAME_MS, SightGuide, sightsOf, type Sight } from '../src/world/sights';
 
@@ -11,9 +10,8 @@ const TRIPS = ROUTES.flatMap(({ id }) => [{ route: id, back: false }, { route: i
 
 describe.each(TRIPS)('sights of $route, back: $back (new-hud-and-menus)', (trip) => {
   const dir = `public/routes/${trip.route}/`;
-  const meta = JSON.parse(readFileSync(`${dir}route.json`, 'utf8')) as RouteMeta;
   const b = readFileSync(`${dir}path.bin`);
-  const path = new RoutePath(new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer), meta.path.spacing);
+  const path = new RoutePath(new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer));
   const way = trip.back ? backwards(path) : path;
   const sights = sightsOf(trip);
 

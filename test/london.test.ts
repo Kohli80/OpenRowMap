@@ -88,7 +88,7 @@ describe('London asset', () => {
     const b = readFileSync(`${dir}/${file}`);
     return new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength));
   };
-  const path = new RoutePath(floats(meta.path.file), meta.path.spacing);
+  const path = new RoutePath(floats(meta.path.file));
   /** Distance along the bridge and along the path where they cross. */
   const crossAt = (c: Crossing) => {
     const [ax, az] = c.points[0];

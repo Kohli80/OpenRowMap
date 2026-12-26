@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { RoutePath } from '../src/route/route';
-import type { Crossing, RouteMeta } from '../src/route/routeFormat';
+import type { Crossing } from '../src/route/routeFormat';
 import { PIER_CLEARANCE, boxAlong, pierPositions } from '../src/world/crossings';
 import { BRIDGE_CLEARANCE, clipToWater, crossesWater, crossingHeights, crossingWidth } from '../tools/build-route/lib/crossings';
 
@@ -74,10 +74,9 @@ describe('crossing geometry (7.2)', () => {
 
 describe('Linz-Ottensheim crossings', () => {
   const dir = 'public/routes/linz-ottensheim';
-  const meta: RouteMeta = JSON.parse(readFileSync(`${dir}/route.json`, 'utf8'));
   const crossings: Crossing[] = JSON.parse(readFileSync(`${dir}/crossings.json`, 'utf8'));
   const b = readFileSync(`${dir}/path.bin`);
-  const path = new RoutePath(new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)), meta.path.spacing);
+  const path = new RoutePath(new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)));
 
   it('contains the Nibelungenbruecke and the Ottensheim-Wilhering power plant (7.1)', () => {
     expect(crossings.some((c) => c.kind === 'bridge' && c.name === 'Nibelungenbrücke')).toBe(true);

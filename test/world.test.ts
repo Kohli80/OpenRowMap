@@ -12,7 +12,7 @@ describe('DistanceSmoother (6.4)', () => {
     for (let i = 0; i < readings.length; i++) {
       s.push(readings[i], i * 1000);
       lastReported = readings[i];
-      for (let t = i * 1000; t < (i + 1) * 1000; t += frameMs) frames.push({ t, value: s.valueAt(t), lastReported });
+      for (let t = i * 1000; t < (i + 1) * 1000 - 1e-6; t += frameMs) frames.push({ t, value: s.valueAt(t), lastReported });
     }
     return frames;
   }
@@ -29,12 +29,12 @@ describe('DistanceSmoother (6.4)', () => {
   });
 
   it('glides instead of stepping once per second', () => {
-    const frames = run(steady).filter((f) => f.t >= 5000 && f.t < 10000);
-    // Steady rowing: the boat moves a little every frame, never more than ~2x the average step.
+    const frames = run(steady).filter((f) => f.t >= 10000 && f.t < 20000);
+    // Steady rowing: the boat moves evenly.
     const steps = frames.slice(1).map((f, i) => f.value - frames[i].value);
     const avg = steps.reduce((a, b) => a + b, 0) / steps.length;
-    expect(Math.min(...steps)).toBeGreaterThan(0);
-    expect(Math.max(...steps)).toBeLessThan(avg * 2.5);
+    expect(Math.min(...steps)).toBeGreaterThan(avg * 0.98);
+    expect(Math.max(...steps)).toBeLessThan(avg * 1.02);
   });
 
   it('comes to rest exactly at the last reading when rowing stops', () => {
@@ -49,14 +49,65 @@ describe('DistanceSmoother (6.4)', () => {
     s.push(100, 0);
     s.push(100, 1000);
     s.push(90, 2000);
-    expect(s.valueAt(3000)).toBe(100);
+    expect(s.valueAt(3000)).toBeLessThan(100);
+    expect(s.valueAt(9000)).toBe(100);
   });
 
   it('adapts to faster update rates (sim speed, other rowers)', () => {
     const s = new DistanceSmoother();
-    for (let i = 0; i < 20; i++) s.push(i, i * 250);
-    // With 250 ms updates the glide takes ~250 ms, so 250 ms after the last push it has arrived.
-    expect(s.valueAt(19 * 250 + 260)).toBeCloseTo(19, 1);
+    // Ten times the speed: a stroke takes a quarter of a second, and so do the updates.
+    for (let i = 0; i < 20; i++) s.push(i, i * 250, 24, 10);
+    expect(s.valueAt(19 * 250 + 260)).toBeGreaterThan(17);
+    expect(s.valueAt(19 * 250 + 900)).toBe(19);
+  });
+
+  /** Speed on the screen, m/s, of a rower at 3.9 m/s and 24 strokes per minute whose machine shows `reading(seconds)`. */
+  function seen(reading: (t: number) => number, every: number, rate: (t: number) => number = () => 24) {
+    const s = new DistanceSmoother();
+    const speeds: number[] = [];
+    let next = 0;
+    let last = 0;
+    for (let t = 0; t < 60_000; t += 1000 / 60) {
+      for (; next <= t; next += every) s.push(reading(next / 1000), next, rate(next / 1000));
+      const value = s.valueAt(t);
+      if (t > 30_000) speeds.push((value - last) * 60);
+      last = value;
+    }
+    return { min: Math.min(...speeds), max: Math.max(...speeds) };
+  }
+  /** Metres that count only while the blades pull, the first 40 % of a stroke of 2.5 s. */
+  const inTheDrive = (t: number) => 9.75 * (Math.floor(t / 2.5) + Math.min(1, ((t / 2.5) % 1) / 0.4));
+
+  it.each([
+    ['whole metres once a second', (t: number) => Math.floor(3.9 * t), 1000, undefined],
+    ['whole metres four times a second', (t: number) => Math.floor(3.9 * t), 250, undefined],
+    ['metres that count only in the drive', (t: number) => Math.floor(inTheDrive(t)), 500, undefined],
+    ['the same, stroke rate not known (18 instead of 24)', (t: number) => Math.floor(inTheDrive(t)), 500, () => 18],
+    ['one message per stroke', (t: number) => Math.floor(9.75 * Math.floor(t / 2.5)), 2500, undefined],
+    ['a stroke rate that differs from stroke to stroke', (t: number) => Math.floor(3.9 * t), 500, (t: number) => (Math.floor(t / 2.5) % 2 ? 22 : 26)],
+    ['one stroke that is read wrongly', (t: number) => Math.floor(3.9 * t), 500, (t: number) => (t > 40 && t < 45 ? 12 : 24)],
+  ])('keeps an even speed within the strokes: %s', (_, reading, every, rate) => {
+    const { min, max } = seen(reading, every, rate);
+    // A ship that overtakes at 6 m/s would seem to brake and speed up otherwise.
+    expect(min).toBeGreaterThan(3.9 - 0.45);
+    expect(max).toBeLessThan(3.9 + 0.45);
+  });
+
+  it('hardly changes the speed when the rower takes up another rate', () => {
+    const { min, max } = seen((t) => Math.floor(3.9 * t), 500, (t) => (t < 40 ? 30 : 20));
+    expect(min).toBeGreaterThan(3.9 * 0.85);
+    expect(max).toBeLessThan(3.9 * 1.15);
+  });
+
+  it('gets the boat going with the first strokes, also after a pause', () => {
+    const s = new DistanceSmoother();
+    const goes = (from: number, start: number) => {
+      for (let t = 0; t < 3000; t += 500) (s.push(from + (3.9 * t) / 1000, start + t, 24), s.valueAt(start + t));
+      return s.valueAt(start + 3000) - from;
+    };
+    expect(goes(0, 0)).toBeGreaterThan(2.5);
+    const rest = s.valueAt(60_000);
+    expect(goes(rest, 60_000)).toBeGreaterThan(2.5);
   });
 });
 

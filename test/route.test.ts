@@ -33,7 +33,7 @@ function lPath(): RoutePath {
     const [x, z] = d <= 100 ? [d, 0] : [100, d - 100];
     values.push(x, z, d, 250 + d / 100);
   }
-  return new RoutePath(new Float32Array(values), 5);
+  return new RoutePath(new Float32Array(values));
 }
 
 describe('RoutePath.poseAt (5.5)', () => {
@@ -59,6 +59,19 @@ describe('RoutePath.poseAt (5.5)', () => {
   it('clamps distances beyond the end (and before the start)', () => {
     expect(path.poseAt(5000)).toEqual(path.poseAt(200));
     expect(path.poseAt(-10)).toEqual(path.poseAt(0));
+  });
+
+  it('moves evenly although the samples are not exactly 5 m apart', () => {
+    const { path } = JSON.parse(readFileSync('public/routes/linz-ottensheim/route.json', 'utf8'));
+    const b = readFileSync(`public/routes/linz-ottensheim/${path.file}`);
+    const route = new RoutePath(new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)));
+    let last = route.poseAt(12_000);
+    for (let d = 12_000.065; d < 12_100; d += 0.065) {
+      const p = route.poseAt(d);
+      // Rowed at 3.9 m/s and 60 frames per second. At a bend the way between two samples is a little shorter.
+      expect(Math.abs(Math.hypot(p.x - last.x, p.z - last.z) - 0.065)).toBeLessThan(0.005);
+      last = p;
+    }
   });
 
   it('turns the heading gradually through a bend', () => {

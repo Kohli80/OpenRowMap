@@ -16,7 +16,7 @@ function straight(length: number): RoutePath {
   const n = length / 5 + 1;
   const data = new Float32Array(n * PATH_STRIDE);
   for (let i = 0; i < n; i++) data.set([i * 5, 0, i * 5, 250], i * PATH_STRIDE);
-  return new RoutePath(data, 5);
+  return new RoutePath(data);
 }
 
 const bridge = (x: number): Crossing => ({ kind: 'bridge', points: [[x, -150], [x, 150]], width: 12, heights: [265, 265], waterLevel: 250 });

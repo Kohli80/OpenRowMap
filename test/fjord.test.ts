@@ -23,7 +23,7 @@ const buffer = (file: string) => {
   return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer;
 };
 const meta = json<RouteMeta>('route.json');
-const path = new RoutePath(new Float32Array(buffer('path.bin')), meta.path.spacing);
+const path = new RoutePath(new Float32Array(buffer('path.bin')));
 const waterFile = buffer('water.bin');
 const water = { positions: new Float32Array(waterFile, 0, meta.water.vertexCount * 3), indices: new Uint32Array(waterFile, meta.water.vertexCount * 12, meta.water.indexCount) };
 const segments = shoreSegments(water.positions, water.indices);

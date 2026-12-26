@@ -13,7 +13,7 @@ const load = (id: string) => {
   const meta: RouteMeta = JSON.parse(readFileSync(`${dir}/route.json`, 'utf8'));
   const crossings: Crossing[] = JSON.parse(readFileSync(`${dir}/crossings.json`, 'utf8'));
   const p = readFileSync(`${dir}/path.bin`);
-  const path = new RoutePath(new Float32Array(p.buffer.slice(p.byteOffset, p.byteOffset + p.byteLength)), meta.path.spacing);
+  const path = new RoutePath(new Float32Array(p.buffer.slice(p.byteOffset, p.byteOffset + p.byteLength)));
   const t = readFileSync(`${dir}/terrain.bin`);
   const cells = new Uint16Array(t.buffer.slice(t.byteOffset, t.byteOffset + t.byteLength));
   const g = meta.terrain;

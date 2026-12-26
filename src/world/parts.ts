@@ -9,7 +9,9 @@ import { appendBullet, findBullets } from './bullet';
 import { addWallGrid } from './facade';
 import { findLofts, loftQuads, orient, roundedNormals, type Loft } from './loft';
 import { Mesher, type Ring, type Vec3 } from './mesher';
+import { SHADE_LAYER } from './shade';
 import { SURFACE, addSurfaces } from './surfaces';
+import { appendShaft, appendWalkieTalkie, isWalkieTalkie } from './walkieTalkie';
 import { wingRoof } from './wingRoof';
 
 // Detailed buildings from OSM building parts (add-london-test-route): walls, and the roof shapes of the
@@ -17,6 +19,8 @@ import { wingRoof } from './wingRoof';
 
 /** Edge of the tiles the parts are merged by, metres, so tiles out of view are skipped. */
 const TILE = 640;
+/** Name of the tile for a tower whose shadow is thrown by a mesh of its own. */
+const OWN_SHADE = 'own shade';
 /** Domes over this radius get more steps and, like lead roofs, ribs. */
 const BIG_DOME = 8;
 /** Glass roofs steeper than this (rise over run) are facades, as on the Shard. */
@@ -274,13 +278,13 @@ export function* buildParts(route: Pick<LoadedRoute, 'parts'>): Steps<Parts> {
     materials[kind] = m;
   }
   const tiles = new Map<string, Record<PartSurface, Mesher>>();
-  const tileOf = (p: BuildingPart) => {
-    const key = `${Math.floor(p.rings[0][0] / TILE)}_${Math.floor(p.rings[0][1] / TILE)}`;
+  const tileOf = (p: BuildingPart, key = `${Math.floor(p.rings[0][0] / TILE)}_${Math.floor(p.rings[0][1] / TILE)}`) => {
     let t = tiles.get(key);
     if (!t) tiles.set(key, (t = { plain: new Mesher(), glass: new Mesher(), windows: new Mesher(), gothic: new Mesher(), classic: new Mesher(), palace: new Mesher(), strata: new Mesher() }));
     return t;
   };
-  const parts = route.parts.filter((p) => !isBelfast(p));
+  const tower = route.parts.filter(isWalkieTalkie);
+  const parts = route.parts.filter((p) => !isBelfast(p) && !isWalkieTalkie(p));
   yield;
   const bullets = findBullets(parts);
   yield;
@@ -300,8 +304,19 @@ export function* buildParts(route: Pick<LoadedRoute, 'parts'>): Steps<Parts> {
     if (!joined.has(p)) appendPart(p, tileOf(p)[p.surface], tileOf(p).plain);
     yield;
   }
+  if (tower.length) {
+    const own = tileOf(tower[0], OWN_SHADE);
+    appendWalkieTalkie(own.glass, own.plain);
+    const shaft = new Mesher();
+    appendShaft(shaft);
+    const mesh = new THREE.Mesh(shaft.geometry(false, SURFACE.stone), materials.plain);
+    mesh.matrixAutoUpdate = false;
+    mesh.layers.set(SHADE_LAYER);
+    group.add(mesh);
+    yield;
+  }
   let triangles = 0;
-  if (parts.length < route.parts.length) {
+  if (route.parts.some(isBelfast)) {
     const ship = buildBelfast();
     group.add(ship);
     triangles += ship.geometry.index!.count / 3;
@@ -313,6 +328,7 @@ export function* buildParts(route: Pick<LoadedRoute, 'parts'>): Steps<Parts> {
       const mesh = new THREE.Mesh(t[kind].geometry(kind !== 'plain', SURFACE.stone), materials[kind]);
       mesh.matrixAutoUpdate = false;
       mesh.userData.tile = key;
+      mesh.userData.noShade = key === OWN_SHADE;
       group.add(mesh);
       triangles += t[kind].indices.length / 3;
     }
