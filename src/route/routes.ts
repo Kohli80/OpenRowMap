@@ -1,8 +1,8 @@
-/** The routes a rower can choose from; each has a folder under `public/routes`. */
+/** The routes a rower can choose from; each has a folder under `public/routes`. `name` is the one in its route.json. */
 export const ROUTES = [
-  { id: 'linz-ottensheim', label: 'Donau: Linz' },
-  { id: 'london-thames', label: 'Themse: London' },
-  { id: 'geirangerfjord', label: 'Norwegen: Geirangerfjord' },
+  { id: 'linz-ottensheim', label: 'Donau: Linz', name: 'Donau: Linz – Ottensheim' },
+  { id: 'london-thames', label: 'Themse: London', name: 'Themse: Westminster – Tower Bridge' },
+  { id: 'geirangerfjord', label: 'Norwegen: Geirangerfjord', name: 'Norwegen: Geirangerfjord' },
 ] as const;
 
 export type RouteId = (typeof ROUTES)[number]['id'];

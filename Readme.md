@@ -197,7 +197,7 @@ npm run build:fjord -- geirangerfjord
 
 ### Using the app
 
-Opening the app shows a start screen with **Rudergerät verbinden** (Web Bluetooth) and **Simulation starten**. Starting a session switches to fullscreen and landscape and keeps the screen awake, where the browser allows it. The HUD shows pace /500m, stroke rate, distance, time and the distance remaining. The values sit in the corners, so the water behind the boat stays visible. At the end of the route a summary appears with **Neue Fahrt**. If the Bluetooth connection drops, the session pauses and offers **Neu verbinden**.
+Opening the app always shows a start screen at once, with the choice of the route on top, **Rudergerät verbinden** (Web Bluetooth) and **Simulation starten**. The route loads behind it; the two buttons work as soon as it is there. The world is built in small pieces, so that the page answers taps meanwhile (`src/breathe.ts`). Starting a session switches to fullscreen and landscape and keeps the screen awake, where the browser allows it. The HUD shows pace /500m, stroke rate, distance, time and the distance remaining. The values sit in the corners, so the water behind the boat stays visible. At the end of the route a summary appears with **Neue Fahrt**. If the Bluetooth connection drops, the session pauses and offers **Neu verbinden**.
 
 The start screen offers the route (**Strecke**): **Donau: Linz**, **Themse: London** or **Norwegen: Geirangerfjord**. Choosing one loads the page again with it, and the device remembers it.
 
@@ -243,6 +243,8 @@ Camera, with the mouse or on a touch screen:
 | Drag, one finger | Turns the view around the boat and moves it up or down; it stays there while the boat goes on |
 | Mouse wheel, two fingers | Nearer or further away |
 | Double click, double tap | Back to the usual place behind the boat |
+
+The way back of the browser (button or gesture on a tablet) leads from a ride, the finish or the sources to the start screen, and only from there away from the page (`src/backButton.ts`). In fullscreen the first step back may only leave fullscreen.
 
 Keyboard:
 

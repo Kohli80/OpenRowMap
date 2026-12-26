@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { Steps } from '../breathe';
 import { addMeadowDetail } from './meadow';
 import type { LoadedRoute } from '../route/route';
 import type { RouteMeta } from '../route/routeFormat';
@@ -235,7 +236,7 @@ interface ChunkState {
  * Chunks follow the imagery chunks (`ortho.detail.size` metres); far ones use every second vertex (G4), and
  * still further away fewer triangles where the ground is flat.
  */
-export function buildTerrain(route: LoadedRoute, baseTexture: THREE.Texture | null): Terrain {
+export function* buildTerrain(route: LoadedRoute, baseTexture: THREE.Texture | null): Steps<Terrain> {
   const meta = route.meta.terrain;
   const { width, height, cellSize, minX, minZ } = meta;
   const ortho = route.meta.ortho;
@@ -280,6 +281,7 @@ export function buildTerrain(route: LoadedRoute, baseTexture: THREE.Texture | nu
       const chunk = { key: chunkKey(row, col), row, col, minX: minX + c0 * cellSize, minZ: minZ + r0 * cellSize, size: chunkSize, mesh, covered: [mesh] };
       chunks.push(chunk);
       states.push({ chunk, cells, coarse, thin: quay ? coarse : thinned(coarse, cells), fine: null, distance: 0, far: false });
+      yield;
     }
   }
   // Never drawn: lets the shader for detail images be prepared before the first one arrives (warmUp.ts).

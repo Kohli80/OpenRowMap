@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { atOnce } from '../src/breathe';
 import { parseRoute } from '../src/route/route';
 import { encodeTreeChunk, isVegetation, type RouteMeta, type ShrubRecord, type TreeRecord, type VegetationMeta } from '../src/route/routeFormat';
 import { buildTerrain } from '../src/world/terrain';
@@ -54,7 +55,7 @@ describe('Linz-Ottensheim trees (6.2)', () => {
     water: file('water.bin'),
     vegetation: file('vegetation.bin'),
   });
-  const terrain = buildTerrain(route, null);
+  const terrain = atOnce(buildTerrain(route, null));
   const veg = meta.vegetation!;
 
   const along = (fn: (d: number, trees: ReturnType<typeof placeTrees>) => void) => {

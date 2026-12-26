@@ -1,9 +1,11 @@
 // @vitest-environment happy-dom
+import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { formatKm, formatMetres, formatPace, formatStrokeRate, formatTime } from '../src/hud/format';
 import { Hud } from '../src/hud/hud';
 import { checkBluetoothSupport } from '../src/rower/bleRower';
 import { PROTOCOLS, protocolLabel } from '../src/rower/protocols';
+import { ROUTES } from '../src/route/routes';
 
 describe('formatting', () => {
   it('formats pace as m:ss per 500 m', () => {
@@ -71,6 +73,69 @@ describe('start screen: Bluetooth', () => {
     start(hud, { onAllDevices });
     all()!.click();
     expect(onAllDevices).toHaveBeenCalledOnce();
+  });
+});
+
+describe('start screen while the route loads', () => {
+  const show = (hud: Hud, ok = true) => {
+    const onSelect = vi.fn();
+    const onSimulation = vi.fn();
+    hud.showStart({
+      bluetooth: ok ? { ok: true } : { ok: false, reason: 'no-web-bluetooth' },
+      onBluetooth: vi.fn(),
+      onAllDevices: vi.fn(),
+      onSimulation,
+      route: { options: ROUTES, selected: ROUTES[0].id, onSelect },
+    });
+    return { onSelect, onSimulation };
+  };
+  const rides = (root: HTMLElement) => [...root.querySelectorAll<HTMLButtonElement>('button:not([data-route])')].map((b) => b.disabled);
+
+  it('offers the routes at once, a ride only when the route is there', () => {
+    const { hud, root } = makeHud();
+    hud.setLoading('loading');
+    const { onSelect, onSimulation } = show(hud);
+    expect(root.querySelector('[role=status]')!.textContent).toContain('wird geladen');
+    expect(rides(root)).toEqual([true, true, true]);
+    root.querySelector<HTMLButtonElement>(`[data-route="${ROUTES[1].id}"]`)!.click();
+    expect(onSelect).toHaveBeenCalledWith(ROUTES[1].id);
+
+    hud.setLoading('done');
+    expect(rides(root)).toEqual([false, false, false]);
+    expect(root.querySelector('[role=status]')!.textContent).not.toContain('geladen');
+    root.querySelectorAll<HTMLButtonElement>('.hud-actions button')[1].click();
+    expect(onSimulation).toHaveBeenCalledOnce();
+  });
+
+  it('keeps the Bluetooth button off without Bluetooth, also after loading', () => {
+    const { hud, root } = makeHud();
+    hud.setLoading('loading');
+    show(hud, false);
+    hud.setLoading('done');
+    expect(rides(root)).toEqual([true, false]);
+  });
+
+  it('says when the route could not be loaded and leaves the choice', () => {
+    const { hud, root } = makeHud();
+    hud.setLoading('loading');
+    show(hud);
+    hud.setLoading('failed');
+    expect(root.querySelector('.warn[role=status]')!.textContent).toContain('konnte nicht geladen werden');
+    expect(rides(root)).toEqual([true, true, true]);
+    expect(root.querySelector<HTMLButtonElement>(`[data-route="${ROUTES[2].id}"]`)!.disabled).toBe(false);
+  });
+
+  it('leaves another page alone when the route is there', () => {
+    const { hud, root } = makeHud();
+    hud.setLoading('loading');
+    show(hud);
+    hud.showSources(() => undefined);
+    hud.setLoading('done');
+    expect(root.querySelector('[data-screen=sources]')).not.toBeNull();
+  });
+
+  it('knows the names of the routes before they are loaded', () => {
+    for (const { id, name } of ROUTES) expect(name).toBe((JSON.parse(readFileSync(`public/routes/${id}/route.json`, 'utf8')) as { name: string }).name);
   });
 });
 

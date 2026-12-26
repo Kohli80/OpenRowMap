@@ -1,11 +1,13 @@
 import type { AppParams } from './appParams';
 import { primeAsset } from './assets/assets';
+import { BackButton } from './backButton';
+import { stopWork } from './breathe';
 import { createDebugMetrics } from './hud/debugMetrics';
 import { Hud } from './hud/hud';
-import { loadRoute, routeDir } from './route/route';
+import { loadRoute, routeDir, type LoadedRoute } from './route/route';
 import { DEFAULT_ROUTE, ROUTES, isRouteId, type RouteId } from './route/routes';
 import { ConnectionPanel } from './hud/connectionPanel';
-import { BleRowerSource, ConnectAbortedError, ConnectError, PickerCancelledError, checkBluetoothSupport } from './rower/bleRower';
+import { BleRowerSource, ConnectAbortedError, ConnectError, PickerCancelledError, checkBluetoothSupport, type BluetoothSupport } from './rower/bleRower';
 import { PROTOCOLS, isProtocolChoice, protocolLabel, type ProtocolChoice } from './rower/protocols';
 import { MetricsStore, type RowerSource } from './rower/rowerSource';
 import { SimRowerSource, stepSimSpeed } from './rower/simRower';
@@ -16,7 +18,7 @@ import { DistanceSmoother } from './world/distanceSmoother';
 import { QualityController, defaultQuality } from './world/qualityController';
 import { ResolutionController } from './world/resolutionController';
 import { LIGHT_MOODS, WEATHERS, isLightMood, isWeather, type LightMood, type Weather } from './world/atmosphere';
-import { createWorld, primeWorld } from './world/world';
+import { createWorld, primeWorld, type World } from './world/world';
 
 const HUD_INTERVAL_MS = 250;
 const LIGHT_KEY = 'openrowmap.light';
@@ -76,22 +78,24 @@ function openRoute(id: RouteId): void {
   }
   const url = new URL(location.href);
   url.searchParams.set('route', id);
-  location.assign(url);
+  stopWork();
+  // In place of this page, so that the way back does not lead through the routes seen before.
+  location.replace(url);
 }
 
 /** Wires rower source, session, smoothing, 3D world and HUD together. */
 export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, params: AppParams): Promise<void> {
   const hud = new Hud(hudRoot);
   const routeId = params.route ?? storedRoute();
-  primeWorld();
-  const route = await loadRoute(routeId, (meta) => primeAsset(routeDir(routeId) + meta.ortho.base.file));
-  const startQuality = params.quality ?? defaultQuality();
+  hud.setRoute(ROUTES.find((r) => r.id === routeId)!.name, '', []);
   let light = params.light ?? storedLight();
   let weather = params.weather ?? storedWeather();
-  const world = await createWorld(canvas, route, { dir: routeDir(routeId), quality: startQuality, mood: light, weather, view: params.view });
+  let protocol = storedProtocol();
+  /** Brings the chosen light and weather into the world, once there is one. */
+  let applyMood = () => {};
   const setLight = (next: LightMood) => {
     light = next;
-    world.setMood(light, weather);
+    applyMood();
     try {
       localStorage.setItem(LIGHT_KEY, next);
     } catch {
@@ -100,13 +104,114 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
   };
   const setWeather = (next: Weather) => {
     weather = next;
-    world.setMood(light, weather);
+    applyMood();
     try {
       localStorage.setItem(WEATHER_KEY, next);
     } catch {
       // Not remembered; the choice still applies now.
     }
   };
+
+  // The check can take a while; the start screen shows before and comes again with the result.
+  let bluetooth: BluetoothSupport | undefined;
+  let startMessage: string | undefined;
+  const bluetoothCheck = checkBluetoothSupport();
+  void bluetoothCheck.then((support) => {
+    bluetooth = support;
+    if (startShown) showStart(startMessage);
+  });
+  /** The way back of the browser: from a ride or the sources to the start screen. */
+  const backButton = new BackButton(() => {
+    if (closeSources) closeSources();
+    else backToStart();
+  });
+  let startShown = false;
+  /** Leads from the page with the sources back to the start screen, while that page is open. */
+  let closeSources: (() => void) | undefined;
+  /** Offered once the usual picker did not lead to a rower. */
+  let offerAllDevices = false;
+  const showStart = (message?: string) => {
+    startShown = true;
+    startMessage = message;
+    backButton.atStart();
+    closeSources = undefined;
+    hud.showLive(false);
+    hud.showStart({
+      bluetooth,
+      message,
+      route: {
+        options: ROUTES,
+        selected: routeId,
+        onSelect: (id) => {
+          if (isRouteId(id) && id !== routeId) openRoute(id);
+        },
+      },
+      light: {
+        options: (['morning', 'noon', 'evening'] as const).map((id) => ({ id, label: LIGHT_LABELS[id] })),
+        selected: light,
+        onSelect: (id) => {
+          if (isLightMood(id)) setLight(id);
+        },
+      },
+      weather: {
+        options: WEATHERS.map((id) => ({ id, label: WEATHER_LABELS[id] })),
+        selected: weather,
+        onSelect: (id) => {
+          if (isWeather(id)) setWeather(id);
+        },
+      },
+      protocol: {
+        options: [{ id: 'auto', label: 'Automatisch', hint: AUTO_HINT }, ...PROTOCOLS.map((p) => ({ id: p.id, label: protocolLabel(p), hint: p.machines }))],
+        selected: protocol,
+        onSelect: (id) => {
+          if (!isProtocolChoice(id)) return;
+          protocol = id;
+          try {
+            localStorage.setItem(PROTOCOL_KEY, id);
+          } catch {
+            // Not remembered; the choice still applies now.
+          }
+        },
+      },
+      onBluetooth: () => connectRower(false),
+      onAllDevices: offerAllDevices || params.debug ? () => connectRower(true) : undefined,
+      onSimulation: () => startSimulation(true),
+      onSources: () => {
+        // No longer the start screen, so L and W leave the page alone.
+        startShown = false;
+        closeSources = () => showStart(message);
+        backButton.leaveStart();
+        hud.showSources(closeSources);
+      },
+    });
+  };
+
+  // The sources can be open before the other keys work, while the route loads.
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') closeSources?.();
+  });
+
+  // The start screen comes first, the route loads behind it; the parameters for development skip it.
+  if (params.at === undefined && !params.sim) {
+    hud.setLoading('loading');
+    showStart();
+  }
+
+  const startQuality = params.quality ?? defaultQuality();
+  let route: LoadedRoute;
+  let world: World;
+  try {
+    primeWorld();
+    route = await loadRoute(routeId, (meta) => primeAsset(routeDir(routeId) + meta.ortho.base.file));
+    const [startLight, startWeather] = [light, weather];
+    world = await createWorld(canvas, route, { dir: routeDir(routeId), quality: startQuality, mood: light, weather, view: params.view });
+    applyMood = () => world.setMood(light, weather);
+    // Chosen while the world was being built.
+    if (light !== startLight || weather !== startWeather) applyMood();
+  } catch (err) {
+    hud.setLoading('failed');
+    throw err;
+  }
   // Automatic quality (design R9): drops a level after 5 s below 30 fps; ?quality= forces a level.
   // Before that, the resolution goes down in steps, and up again when there is room.
   const forced = params.quality !== undefined;
@@ -137,16 +242,12 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
   const tablet = new TabletMode();
   let source: RowerSource | undefined;
   const ble = new BleRowerSource({ diagnose: params.debug });
-  let protocol = storedProtocol();
   if (params.debug) new ConnectionPanel(debugRoot, ble.log);
   let sim: SimRowerSource | undefined;
   // Session time runs at the simulation speed and stays continuous when the arrow keys change it.
   let clock = new ScaledClock(1, performance.now());
   let session = new Session({ routeLength: route.path.length });
   let unsubscribe: Array<() => void> = [];
-  let startShown = false;
-  /** Leads from the page with the sources back to the start screen, while that page is open. */
-  let closeSources: (() => void) | undefined;
 
   const newSession = () => {
     const sessionClock = clock;
@@ -174,6 +275,7 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
     clock = new ScaledClock(scale, performance.now());
     startShown = false;
     closeSources = undefined;
+    backButton.leaveStart();
     newSession();
     unsubscribe = [
       next.onMetrics((partial) => {
@@ -260,7 +362,7 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
     newSession();
     hud.setConnection('disconnected');
     void tablet.exit();
-    void showStart();
+    showStart();
   };
 
   document.addEventListener('keydown', (e) => {
@@ -272,19 +374,16 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
       e.preventDefault();
       changeSimSpeed(e.key === 'ArrowUp' ? 1 : -1);
     } else if (e.key === 'Escape') {
-      if (closeSources) closeSources();
-      else backToStart();
+      backToStart();
     } else if ((e.key === 'l' || e.key === 'L') && !e.ctrlKey && !e.metaKey && !e.altKey) {
       setLight(LIGHT_MOODS[(LIGHT_MOODS.indexOf(light) + 1) % LIGHT_MOODS.length]);
-      if (startShown) void showStart();
+      if (startShown) showStart();
     } else if ((e.key === 'w' || e.key === 'W') && !e.ctrlKey && !e.metaKey && !e.altKey) {
       setWeather(WEATHERS[(WEATHERS.indexOf(weather) + 1) % WEATHERS.length]);
-      if (startShown) void showStart();
+      if (startShown) showStart();
     }
   });
 
-  /** Offered once the usual picker did not lead to a rower. */
-  let offerAllDevices = false;
   const connectRower = (allDevices: boolean) => {
     silentShown = false;
     // requestDevice must run first, synchronously inside the tap, to get the user gesture.
@@ -297,78 +396,20 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
       void tablet.exit();
       if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
       offerAllDevices = true;
-      void showStart(err instanceof PickerCancelledError ? undefined : `Verbindung fehlgeschlagen. ${errorText(err)}${params.debug ? '' : ' Einzelheiten zeigt die App mit ?debug=1 in der Adresse.'}`);
+      showStart(err instanceof PickerCancelledError ? undefined : `Verbindung fehlgeschlagen. ${errorText(err)}${params.debug ? '' : ' Einzelheiten zeigt die App mit ?debug=1 in der Adresse.'}`);
     });
   };
 
-  // Runs in the background; only the start screen waits for it.
-  const bluetoothCheck = checkBluetoothSupport();
   void bluetoothCheck.then((support) => {
     if (support.ok) ble.log.add('browser', 'ok', 'Web Bluetooth ist verfügbar');
     else ble.log.add('browser', 'error', `Web Bluetooth ist nicht nutzbar: ${support.reason}`);
     ble.log.setStage('browser', support.ok ? 'ok' : 'failed');
   });
-  const showStart = async (message?: string) => {
-    const bluetooth = await bluetoothCheck;
-    startShown = true;
-    closeSources = undefined;
-    hud.showLive(false);
-    hud.showStart({
-      bluetooth,
-      message,
-      route: {
-        options: ROUTES,
-        selected: routeId,
-        onSelect: (id) => {
-          if (isRouteId(id) && id !== routeId) openRoute(id);
-        },
-      },
-      light: {
-        options: (['morning', 'noon', 'evening'] as const).map((id) => ({ id, label: LIGHT_LABELS[id] })),
-        selected: light,
-        onSelect: (id) => {
-          if (isLightMood(id)) setLight(id);
-        },
-      },
-      weather: {
-        options: WEATHERS.map((id) => ({ id, label: WEATHER_LABELS[id] })),
-        selected: weather,
-        onSelect: (id) => {
-          if (isWeather(id)) setWeather(id);
-        },
-      },
-      protocol: {
-        options: [{ id: 'auto', label: 'Automatisch', hint: AUTO_HINT }, ...PROTOCOLS.map((p) => ({ id: p.id, label: protocolLabel(p), hint: p.machines }))],
-        selected: protocol,
-        onSelect: (id) => {
-          if (!isProtocolChoice(id)) return;
-          protocol = id;
-          try {
-            localStorage.setItem(PROTOCOL_KEY, id);
-          } catch {
-            // Not remembered; the choice still applies now.
-          }
-        },
-      },
-      onBluetooth: () => connectRower(false),
-      onAllDevices: offerAllDevices || params.debug ? () => connectRower(true) : undefined,
-      onSimulation: () => startSimulation(true),
-      onSources: () => {
-        // No longer the start screen, so L and W leave the page alone.
-        startShown = false;
-        closeSources = () => void showStart(message);
-        hud.showSources(closeSources);
-      },
-    });
-  };
-
   if (params.at !== undefined) {
     smoother.reset(params.at, performance.now());
     hud.showLive(true);
   } else if (params.sim) {
     startSimulation(false);
-  } else {
-    void showStart();
   }
 
   // Frame loop. HUD text is refreshed a few times per second, the 3D world every frame.
@@ -377,6 +418,7 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
   let frames = 0;
   let fps = 0;
   let fpsSince = last;
+  let drawn = false;
   world.renderer.setAnimationLoop(() => {
     const now = performance.now();
     const dt = Math.min(0.1, (now - last) / 1000);
@@ -385,6 +427,11 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
     // Before drawing, because a new resolution clears the canvas.
     adaptToFrameRate(now);
     world.frame(dt * clock.scale, smoother.valueAt(now), strokeRate);
+    // The first picture takes longest; only after it the page answers a tap at once.
+    if (!drawn) {
+      drawn = true;
+      hud.setLoading('done');
+    }
 
     frames++;
     if (now - fpsSince >= 1000) {

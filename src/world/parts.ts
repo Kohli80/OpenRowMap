@@ -1,5 +1,6 @@
 import earcut from 'earcut';
 import * as THREE from 'three';
+import type { Steps } from '../breathe';
 import { minAreaRect } from '../route/footprint';
 import type { LoadedRoute } from '../route/route';
 import { PART_SURFACES, type BuildingPart, type PartSurface } from '../route/routeFormat';
@@ -261,7 +262,7 @@ export interface Parts {
 }
 
 /** Builds the detailed buildings as merged meshes, one per surface and tile. */
-export function buildParts(route: Pick<LoadedRoute, 'parts'>): Parts {
+export function* buildParts(route: Pick<LoadedRoute, 'parts'>): Steps<Parts> {
   const group = new THREE.Group();
   group.name = 'parts';
   if (route.parts.length === 0) return { group, triangles: 0 };
@@ -280,13 +281,25 @@ export function buildParts(route: Pick<LoadedRoute, 'parts'>): Parts {
     return t;
   };
   const parts = route.parts.filter((p) => !isBelfast(p));
+  yield;
   const bullets = findBullets(parts);
+  yield;
   const joined = new Set(bullets.flatMap((b) => b.parts));
   const lofts = findLofts(parts.filter((p) => !joined.has(p)));
   for (const l of lofts) for (const p of [...l.parts, ...l.fillers]) joined.add(p);
-  for (const b of bullets) appendBullet(b, tileOf(b.parts[0]).glass, tileOf(b.parts[0]).plain);
-  for (const l of lofts) appendLoft(l, tileOf(l.parts[0])[l.parts[0].surface], tileOf(l.parts[0]).plain);
-  for (const p of parts) if (!joined.has(p)) appendPart(p, tileOf(p)[p.surface], tileOf(p).plain);
+  yield;
+  for (const b of bullets) {
+    appendBullet(b, tileOf(b.parts[0]).glass, tileOf(b.parts[0]).plain);
+    yield;
+  }
+  for (const l of lofts) {
+    appendLoft(l, tileOf(l.parts[0])[l.parts[0].surface], tileOf(l.parts[0]).plain);
+    yield;
+  }
+  for (const p of parts) {
+    if (!joined.has(p)) appendPart(p, tileOf(p)[p.surface], tileOf(p).plain);
+    yield;
+  }
   let triangles = 0;
   if (parts.length < route.parts.length) {
     const ship = buildBelfast();
@@ -295,6 +308,7 @@ export function buildParts(route: Pick<LoadedRoute, 'parts'>): Parts {
   }
   for (const [key, t] of tiles) {
     for (const kind of PART_SURFACES) {
+      yield;
       if (t[kind].indices.length === 0) continue;
       const mesh = new THREE.Mesh(t[kind].geometry(kind !== 'plain', SURFACE.stone), materials[kind]);
       mesh.matrixAutoUpdate = false;

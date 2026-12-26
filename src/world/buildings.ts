@@ -1,5 +1,6 @@
 import earcut from 'earcut';
 import * as THREE from 'three';
+import type { Steps } from '../breathe';
 import type { LoadedRoute } from '../route/route';
 import { minAreaRect } from '../route/footprint';
 import { BUILDING_KINDS, type Building } from '../route/routeFormat';
@@ -271,7 +272,7 @@ export function spansCliff(b: Building, heightAt: (x: number, z: number) => numb
  * Builds merged wall and roof meshes per terrain chunk. Roofs use the chunk's terrain
  * material, so they show the orthophoto (and switch to detail imagery with the ground).
  */
-export function buildBuildings(route: LoadedRoute, terrain: Terrain): THREE.Group {
+export function* buildBuildings(route: LoadedRoute, terrain: Terrain): Steps<THREE.Group> {
   const group = new THREE.Group();
   group.name = 'buildings';
   if (route.buildings.length === 0) return group;
@@ -286,8 +287,9 @@ export function buildBuildings(route: LoadedRoute, terrain: Terrain): THREE.Grou
     path.push([p.x, p.z]);
   }
   const fromPath = (x: number, z: number) => path.reduce((d, p) => Math.min(d, Math.hypot(p[0] - x, p[1] - z)), Infinity);
-  route.buildings.forEach((b) => {
-    if (spansCliff(b, terrain.heightAt)) return;
+  for (const b of route.buildings) {
+    yield;
+    if (spansCliff(b, terrain.heightAt)) continue;
     const outer = b.rings[0];
     let cx = 0;
     let cz = 0;
@@ -311,11 +313,12 @@ export function buildBuildings(route: LoadedRoute, terrain: Terrain): THREE.Grou
       appendRoofDetails(b, roofParts.get(key)!, wallPaint(b));
       if (away < WALL_DETAIL_RANGE) appendWallDetails(b, roofParts.get(key)!, wallPaint(b), fromPath);
     }
-  });
+  }
 
   const detailMaterial = new THREE.MeshLambertMaterial({ vertexColors: true });
   addSurfaces(detailMaterial);
   for (const m of roofParts.values()) {
+    yield;
     if (m.indices.length === 0) continue;
     const mesh = new THREE.Mesh(m.geometry(false, SURFACE.plaster), detailMaterial);
     mesh.name = 'roof details';
@@ -323,6 +326,7 @@ export function buildBuildings(route: LoadedRoute, terrain: Terrain): THREE.Grou
   }
   const wallMaterial = createFacadeMaterial();
   for (const chunk of terrain.chunks) {
+    yield;
     const a = byChunk.get(chunk.key);
     if (!a) continue;
 

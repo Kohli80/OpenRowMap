@@ -34,6 +34,7 @@ import { buildSigns } from './signs';
 import { buildWheels } from './wheel';
 import { buildTrees, setTreePictures } from './trees';
 import { warmUp } from './warmUp';
+import { breathe, inPieces } from '../breathe';
 import { MirroredBuildings } from './mirrored';
 import { buildWater } from './water';
 import { decodeWaves, type WaveTables } from './waveTables';
@@ -172,38 +173,54 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
     console.warn(err);
     return null;
   });
-  const terrain = buildTerrain(route, baseTexture);
+  // The start screen is open while the world is built, so the work comes in pieces (breathe.ts).
+  await breathe();
+  const terrain = await inPieces(buildTerrain(route, baseTexture));
+  await breathe();
   if (fjord) setLandShade(route.heights, route.meta.terrain.width, route.meta.terrain.height, route.meta.terrain.cellSize, route.meta.terrain.minX, route.meta.terrain.minZ);
   scene.add(terrain.group);
-  const buildings = buildBuildings(route, terrain);
+  await breathe();
+  const buildings = await inPieces(buildBuildings(route, terrain));
   scene.add(buildings);
+  await breathe();
   scene.add(buildCrossings(route, terrain.heightAt));
-  const parts = buildParts(route);
+  await breathe();
+  const parts = await inPieces(buildParts(route));
   scene.add(parts.group);
+  await breathe();
   const mirroredBuildings = new MirroredBuildings([buildings, parts.group]);
   const signs = buildSigns(route);
   if (signs) scene.add(signs);
   const wheels = buildWheels(route);
   if (wheels) scene.add(wheels);
-  const landmarks = buildLandmarks(route);
+  await breathe();
+  const landmarks = await inPieces(buildLandmarks(route));
   scene.add(landmarks.group);
+  await breathe();
   const trees = buildTrees(route, terrain.heightAt, quality.treeRange, (file) => fetchBinary(options.dir + file));
   scene.add(trees.group);
+  await breathe();
   const streamer = new OrthoStreamer(options.dir, route.meta.ortho, terrain.chunks, renderer, terrain.setPicture, quality.detailTextures);
   const water = buildWater(route, quality.reflection, await waveTables);
   scene.add(water.mesh);
+  await breathe();
   // In a city, walls instead of stones and reeds.
   const quay = route.meta.banks?.kind === 'quay' ? route.meta.banks : undefined;
   const bank = quay ? undefined : buildBank(route, terrain.heightAt);
   if (bank) scene.add(bank.group);
   if (quay) scene.add(buildQuay(route, quay.top, terrain.heightAt), buildPromenade(promenades(route.water, 0.3), quay.top));
+  await breathe();
   const traffic = buildBridgeTraffic(route.crossings, !!quay, quay ? promenades(route.water, 3) : [], quay?.top, route.streets);
+  await breathe();
   scene.add(buildStreets(route.streets, terrain.heightAt, bridgeRoads(route.crossings)));
   scene.add(traffic.group);
+  await breathe();
   const boat = buildBoat(await rowerModel);
   scene.add(boat.group);
+  await breathe();
   const ships = buildShips(route);
   const birds = buildBirds(route);
+  await breathe();
   const asphalt = asphaltAt(route.streets);
   const cyclists = buildCyclists(route.cyclePaths, (x, z) => {
     const ground = terrain.heightAt(x, z);
@@ -212,8 +229,10 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
     return road !== undefined && road > ground && road < ground + 1 ? road : ground;
   });
   const animals = buildAnimals(route, quay ? promenades(route.water, 4.6) : route.cyclePaths, quay ? () => quay.top : terrain.heightAt);
+  await breathe();
   const falls = buildFalls(route, terrain.heightAt);
   scene.add(falls.group, ships.group, birds.group, cyclists.group, animals.group);
+  await breathe();
   for (const g of [boat.group, ships.group]) {
     g.traverse((o) => {
       if (o instanceof THREE.Mesh) o.castShadow = o.receiveShadow = true;
@@ -221,8 +240,10 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
   }
 
   for (const o of scene.children) if (['terrain', 'buildings', 'crossings', 'parts', 'landmarks', 'quay'].includes(o.name)) castShade(o);
+  await breathe();
   const shade = buildShade(renderer, scene, trees.crowns, Math.floor(route.path.poseAt(0).y), quality.shadePixels);
 
+  await breathe();
   await Promise.all([surfaces, treePictures]);
 
   const camera = new THREE.PerspectiveCamera(55, 1, 0.5, fjord ? FJORD_FAR : FAR);

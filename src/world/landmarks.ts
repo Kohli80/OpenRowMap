@@ -1,5 +1,6 @@
 import earcut from 'earcut';
 import * as THREE from 'three';
+import type { Steps } from '../breathe';
 import type { LoadedRoute } from '../route/route';
 import { minAreaRect, type Rect } from '../route/footprint';
 import type { Landmark, Tower } from '../route/routeFormat';
@@ -342,13 +343,14 @@ export function appendLandmark(l: Landmark, opaque: Mesher, glass: Mesher, glow:
  * Builds all landmarks into five merged meshes: opaque (Lambert), walls with windows, church walls, glass (Phong with a sky
  * highlight) and the glowing AEC facade, whose colour changes slowly over time.
  */
-export function buildLandmarks(route: LoadedRoute): Landmarks {
+export function* buildLandmarks(route: LoadedRoute): Steps<Landmarks> {
   const group = new THREE.Group();
   group.name = 'landmarks';
   const kinds = ['opaque', 'glass', 'windows', 'arches', 'glow', 'detail'] as const;
   type Tile = Record<(typeof kinds)[number], Mesher>;
   const tiles = new Map<string, Tile>();
   for (const l of route.landmarks) {
+    yield;
     const [x, z] = l.rings[0][0];
     const key = `${Math.floor(x / TILE)}_${Math.floor(z / TILE)}`;
     let t = tiles.get(key);
@@ -378,6 +380,7 @@ export function buildLandmarks(route: LoadedRoute): Landmarks {
   const details: THREE.Mesh[] = [];
   for (const t of tiles.values()) {
     for (const kind of kinds) {
+      yield;
       if (t[kind].indices.length === 0) continue;
       const mesh = new THREE.Mesh(t[kind].geometry(kind !== 'opaque' && kind !== 'detail', SURFACE.plaster), materials[kind]);
       mesh.matrixAutoUpdate = false;

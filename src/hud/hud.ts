@@ -25,7 +25,8 @@ export interface Choice {
 }
 
 export interface StartOptions {
-  bluetooth: BluetoothSupport;
+  /** Undefined while the check is still running. */
+  bluetooth: BluetoothSupport | undefined;
   onBluetooth(): void;
   onSimulation(): void;
   /** Connect with a picker that shows every Bluetooth device; the button appears only when given. */
@@ -117,6 +118,15 @@ function choiceMenu(label: string, key: string, { options, selected, onSelect }:
   return box;
 }
 
+/** State of the route behind the start screen. */
+export type Loading = 'loading' | 'failed' | 'done';
+
+const START_TEXT: Record<Loading, string> = {
+  loading: 'Strecke wird geladen …',
+  failed: 'Die Strecke konnte nicht geladen werden. Lade die Seite neu oder wähle eine andere.',
+  done: 'Verbinde dein Rudergerät oder starte eine Simulation.',
+};
+
 /** Heads-up display: live metrics, route progress, connection state, notices and the finish screen. */
 export class Hud {
   private readonly routeName = el('span', 'hud-name');
@@ -132,6 +142,9 @@ export class Hud {
   private readonly attribution = el('div', 'hud-attribution');
   private readonly overlay = el('div', 'hud-overlay');
   private readonly live = el('div', 'hud-live');
+  private loading: Loading = 'done';
+  /** Brings the start screen in line with `loading`, while it is open. */
+  private refreshStart: (() => void) | undefined;
 
   constructor(root: HTMLElement) {
     root.replaceChildren();
@@ -187,26 +200,37 @@ export class Hud {
     this.connection.textContent = detail ? `${CONNECTION_TEXT[state]} ${detail}` : CONNECTION_TEXT[state];
   }
 
+  /** A ride can start only when the route is there; the choices on the start screen work before. */
+  setLoading(state: Loading): void {
+    this.loading = state;
+    this.refreshStart?.();
+  }
+
   showStart(o: StartOptions): void {
     const card = el('div', 'hud-card');
     card.dataset.screen = 'start';
-    card.append(el('h1', undefined, this.routeName.textContent ?? ''), el('p', undefined, 'Verbinde dein Rudergerät oder starte eine Simulation.'));
+    const status = el('p');
+    status.setAttribute('role', 'status');
+    card.append(el('h1', undefined, this.routeName.textContent ?? ''), status);
+    if (o.route) card.append(choiceRow('Strecke', 'route', o.route));
     const actions = el('div', 'hud-actions');
     const bt = button('Rudergerät verbinden', o.onBluetooth);
-    bt.disabled = !o.bluetooth.ok;
-    actions.append(bt, button('Simulation starten', o.onSimulation, true));
+    const sim = button('Simulation starten', o.onSimulation, true);
+    const rides = o.bluetooth?.ok ? [bt, sim] : [sim];
+    bt.disabled = true;
+    actions.append(bt, sim);
     card.append(actions);
     if (o.message) card.append(el('p', 'warn', o.message));
-    if (o.onAllDevices && o.bluetooth.ok) {
+    if (o.onAllDevices && o.bluetooth?.ok) {
       const all = button('Nicht in der Liste? Alle Bluetooth-Geräte zeigen', o.onAllDevices, true);
       all.classList.add('small');
+      rides.push(all);
       card.append(all);
     }
     if (o.protocol) card.append(choiceMenu('Protokoll', 'protocol', o.protocol));
-    if (o.route) card.append(choiceRow('Strecke', 'route', o.route));
     if (o.light) card.append(choiceRow('Licht', 'light', o.light));
     if (o.weather) card.append(choiceRow('Wetter', 'weather', o.weather));
-    if (!o.bluetooth.ok) {
+    if (o.bluetooth && !o.bluetooth.ok) {
       const p = el('p', 'warn', BLUETOOTH_PROBLEM[o.bluetooth.reason]);
       p.dataset.notice = 'unsupported';
       card.append(p);
@@ -218,6 +242,12 @@ export class Hud {
       card.append(sources);
     }
     this.showOverlay(card, true);
+    this.refreshStart = () => {
+      status.textContent = START_TEXT[this.loading];
+      status.classList.toggle('warn', this.loading === 'failed');
+      for (const b of rides) b.disabled = this.loading !== 'done';
+    };
+    this.refreshStart();
   }
 
   /** The list of all sources and licences. */
@@ -267,6 +297,7 @@ export class Hud {
   }
 
   private showOverlay(card: HTMLElement, dim: boolean): void {
+    this.refreshStart = undefined;
     this.overlay.className = dim ? 'hud-overlay dim' : 'hud-overlay';
     this.overlay.replaceChildren(card);
     this.overlay.hidden = false;
