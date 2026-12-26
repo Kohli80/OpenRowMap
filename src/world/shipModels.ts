@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { Mesher, type Ring, type Vec3 } from './mesher';
+import { staffAt, type FlagStaff } from './shipFlag';
 import { SURFACE } from './surfaces';
 
 // Models of the ships on the river, after photographs of motor barges, excursion ships and sport boats: waterline at
@@ -249,15 +250,17 @@ export class Fitter {
     this.box(z, 0.3, 0.3, y, y + 0.16, WHITE);
     this.m.beam([-wide / 2, y + 0.23, z - 0.12], [wide / 2, y + 0.23, z + 0.12], 0.12, C(0xe4e6e4));
   }
-  /** Flag of Austria on a leaning staff at the stern. */
-  flag(z: number, y: number, size: number): void {
-    this.m.beam([0, y, z], [0, y + 2.6 * size, z - 0.6 * size], 0.06, WHITE);
-    for (const [k, c] of [C(0xb8242a), WHITE, C(0xb8242a)].entries()) {
-      const [top, bottom] = [y + (2.5 - k * 0.3) * size, y + (2.2 - k * 0.3) * size];
-      for (const s of [-1, 1]) this.m.face([[s * 0.01, bottom, z - 0.6 * size], [s * 0.01, bottom - 0.12, z - 2 * size], [s * 0.01, top - 0.12, z - 2 * size], [s * 0.01, top, z - 0.6 * size]], [s, 0, 0], c);
-    }
+  /** Leaning staff for the flag at the stern; the flag itself moves (shipFlag.ts). */
+  staff(staff: FlagStaff): void {
+    this.m.beam(staffAt(staff, 0), staffAt(staff, 1), 0.06, WHITE);
   }
 }
+
+/** Where ships of a length carry their flag; the foot of the staff stands a little in the deck. */
+export const STERN_FLAG = {
+  barge: (L: number): FlagStaff => ({ y: 1.85, z: -L / 2 + 0.6, size: 1.1 }),
+  cruiser: (L: number): FlagStaff => ({ y: 1.22, z: -L / 2 + 0.5, size: 1.1 }),
+};
 
 /** Motor barge: long hold under low hatch covers, house and wheelhouse aft, car and dinghy on the roof. */
 export function appendBarge(m: Mesher, L: number, B: number): void {
@@ -347,7 +350,7 @@ export function appendBarge(m: Mesher, L: number, B: number): void {
   f.pole(0, front - 2.4, 1.9, 6.4, 0.09, WHITE);
   m.beam([0, 2.6, front - 2.4], [0, 5, front - 5.8], 0.12, WHITE);
   m.beam([0, 6.2, front - 2.4], [0, 5, front - 5.8], 0.04, STEEL);
-  f.flag(-h + 0.6, 1.9, 1.1);
+  f.staff(STERN_FLAG.barge(L));
   // Name on the house, lifebuoys on the wheelhouse, side lights, radar, searchlight and horn.
   f.name('DONAU', B * 0.41 + 0.03, 1.85, house + 1.2, 0.5, C(0x22364f));
   for (const s of [-1, 1]) f.buoy(s * (B * 0.25 + 0.01), 4.5, bridge - 1, s, 0.3);
@@ -412,11 +415,13 @@ export function appendCruiser(m: Mesher, L: number, B: number, low = false): voi
   const main = -h + L * 0.44;
   const [mainL, mainW] = [L * 0.74, B * 0.86];
   f.cabin(main, mainL, mainW, 1.25, 3.85, WHITE, C(0xb79d78), 1.4, 0);
-  f.panes(main - mainL / 2 + 1, main + mainL / 2 - 2.4, 13, 0.28, mainW, 1.95, 3.35);
+  // The panes end before the door, and the door before the leaning front.
+  const [p0, p1] = [main - mainL / 2 + 1, main + mainL / 2 - 3];
+  f.panes(p0, p1, 13, 0.28, mainW, 1.95, 3.35);
   f.front(main + mainL / 2 - 0.4, 1, mainW * 0.78, 5, 1.95, 3.35, 0.75);
   f.front(main - mainL / 2, -1, mainW * 0.7, 4, 1.6, 3.4);
   // A coloured line below the upper deck, whose floor reaches over the panes.
-  f.cabin(main, mainL - 1, mainW + 0.5, 3.85, 4.03, C(0x1d4066), C(0xb79d78));
+  f.cabin(main - 0.375, mainL - 0.25, mainW + 0.5, 3.85, 4.03, C(0x1d4066), C(0xb79d78));
   const up = main - 1.8;
   const [upL, upW] = [L * 0.54, B * 0.76];
   // The sun deck: on the upper saloon, or without one on the lower.
@@ -425,14 +430,17 @@ export function appendCruiser(m: Mesher, L: number, B: number, low = false): voi
     f.cabin(up, upL, upW, 4.03, 6.15, WHITE, WHITE, 0.8, 0);
     f.panes(up - upL / 2 + 0.8, up + upL / 2 - 1.4, 10, 0.28, upW, 4.6, 5.7);
     f.front(up + upL / 2 - 0.22, 1, upW * 0.78, 4, 4.6, 5.7, 0.42);
+    f.front(up - upL / 2, -1, upW * 0.78, 4, 4.15, 5.75);
     f.cabin(up, upL + 0.8, upW + 0.6, 6.15, 6.3, WHITE, C(0xb79d78));
   }
   // Wheelhouse in front of the upper saloon, with wings of the roof.
   const bridge = up + upL / 2 + 1.9;
   const sunk = low ? 0.75 : 0;
   f.cabin(bridge, 2.9, B * 0.42, 4.03, 6.35 - sunk, WHITE, WHITE, 0.5, 0);
-  f.panes(bridge - 1.2, bridge + 0.9, 2, 0.16, B * 0.42, 5 - sunk, 6.05 - sunk);
-  f.front(bridge + 1.32, 1, B * 0.35, 3, 5 - sunk, 6.05 - sunk, 0.26);
+  /** The leaning front of the wheelhouse at a height. */
+  const screen = (y: number) => bridge + 1.45 - (0.5 * (y - 4.03)) / (2.32 - sunk);
+  f.panes(bridge - 1, bridge + (low ? 0.5 : 0.58), 2, 0.16, B * 0.42, 5 - sunk, 6.05 - sunk);
+  f.front(screen(5 - sunk), 1, B * 0.31, 3, 5 - sunk, 6.05 - sunk, screen(5 - sunk) - screen(6.05 - sunk));
   f.cabin(bridge, 3.5, B * 0.5, 6.35 - sunk, 6.5 - sunk, WHITE, WHITE);
   if (low) {
     // The mast is folded down.
@@ -444,12 +452,20 @@ export function appendCruiser(m: Mesher, L: number, B: number, low = false): voi
   }
   // Ribs and drip edges break up the long sides; doors, portholes in the hull, a rubbing strake.
   for (const s of [-1, 1]) {
-    f.box(main, mainL - 1, 0.05, 1.62, 1.68, C(0xc9c6bd), s * (mainW / 2 + 0.01));
-    if (!low) f.box(up, upL - 0.6, 0.05, 4.32, 4.37, C(0xc9c6bd), s * (upW / 2 + 0.01));
-    const pts = Array.from({ length: 20 }, (_, i) => 0.02 + i * 0.05).map((t): Vec3 => [s * (halfBeam(hull, t) + 0.02), hull.deck(t) - 0.06, (t - 0.5) * L]);
-    for (let i = 0; i + 1 < pts.length; i++) m.beam(pts[i], pts[i + 1], 0.13, C(0x3a3f44));
+    f.box(main - 1.1, mainL - 3.3, 0.05, 1.62, 1.68, C(0xc9c6bd), s * (mainW / 2 + 0.01));
+    if (!low) f.box(up - 0.1, upL - 1.2, 0.05, 4.32, 4.37, C(0xc9c6bd), s * (upW / 2 + 0.01));
   }
-  f.door(mainW / 2, main + mainL / 2 - 1.75, 1.3, C(0x1d4066));
+  // The strake bends where the hull does and goes round bow and stern.
+  const strake = (t: number, s: number): Vec3 => [s * (halfBeam(hull, t) + 0.02), hull.deck(t) - 0.06, (t - 0.5) * L];
+  const around = [...STATION_LIST.map((t) => strake(t, 1)), ...[...STATION_LIST].reverse().map((t) => strake(t, -1))];
+  around.forEach((p, i) => {
+    // A little longer than its piece, so that no gap opens on the outside of a bend.
+    const q = around[(i + 1) % around.length];
+    const more = 0.03 / Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]);
+    const at = (k: number): Vec3 => [p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k, p[2] + (q[2] - p[2]) * k];
+    m.beam(at(-more), at(1 + more), 0.13, C(0x3a3f44));
+  });
+  f.door(mainW / 2, main + mainL / 2 - 2.25, 1.3, C(0x1d4066));
   for (let i = 0; i < 9; i++) {
     const t = 0.16 + i * 0.062;
     f.discs(halfBeam(hull, t), 0.93, (t - 0.5) * L, 0.17, 0.12, FRAME, GLASS, 0.03);
@@ -457,16 +473,32 @@ export function appendCruiser(m: Mesher, L: number, B: number, low = false): voi
   // Sun deck: railing, awning on posts, benches, funnel.
   const [a, b] = [up - upL / 2, up + upL / 2];
   const w = upW / 2 + 0.15;
-  f.rail([[w, sun, b], [w, sun, a], [-w, sun, a], [-w, sun, b], [w, sun, b]], 1.05, 1.9);
-  if (!low) {
+  if (low) f.rail([[w, sun, b], [w, sun, a], [-w, sun, a], [-w, sun, b], [w, sun, b]], 1.05, 1.9);
+  else {
+    // Open at the back for the stairs from the terrace behind the upper saloon, which has its own railing.
+    const [half, foot, head] = [0.42, a - 2.1, a - 0.36];
+    f.rail([[half, sun, a], [w, sun, a], [w, sun, b], [-w, sun, b], [-w, sun, a], [-half, sun, a]], 1.05, 1.9);
+    for (const s of [-1, 1]) {
+      const x = s * half;
+      m.beam([x, 4.03, foot], [x, sun - 0.02, head], 0.09, STEEL);
+      m.beam([x, 5, foot], [x, sun + 1.05, head], 0.05, STEEL);
+      m.beam([x, 4.03, foot], [x, 5, foot], 0.05, STEEL);
+      m.beam([x, sun + 1.05, head], [x, sun + 1.05, a], 0.05, STEEL);
+    }
+    for (let i = 1; i < 10; i++) f.box(foot + ((head - foot) * i) / 10, 0.2, half * 2, 4.01 + ((sun - 4.03) * i) / 10, 4.05 + ((sun - 4.03) * i) / 10, C(0x8a5f3c));
+    const [edge, end] = [mainW / 2 + 0.13, main - mainL / 2 - 0.13];
+    f.rail([[edge, 4.03, a + 0.4], [edge, 4.03, end + 0.45], [edge - 0.45, 4.03, end], [0.45 - edge, 4.03, end], [-edge, 4.03, end + 0.45], [-edge, 4.03, a + 0.4]], 1, 1.5);
     const shade = a + upL * 0.27;
-    for (const s of [-1, 1]) for (const d of [-0.22, 0, 0.22]) f.pole(s * (w - 0.35), shade + d * upL, 6.3, 7.95, 0.045, WHITE);
-    for (const s of [-1, 1]) m.face([[s * w, 7.9, shade - upL * 0.24], [s * w, 7.9, shade + upL * 0.24], [0, 8.2, shade + upL * 0.24], [0, 8.2, shade - upL * 0.24]], [s * 0.1, 1, 0], C(0xe7dfce));
-    m.face([[-w, 7.88, shade - upL * 0.24], [w, 7.88, shade - upL * 0.24], [w, 7.88, shade + upL * 0.24], [-w, 7.88, shade + upL * 0.24]], [0, -1, 0], new THREE.Color(2.6, 2.4, 2.1)); // the sun shines through the cloth
+    for (const s of [-1, 1]) for (const d of [-0.22, 0, 0.22]) f.pole(s * (w - 0.35), shade + d * upL, 6.3, 8.16, 0.045, WHITE);
+    // High enough for the people below it. The cloth has an underside, brighter than white: the sun shines through.
+    for (const [y, up, c] of [[0, 1, C(0xe7dfce)], [-0.02, -1, new THREE.Color(2.6, 2.4, 2.1)]] as const) for (const s of [-1, 1]) {
+      m.face([[s * w, 8.17 + y, shade - upL * 0.24], [s * w, 8.17 + y, shade + upL * 0.24], [0, 8.42 + y, shade + upL * 0.24], [0, 8.42 + y, shade - upL * 0.24]], [s * 0.1 * up, up, 0], c);
+    }
   }
   for (let i = 0; i < 7; i++) for (const s of [-1, 1]) {
     f.box(a + 1.5 + i * 3, 0.5, 1.7, sun + 0.38, sun + 0.45, C(0x8a5f3c), s * 1.6);
     f.box(a + 1.28 + i * 3, 0.06, 1.7, sun + 0.45, sun + 0.85, C(0x8a5f3c), s * 1.6);
+    for (const d of [-0.7, 0.7]) for (const e of [-0.2, 0.2]) f.box(a + 1.5 + i * 3 + e, 0.05, 0.05, sun - 0.01, sun + 0.38, DARK, s * 1.6 + d);
   }
   f.cabin(b - 3.2, 1.5, 1.1, sun, sun + (low ? 1 : 1.6), C(0x1d4066), DARK, 0, 0.4);
   // Passengers on the benches, at the railing and on the foredeck.
@@ -482,24 +514,28 @@ export function appendCruiser(m: Mesher, L: number, B: number, low = false): voi
   for (const [s, t] of [[-1, 0.86], [1, 0.9], [1, 0.87]]) board(s * (halfBeam(hull, t) - 0.45), hull.deck(t), (t - 0.5) * L, s * 1.1, false);
   // Open foredeck with railing, lifebuoys, flag.
   const edge = (t: number, s: number): [number, number, number] => [s * (halfBeam(hull, t) - 0.12), hull.deck(t), (t - 0.5) * L];
-  for (const s of [-1, 1]) f.rail([0.8, 0.86, 0.91, 0.95, 0.98, 0.995].map((t) => edge(t, s)), 1, 1.3);
+  const [fore, aft] = [[0.8, 0.86, 0.91, 0.95, 0.98, 0.995], [0.1, 0.05, 0.025, 0.004]];
+  for (const ts of [fore, aft]) f.rail([...ts.map((t) => edge(t, 1)), ...[...ts].reverse().map((t) => edge(t, -1))], 1, 1.3);
   for (const s of [-1, 1]) for (const z of [a + 4, b - 5]) {
     const x = s * (w + 0.08);
     f.buoy(x, sun + 0.55, z, s);
   }
-  f.flag(-h + 0.5, 1.4, 1.1);
+  f.staff(STERN_FLAG.cruiser(L));
   // Name boards on the railing, side lights, radar, searchlight, horn, wipers.
   f.box(b - 7.6, 3.4, 0.05, sun + 0.22, sun + 0.88, C(0x1d4066), w + 0.06);
   f.box(b - 7.6, 3.4, 0.05, sun + 0.22, sun + 0.88, C(0x1d4066), -(w + 0.06));
   f.name(low ? 'THAMES' : 'LINZ', w + 0.1, sun + 0.34, b - 7.6, 0.42, WHITE);
   const top = 6.5 - sunk;
-  f.sideLights(B * 0.25 - 0.12, top, bridge + 1.35, 0.2);
+  f.sideLights(B * 0.25 - 0.12, top, bridge + 0.95, 0.2);
   if (!low) {
     f.radar(6.95, bridge + 0.2, 1.5);
     f.pole(0, bridge + 0.2, top, 6.95, 0.05, WHITE);
     for (const x of [-0.8, 0.8]) f.box(bridge + 1.4, 0.2, 0.2, top, top + 0.24, DARK, x);
-    // Pennants from the mast to the bow.
-    const [from, to] = [[8.1, bridge - 0.5], [hull.deck(0.985) + 1.1, h - 0.6]];
+    // Pennants from the mast to a staff at the bow.
+    const [stem, foredeck] = [h - 0.6, hull.deck(0.985)];
+    f.pole(0, stem, foredeck - 0.05, foredeck + 1.9, 0.04, WHITE);
+    m.lathe(0, stem, foredeck + 1.9, [[0, 0], [0.05, 0.06], [0.1, 0]], 8, C(0xd8b65a), 0, true);
+    const [from, to] = [[8.1, bridge - 0.5], [foredeck + 1.8, stem]];
     for (let i = 0; i < 16; i++) {
       const at = (t: number): Vec3 => [0, from[0] + (to[0] - from[0]) * t - 0.7 * Math.sin(Math.PI * t), from[1] + (to[1] - from[1]) * t];
       const [p, q] = [at(i / 16), at((i + 1) / 16)];
@@ -509,9 +545,8 @@ export function appendCruiser(m: Mesher, L: number, B: number, low = false): voi
       for (const s of [-1, 1]) m.face([[s * 0.012, p[1], p[2]], [s * 0.012, p[1] + (q[1] - p[1]) * 0.7, p[2] + (q[2] - p[2]) * 0.7], [s * 0.012, p[1] - 0.42, p[2] + 0.16]], [s, 0, 0], c);
     }
   }
-  for (const x of [-0.6, 0.6]) m.beam([x, 5 - sunk, bridge + 1.4], [x + 0.25, 5.75 - sunk, bridge + 1.24], 0.025, DARK);
+  for (const x of [-0.6, 0.6]) m.beam([x, 5 - sunk, screen(5 - sunk) + 0.05], [x + 0.25, 5.75 - sunk, screen(5.75 - sunk) + 0.05], 0.025, DARK);
   // Curtains and table lamps give the saloon some depth behind its panes.
-  const [p0, p1] = [main - mainL / 2 + 1, main + mainL / 2 - 2.4];
   for (const s of [-1, 1]) for (let i = 0; i < 13; i++) {
     const [z, half] = [p0 + ((p1 - p0) * (i + 0.5)) / 13, (p1 - p0) / 26 - 0.14];
     const x = s * (mainW / 2 + 0.032);
@@ -534,16 +569,28 @@ export function appendCruiser(m: Mesher, L: number, B: number, low = false): voi
   }
   for (let i = 0; i < 4; i++) f.box(b - 3.2 - 0.76, 0.02, 0.8, sun + 0.15 + i * 0.16, sun + 0.21 + i * 0.16, DARK);
   // Fenders and ropes ready for the landing stage, bollards and windlass on the foredeck.
-  for (const t of [0.12, 0.34, 0.56, 0.72]) for (const s of [-1, 1]) {
+  for (const t of [0.12, 0.315, 0.563, 0.72]) for (const s of [-1, 1]) {
     const x = s * (halfBeam(hull, t) + 0.1);
     m.lathe(x, (t - 0.5) * L, hull.deck(t) - 0.72, [[0, 0], [0.06, 0.1], [0.5, 0.1], [0.56, 0]], 8, C(0x20303f), 0, true);
     m.beam([x, hull.deck(t) - 0.18, (t - 0.5) * L], [x - s * 0.12, hull.deck(t) + 0.04, (t - 0.5) * L], 0.025, C(0xd8d2c0));
   }
   for (const s of [-1, 1]) {
-    for (const d of [-0.2, 0.2]) f.pole(s * (halfBeam(hull, 0.93) - 0.45), 0.43 * L + d, hull.deck(0.93), hull.deck(0.93) + 0.36, 0.08, DARK);
-    f.coil(s * 0.8, hull.deck(0.945), 0.445 * L, 0.26);
+    for (const d of [-0.2, 0.2]) f.pole(s * (halfBeam(hull, 0.93) - 0.45), 0.43 * L + d, hull.deck(0.93) - 0.05, hull.deck(0.93) + 0.36, 0.08, DARK);
+    f.coil(s * 0.8, hull.deck(0.945) - 0.03, 0.445 * L, 0.26);
   }
-  f.box(0.462 * L, 0.6, 0.8, hull.deck(0.962), hull.deck(0.962) + 0.45, C(0x4a5a52));
+  // Windlass: two cheeks with a drum between them and a warping head on each side.
+  const [winch, floor] = [0.462 * L, hull.deck(0.962)];
+  f.box(winch, 0.7, 0.9, floor - 0.06, floor + 0.08, C(0x4a5a52));
+  for (const s of [-1, 1]) f.box(winch, 0.4, 0.08, floor + 0.08, floor + 0.5, C(0x4a5a52), s * 0.3);
+  for (const [r, x] of [[0.09, 0.62], [0.15, 0.26], [0.14, 0.6]] as const) {
+    const ring = Array.from({ length: 11 }, (_, i): [number, number] => [floor + 0.34 + r * Math.sin((i / 5) * Math.PI), winch + r * Math.cos((i / 5) * Math.PI)]);
+    const from = r === 0.14 ? 0.48 : 0;
+    for (const s of [-1, 1]) {
+      for (let i = 0; i < 10; i++) m.face([[s * from, ...ring[i]], [s * x, ...ring[i]], [s * x, ...ring[i + 1]], [s * from, ...ring[i + 1]]], [0, ring[i][0] + ring[i + 1][0] - 2 * floor - 0.68, ring[i][1] + ring[i + 1][1] - 2 * winch], r === 0.15 ? C(0xb8a47c) : DARK);
+      m.face(ring.slice(0, 10).map((p): Vec3 => [s * x, ...p]), [s, 0, 0], DARK);
+      if (from) m.face(ring.slice(0, 10).map((p): Vec3 => [s * from, ...p]), [-s, 0, 0], DARK);
+    }
+  }
 }
 
 /** Sport boat: flared white hull with a blue line, raked windscreen, seats, outboard engine, two people. */

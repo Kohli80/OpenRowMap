@@ -6,7 +6,8 @@ import { Mesher } from './mesher';
 import { CURRENT } from './ripples';
 import { SURFACE, addSurfaces } from './surfaces';
 import { LINER_LOOKS, appendCatamaran, appendCoaster, appendFerry, appendLiner, appendRib } from './fjordShips';
-import { appendBarge, appendCruiser, appendMotorboat } from './shipModels';
+import { buildFlag, type Flag } from './shipFlag';
+import { STERN_FLAG, appendBarge, appendCruiser, appendMotorboat } from './shipModels';
 
 // Ships on the river (improve-water-sky-and-life). Each kind keeps its own lane beside the rowing path, so
 // ships never overlap the boat or each other. No bridge pier stands within PIER_CLEARANCE (25 m) of the
@@ -282,6 +283,7 @@ export function buildShips(route: LoadedRoute): Ships {
   group.name = 'ships';
   const types = routeShips(route.meta.ships);
   const meshes = new Map<ShipKind, THREE.Mesh>();
+  const flags = new Map<ShipKind, Flag>();
   const models = new Map<ShipKind | 'explorer', THREE.Mesh>();
   const build = (kind: ShipKind | 'explorer') => {
     const known = models.get(kind)?.clone();
@@ -293,6 +295,11 @@ export function buildShips(route: LoadedRoute): Ships {
     const material = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 40, specular: 0x2a2d30 });
     addSurfaces(material, true, WEAR[like]);
     const mesh = new THREE.Mesh(shipModel(kind, types[like]?.low).geometry(false, SURFACE.steel, true), material);
+    if (kind === 'barge' || kind === 'cruiser') {
+      const flag = buildFlag(STERN_FLAG[kind](SHIP_TYPES[kind].length), material);
+      flags.set(kind, flag);
+      mesh.add(flag.mesh);
+    }
     models.set(kind, mesh);
     group.add(mesh);
     return mesh;
@@ -324,6 +331,7 @@ export function buildShips(route: LoadedRoute): Ships {
       for (const s of ships) {
         const mesh = meshes.get(s.kind)!;
         mesh.visible = true;
+        flags.get(s.kind)?.update(time);
         const small = s.kind === 'motorboat' || s.kind === 'rib';
         mesh.position.set(s.x, s.y + (small ? 0.05 * Math.sin(time * 2.7) : 0), s.z);
         mesh.rotation.set(small ? -0.05 + 0.015 * Math.sin(time * 2.3) : 0, s.heading, 0, 'YXZ');
