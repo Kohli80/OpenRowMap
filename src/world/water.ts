@@ -33,7 +33,8 @@ export interface Water {
   ): void;
   setReflection(settings: ReflectionSettings | null): void;
   /** Boat position, unit direction of travel and speed through the water in m/s, for the wake. */
-  setBoat(x: number, z: number, dirX: number, dirZ: number, speed: number): void;
+  /** `sway`: metres that the boat is ahead of its mean place within the stroke; its waves run on evenly. */
+  setBoat(x: number, z: number, dirX: number, dirZ: number, speed: number, sway: number): void;
   /** Oar sweep in radians (0 = square to the boat), for the shadow of the oars. */
   setOars(sweep: number): void;
   /** The blades while they pull through the water: x, z of both, and how hard (0 = out of the water). */
@@ -82,6 +83,7 @@ const fragmentShader = /* glsl */ `
   uniform float useReflection;
   uniform vec4 boat;        // x, z, direction of travel x, z
   uniform float boatSpeed;  // m/s
+  uniform float boatSway;   // metres ahead of its mean place within the stroke
   uniform float wakeWaveSpeed; // boatSpeed averaged over some strokes, for the length of the wake waves
   uniform vec2 flowOffset;  // how far the water has flowed, metres
   uniform vec4 ripples[RIPPLES];      // centre x, z, age, strength
@@ -268,7 +270,9 @@ const fragmentShader = /* glsl */ `
         int low = min(int(step), SCULL_SPEEDS - 2);
         vec2 du = -vec2(dot(px, dir), dot(py, dir));
         vec2 dv = vec2(dot(px, perp), dot(py, perp));
-        vec2 slope = mix(wakeSlope(low, wakeWaveSpeed, u, across, du, dv), wakeSlope(low + 1, wakeWaveSpeed, u, across, du, dv), step - float(low));
+        // The waves start at the bow, but behind it they do not jerk with the strokes.
+        float uw = u - boatSway * smoothstep(0.0, 8.0, u);
+        vec2 slope = mix(wakeSlope(low, wakeWaveSpeed, uw, across, du, dv), wakeSlope(low + 1, wakeWaveSpeed, uw, across, du, dv), step - float(low));
         made += (perp * slope.y - dir * slope.x) * (power * SCULL_WAVES);
         // The hull drags a thin layer of water along: a smooth lane with a few bubbles behind the stern.
         float us = u - 8.2;
@@ -545,6 +549,7 @@ export function buildWater(route: LoadedRoute, reflectionSettings: ReflectionSet
         boat: { value: new THREE.Vector4(0, 0, 0, 1) },
         boatSpeed: { value: 0 },
         wakeWaveSpeed: { value: 4.5 },
+        boatSway: { value: 0 },
         flowOffset: { value: new THREE.Vector2() },
         ripples: { value: [] },
         rippleShapes: { value: [] },
@@ -615,7 +620,8 @@ export function buildWater(route: LoadedRoute, reflectionSettings: ReflectionSet
     get extraPasses() {
       return reflection ? 1 : 0;
     },
-    setBoat(x, z, dirX, dirZ, speed) {
+    setBoat(x, z, dirX, dirZ, speed, sway) {
+      material.uniforms.boatSway.value = sway;
       material.uniforms.boat.value.set(x, z, dirX, dirZ);
       material.uniforms.boatSpeed.value = speed;
     },

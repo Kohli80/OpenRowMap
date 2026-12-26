@@ -1,3 +1,5 @@
+import { HullMotion } from './hullMotion';
+
 /** Drive share of the stroke cycle before the first catch has set one from the boat speed. */
 export const DRIVE_FRACTION = 0.4;
 /** Limits for the drive share of the cycle (design R12). */
@@ -58,6 +60,8 @@ export class StrokeAnimator {
   private blend = 0; // 0 = resting, 1 = rowing
   /** Drive share of the current stroke, set at its catch. */
   private drive = DRIVE_FRACTION;
+  /** How the hull moves with the strokes. */
+  readonly hull = new HullMotion();
 
   /**
    * Advance by `dt` seconds at `strokeRate` strokes per minute, with the boat moving at
@@ -81,6 +85,7 @@ export class StrokeAnimator {
     const target = rowing ? 1 : 0;
     this.blend += (target - this.blend) * (1 - Math.exp(-dt / SETTLE_TIME));
     if (!rowing && this.blend < 0.01) this.blend = 0;
+    this.hull.update(dt, { phase, drive: this.drive, blend: this.blend, seat: this.pose.slide / SLIDE }, strokeRate ?? 0, waterSpeed);
     return events;
   }
 

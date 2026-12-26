@@ -209,6 +209,8 @@ And it offers the weather (**Wetter**), which goes with every light: **Klar**, *
 
 On the river the boat meets a barge and is overtaken by an excursion ship and a motorboat. Ships keep to their own lanes at least 8 m from the boat's centre line, and under bridges they stay inside the 25 m that are free of piers. Where the boat's arch is narrow, the Thames cruiser takes another one. Swans, gulls and cyclists are decoration as well; nothing of this affects the session.
 
+Within a stroke the boat gets a little faster while the blades pull and loses speed to the water while they are carried back; the bow rises at the catch and dips at the finish (`src/world/hullMotion.ts`). Only the picture shows this: the mean speed and all values stay those of the rowing machine.
+
 Ducks, cormorants and people with dogs live along both routes, grey herons on the Danube (`src/world/animals.ts`). Two guests are rare and dive when the boat comes close: a beaver on the Danube at 4.9, 8.1 and 11.6 km, a seal on the Thames at 1.5 and 3.2 km.
 
 #### Rowing machines and Bluetooth protocols

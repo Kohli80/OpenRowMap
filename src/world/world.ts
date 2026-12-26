@@ -276,9 +276,11 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
       [`resolution     ${canvas.width} × ${canvas.height} px (${Math.round(resolution * 100)} %)`, `screen         ${window.innerWidth} × ${window.innerHeight}, pixel ratio ${+window.devicePixelRatio.toFixed(2)}`, `quality        ${level}`, `detail tex     ${streamer.count}/${quality.detailTextures}`, `draw calls     ${renderer.info.render.calls}`, `triangles      ${renderer.info.render.triangles}`, `render passes  ${1 + water.extraPasses}`, `trees          ${trees.count}`, `terrain fine   ${terrain.fineChunks}`, `landmark tris  ${landmarks.triangles + parts.triangles}`].join('\n'),
     frame(dt, distance, strokeRate) {
       time += dt;
-      const pose = route.path.poseAt(distance);
       // Speed through the water: the boat rows against the current (R12).
       const events = strokes.update(dt, strokeRate, speed + CURRENT);
+      // The boat moves in jerks with its strokes; the camera follows at the steady speed.
+      const steady = route.path.poseAt(distance);
+      const pose = route.path.poseAt(distance + strokes.hull.surge);
       boat.setOars(strokes.pose);
       water.setOars(strokes.pose.sweep);
       if (dt > 0) {
@@ -288,7 +290,7 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
       lastDistance = distance;
       const dirX = Math.sin(pose.heading);
       const dirZ = Math.cos(pose.heading);
-      water.setBoat(pose.x, pose.z, dirX, dirZ, wakeSpeed(speed));
+      water.setBoat(pose.x, pose.z, dirX, dirZ, wakeSpeed(speed), strokes.hull.sway);
       const [fx, fz] = flowAt(pose.heading);
       flowX += fx * dt;
       flowZ += fz * dt;
@@ -340,13 +342,13 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
       setBankWaterLevel(quay ? -1e4 : pose.y);
       setSurfaceWater(pose.y, time);
       trees.setTime(time);
-      boat.group.position.set(pose.x, pose.y + 0.02 * Math.sin(time * 2.1), pose.z);
-      boat.group.rotation.y = pose.heading;
+      boat.group.position.set(pose.x, pose.y + 0.02 * Math.sin(time * 2.1) + strokes.hull.heave, pose.z);
+      boat.group.rotation.set(-strokes.hull.pitch, pose.heading, 0, 'YXZ');
       const view = options.view;
       if (view) {
-        camera.position.set(pose.x + view[0], pose.y + view[1], pose.z + view[2]);
-        camera.lookAt(pose.x + view[3], pose.y + view[4], pose.z + view[5]);
-      } else chase.update(pose, dt);
+        camera.position.set(steady.x + view[0], steady.y + view[1], steady.z + view[2]);
+        camera.lookAt(steady.x + view[3], steady.y + view[4], steady.z + view[5]);
+      } else chase.update(steady, dt);
       sky.position.copy(camera.position);
       setSkyTime(sky, time);
       rain.update(performance.now());
