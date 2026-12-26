@@ -1,20 +1,31 @@
 #hud {
   --diagnosis: min(430px, 40vw);
 }
-/* The start screen stays usable beside the panel. */
-#hud:has(#debug-connection:not(.folded)) .hud-overlay {
-  padding-right: calc(var(--diagnosis) + 24px);
+/* Below the way still to go, or beside an open menu. */
+#debug-metrics {
+  position: absolute;
+  top: calc(130 * var(--u) + 24px);
+  left: 16px;
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font: 14px/1.4 ui-monospace, monospace;
 }
-.hud-overlay.dim:not([hidden]) ~ div #debug-metrics {
-  display: none;
+#hud:has(.hud-overlay:not([hidden])) #debug-metrics {
+  top: 16px;
+  left: calc(var(--board-width) + 16px);
 }
 
 #debug-connection {
   position: absolute;
-  top: 92px;
+  /* Below the pause button. */
+  --top: calc(44 * var(--u) + max(48px, 60 * var(--u)));
+  top: var(--top);
   right: 12px;
   width: var(--diagnosis);
-  max-height: calc(100vh - 92px - 186px);
+  max-height: calc(100vh - var(--top) - 186px);
   display: flex;
   flex-direction: column;
   box-sizing: border-box;

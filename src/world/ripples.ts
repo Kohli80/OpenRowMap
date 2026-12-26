@@ -19,17 +19,17 @@ const LIFE = { catch: SPLASH_LIFE, finish: RIPPLE_LIFE, drip: DRIP_LIFE };
 export const PUSH_SPEED = 0.4;
 export const PUSH_TAU = 1.5;
 
-/** Current at a boat with route heading `heading` (the route runs upstream): downstream, along the river. */
+/** Current at a place with route heading `heading` (the route runs upstream): downstream, along the river. */
 export function flowAt(heading: number): [number, number] {
   return [-Math.sin(heading) * CURRENT, -Math.cos(heading) * CURRENT];
 }
 
 /**
  * Speed of the boat through the water for the wake: its speed over the route plus the current
- * it rows against. At rest the boat stays put on the river and makes no wake.
+ * it rows against, or less the one it rows with. At rest the boat stays put on the river and makes no wake.
  */
-export function wakeSpeed(groundSpeed: number): number {
-  return groundSpeed + CURRENT * Math.min(1, Math.max(0, groundSpeed));
+export function wakeSpeed(groundSpeed: number, withCurrent = false): number {
+  return Math.max(0, groundSpeed + (withCurrent ? -CURRENT : CURRENT) * Math.min(1, Math.max(0, groundSpeed)));
 }
 
 export type RippleKind = 'catch' | 'finish' | 'drip';

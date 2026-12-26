@@ -3,15 +3,17 @@ import { primeAsset } from './assets/assets';
 import { BackButton } from './backButton';
 import { stopWork } from './breathe';
 import { createDebugMetrics } from './hud/debugMetrics';
+import { formatKm } from './hud/format';
 import { Hud } from './hud/hud';
-import { loadRoute, routeDir, type LoadedRoute } from './route/route';
-import { DEFAULT_ROUTE, ROUTES, isRouteId, type RouteId } from './route/routes';
+import { bridgesAlong, nextBridge } from './route/bridgesAhead';
+import { backwards, loadRoute, routeDir, type LoadedRoute } from './route/route';
+import { DEFAULT_ROUTE, ROUTES, isRouteId, tripKey, type RouteId, type Trip } from './route/routes';
 import { ConnectionPanel } from './hud/connectionPanel';
 import { BleRowerSource, ConnectAbortedError, ConnectError, PickerCancelledError, checkBluetoothSupport, type BluetoothSupport } from './rower/bleRower';
 import { PROTOCOLS, isProtocolChoice, protocolLabel, type ProtocolChoice } from './rower/protocols';
 import { MetricsStore, type RowerSource } from './rower/rowerSource';
 import { SimRowerSource, stepSimSpeed } from './rower/simRower';
-import { clearRide, loadRide, saveRide } from './session/savedRide';
+import { SHORTEST_RIDE, clearRide, loadRide, saveRide } from './session/savedRide';
 import { ScaledClock } from './session/scaledClock';
 import { Session } from './session/session';
 import { TabletMode } from './tabletMode';
@@ -19,7 +21,10 @@ import { DistanceSmoother } from './world/distanceSmoother';
 import { QualityController, defaultQuality } from './world/qualityController';
 import { ResolutionController } from './world/resolutionController';
 import { LIGHT_MOODS, WEATHERS, isLightMood, isWeather, type LightMood, type Weather } from './world/atmosphere';
+import { SightGuide, sightsOf, type Sight } from './world/sights';
 import { createWorld, primeWorld, type World } from './world/world';
+
+type Screen = 'start' | 'connect' | 'sources' | 'ride';
 
 const HUD_INTERVAL_MS = 250;
 /** How often a ride under way is saved, in case the browser is closed without notice. */
@@ -27,10 +32,13 @@ const SAVE_INTERVAL_MS = 5000;
 const LIGHT_KEY = 'openrowmap.light';
 const WEATHER_KEY = 'openrowmap.weather';
 const ROUTE_KEY = 'openrowmap.route';
+/** One entry per route: rowed from its end to its start. */
+const BACK_KEY = 'openrowmap.back.';
 const PROTOCOL_KEY = 'openrowmap.protocol';
+const NAMES_KEY = 'openrowmap.names';
 const AUTO_HINT = 'Erkennt am Gerät, welches Protokoll es spricht';
 const LIGHT_LABELS: Record<LightMood, string> = { morning: 'Morgen', noon: 'Mittag', evening: 'Abend' };
-const WEATHER_LABELS: Record<Weather, string> = { clear: 'Klar', mist: 'Leichter Nebel', rain: 'Regen' };
+const WEATHER_LABELS: Record<Weather, string> = { clear: 'Klar', mist: 'Nebel', rain: 'Regen' };
 
 /** The light mood chosen last on this device; storage may be blocked. */
 function storedLight(): LightMood {
@@ -62,6 +70,23 @@ function storedRoute(): RouteId {
   }
 }
 
+/** Whether a switch was set to `v` on this device; storage may be blocked. */
+function stored(key: string, v: string): boolean {
+  try {
+    return localStorage.getItem(key) === v;
+  } catch {
+    return false;
+  }
+}
+
+function store(key: string, v: string): void {
+  try {
+    localStorage.setItem(key, v);
+  } catch {
+    // Not remembered; the choice still applies now.
+  }
+}
+
 /** The Bluetooth protocol chosen last on this device; storage may be blocked. */
 function storedProtocol(): ProtocolChoice {
   try {
@@ -72,15 +97,15 @@ function storedProtocol(): ProtocolChoice {
   }
 }
 
-/** Remembers the route and loads the page again with it; the whole 3D world depends on the route. */
-function openRoute(id: RouteId): void {
-  try {
-    localStorage.setItem(ROUTE_KEY, id);
-  } catch {
-    // Not remembered; the address below still names it.
-  }
+/** Remembers route and direction and loads the page again with them; the whole 3D world depends on the route. */
+function openTrip({ route, back }: Trip): void {
+  store(ROUTE_KEY, route);
+  store(BACK_KEY + route, back ? '1' : '0');
   const url = new URL(location.href);
-  url.searchParams.set('route', id);
+  url.searchParams.set('route', route);
+  // Named in the address too, for when nothing can be remembered.
+  if (back) url.searchParams.set('reverse', '1');
+  else url.searchParams.delete('reverse');
   stopWork();
   // In place of this page, so that the way back does not lead through the routes seen before.
   location.replace(url);
@@ -90,14 +115,19 @@ function openRoute(id: RouteId): void {
 export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, params: AppParams): Promise<void> {
   const hud = new Hud(hudRoot);
   const routeId = params.route ?? storedRoute();
-  hud.setRoute(ROUTES.find((r) => r.id === routeId)!.name, '', []);
+  // The ways into a ride for development always begin at the usual start.
+  const back = params.reverse ?? (params.sim || params.at !== undefined ? false : stored(BACK_KEY + routeId, '1'));
+  const trip: Trip = { route: routeId, back };
+  hud.setRoute(trip);
   let light = params.light ?? storedLight();
   let weather = params.weather ?? storedWeather();
   let protocol = storedProtocol();
+  /** Whether sights are named in the picture. */
+  let names = !stored(NAMES_KEY, '0');
   /** Brings the chosen light and weather into the world, once there is one. */
   let applyMood = () => {};
   /** The ride left unfinished on this route, and whether the next one goes on from there. */
-  let saved = loadRide(routeId);
+  let saved = loadRide(tripKey(trip));
   let resume = true;
   const from = () => (resume ? saved : undefined);
   /** Shows the boat where the next ride begins, once there is a world. */
@@ -105,65 +135,67 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
   const setLight = (next: LightMood) => {
     light = next;
     applyMood();
-    try {
-      localStorage.setItem(LIGHT_KEY, next);
-    } catch {
-      // Not remembered; the choice still applies now.
-    }
+    store(LIGHT_KEY, next);
   };
   const setWeather = (next: Weather) => {
     weather = next;
     applyMood();
-    try {
-      localStorage.setItem(WEATHER_KEY, next);
-    } catch {
-      // Not remembered; the choice still applies now.
-    }
+    store(WEATHER_KEY, next);
   };
 
-  // The check can take a while; the start screen shows before and comes again with the result.
+  // The check can take a while; the menu shows before and comes again with the result.
   let bluetooth: BluetoothSupport | undefined;
-  let startMessage: string | undefined;
+  let connectMessage: string | undefined;
   const bluetoothCheck = checkBluetoothSupport();
   void bluetoothCheck.then((support) => {
     bluetooth = support;
-    if (startShown) showStart(startMessage);
+    if (screen === 'connect') showConnect(connectMessage);
   });
-  /** The way back of the browser: from a ride or the sources to the start screen. */
-  const backButton = new BackButton(() => {
-    if (closeSources) closeSources();
-    else backToStart();
-  });
-  let startShown = false;
-  /** Leads from the page with the sources back to the start screen, while that page is open. */
-  let closeSources: (() => void) | undefined;
+  /** The way back of the browser: from a ride, the second menu or the sources to the start screen. */
+  const backButton = new BackButton(() => backToStart());
+  /** The two menus before a ride, the sources, or the ride itself. */
+  let screen: Screen = 'ride';
+  const isOn = (s: Screen) => screen === s;
+  const inMenu = () => screen !== 'ride';
   /** Offered once the usual picker did not lead to a rower. */
   let offerAllDevices = false;
-  const showStart = (message?: string) => {
-    startShown = true;
-    startMessage = message;
+  /** The start screen: choice of the route. */
+  const showStart = () => {
+    screen = 'start';
     backButton.atStart();
-    closeSources = undefined;
     hud.showLive(false);
-    hud.showStart({
+    const tripOf = (route: RouteId): Trip => (route === routeId ? trip : { route, back: stored(BACK_KEY + route, '1') });
+    hud.showRoutes({
+      selected: routeId,
+      trips: Object.fromEntries(
+        ROUTES.map(({ id }) => [id, { back: tripOf(id).back, saved: id === routeId ? saved?.distance : loadRide(tripKey(tripOf(id)))?.distance }]),
+      ) as Record<RouteId, { back: boolean; saved?: number }>,
+      onSelect: (id) => openTrip(tripOf(id)),
+      onReverse: () => openTrip({ route: routeId, back: !back }),
+      onRide: (next) => {
+        resume = next;
+        placeBoat();
+        showConnect();
+      },
+      onSources: () => {
+        screen = 'sources';
+        backButton.leaveStart();
+        hud.showSources(showStart);
+      },
+    });
+  };
+
+  /** The second menu: rowing machine or simulation, light and weather. */
+  const showConnect = (message?: string) => {
+    screen = 'connect';
+    connectMessage = message;
+    backButton.leaveStart();
+    hud.showLive(false);
+    hud.showConnect({
+      trip,
+      from: from()?.distance,
       bluetooth,
       message,
-      route: {
-        options: ROUTES,
-        selected: routeId,
-        onSelect: (id) => {
-          if (isRouteId(id) && id !== routeId) openRoute(id);
-        },
-      },
-      saved: saved && {
-        distance: saved.distance,
-        elapsed: saved.elapsed,
-        resume,
-        onSelect: (next) => {
-          resume = next;
-          placeBoat();
-        },
-      },
       light: {
         options: (['morning', 'noon', 'evening'] as const).map((id) => ({ id, label: LIGHT_LABELS[id] })),
         selected: light,
@@ -178,35 +210,37 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
           if (isWeather(id)) setWeather(id);
         },
       },
+      names: {
+        on: names,
+        onChange: (on) => {
+          names = on;
+          store(NAMES_KEY, on ? '1' : '0');
+        },
+      },
       protocol: {
         options: [{ id: 'auto', label: 'Automatisch', hint: AUTO_HINT }, ...PROTOCOLS.map((p) => ({ id: p.id, label: protocolLabel(p), hint: p.machines }))],
         selected: protocol,
         onSelect: (id) => {
           if (!isProtocolChoice(id)) return;
           protocol = id;
-          try {
-            localStorage.setItem(PROTOCOL_KEY, id);
-          } catch {
-            // Not remembered; the choice still applies now.
-          }
+          store(PROTOCOL_KEY, id);
         },
       },
+      onBack: () => backToStart(),
       onBluetooth: () => connectRower(false),
       onAllDevices: offerAllDevices || params.debug ? () => connectRower(true) : undefined,
       onSimulation: () => startSimulation(true),
-      onSources: () => {
-        // No longer the start screen, so L and W leave the page alone.
-        startShown = false;
-        closeSources = () => showStart(message);
-        backButton.leaveStart();
-        hud.showSources(closeSources);
-      },
     });
   };
+  /** Back to the start screen from wherever the app is; replaced by a longer way once there can be a ride. */
+  let backToStart = () => {
+    resume = true;
+    showStart();
+  };
 
-  // The sources can be open before the other keys work, while the route loads.
+  // The menus can be open before the other keys work, while the route loads.
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') closeSources?.();
+    if (e.key === 'Escape' && screen !== 'start') backToStart();
   });
 
   // The start screen comes first, the route loads behind it; the parameters for development skip it.
@@ -222,7 +256,9 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
     primeWorld();
     route = await loadRoute(routeId, (meta) => primeAsset(routeDir(routeId) + meta.ortho.base.file));
     const [startLight, startWeather] = [light, weather];
-    world = await createWorld(canvas, route, { dir: routeDir(routeId), quality: startQuality, mood: light, weather, view: params.view });
+    world = await createWorld(canvas, route, { dir: routeDir(routeId), quality: startQuality, mood: light, weather, reversed: back, view: params.view });
+    world.setInset(hud.boardWidth, true);
+    hud.onBoard = (width) => world.setInset(width);
     applyMood = () => world.setMood(light, weather);
     // Chosen while the world was being built.
     if (light !== startLight || weather !== startWeather) applyMood();
@@ -248,14 +284,16 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
     quality.reset(performance.now());
     resolution.reset(performance.now());
   });
-  const endLabel = route.meta.end.label;
-  hud.setRoute(route.meta.name, endLabel, route.meta.attribution);
+  hud.setRoute(trip, route.meta.attribution);
+  const way = back ? backwards(route.path) : route.path;
+  const bridges = bridgesAlong(way, route.crossings);
+  const guide = new SightGuide(sightsOf(trip));
 
   const debugRoot = document.createElement('div');
   hudRoot.append(debugRoot);
   const showDebug = params.debug ? createDebugMetrics(debugRoot) : undefined;
 
-  const store = new MetricsStore();
+  const metrics = new MetricsStore();
   const smoother = new DistanceSmoother();
   const tablet = new TabletMode();
   let source: RowerSource | undefined;
@@ -271,12 +309,14 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
     const sessionClock = clock;
     session = new Session({ routeLength: route.path.length, from: from(), now: () => sessionClock.now(performance.now()) });
     session.setConnected(source?.state === 'connected');
-    store.reset();
+    session.onResume(() => hud.hideOverlay());
+    metrics.reset();
+    guide.reset();
     placeBoat();
     session.onFinish((summary) => {
-      if (source) clearRide(routeId, source.kind);
+      if (source) clearRide(tripKey(trip), source.kind);
       hud.showLive(false);
-      hud.showFinish(summary, endLabel, () => backToStart());
+      hud.showFinish(summary, trip, () => backToStart());
       void tablet.exit();
     });
   };
@@ -285,14 +325,15 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
   // The route has become shorter since: there is nothing left to row.
   if (saved && saved.distance >= route.path.length) {
     saved = undefined;
-    if (startShown) showStart(startMessage);
+    if (isOn('start')) showStart();
+    else if (isOn('connect')) showConnect(connectMessage);
   }
   placeBoat();
 
   /** Remembers how far the ride under way has got. */
   const keepRide = () => {
-    if (startShown || !source || session.state !== 'rowing' || session.distance <= (from()?.distance ?? 0)) return;
-    saveRide(routeId, { ...session.progress(), kind: source.kind });
+    if (inMenu() || !source || session.state !== 'rowing' || session.distance <= (from()?.distance ?? 0)) return;
+    saveRide(tripKey(trip), { ...session.progress(), kind: source.kind });
   };
   // A tablet may end a page in the background without another word.
   document.addEventListener('visibilitychange', () => {
@@ -304,26 +345,28 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
     for (const off of unsubscribe) off();
     source = next;
     clock = new ScaledClock(scale, performance.now());
-    startShown = false;
-    closeSources = undefined;
+    screen = 'ride';
     backButton.leaveStart();
     newSession();
     unsubscribe = [
       next.onMetrics((partial) => {
-        session.update(store.merge(partial));
+        session.update(metrics.merge(partial));
         // Only readings with a distance drive the boat; stroke-only packets must not restart the glide.
         if (partial.totalDistance !== undefined) smoother.push(session.distance, performance.now());
       }),
       next.onStateChange((state) => {
         // The counts of before are old; the session goes on from the first ones that are reported now.
         if (state === 'connected') {
-          store.forget('totalDistance');
-          store.forget('strokeCount');
+          metrics.forget('totalDistance');
+          metrics.forget('strokeCount');
         }
         session.setConnected(state === 'connected');
         if (next.kind === 'sim' && state === 'connected') hud.setConnection('simulated', speedLabel(clock.scale));
         else hud.setConnection(state, next === ble && state === 'connected' ? protocolDetail() : undefined);
-        if (state === 'connected') hud.hideOverlay();
+        if (state === 'connected') {
+          session.resume();
+          hud.hideOverlay();
+        }
         if (state === 'disconnected' && next === ble && ble.lostConnection && session.state !== 'finished') showLost();
       }),
     ];
@@ -332,12 +375,18 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
   };
 
   const protocolDetail = () => ble.protocolName && `· ${ble.protocolName}`;
-  /** The way back for a tablet without an Esc key, to choose another device or protocol. */
-  const leave = {
-    label: 'Zum Startbildschirm',
+  /** Where the ride under way stands, for the boards that interrupt it. */
+  const standing = () => ({ trip, distance: session.distance, remaining: session.remaining, elapsed: session.elapsed });
+  const savedNote = () => (session.distance >= SHORTEST_RIDE ? `Dein Stand bei ${formatKm(session.distance)} bleibt gespeichert.` : undefined);
+  /** The way back for a tablet without an Esc key. */
+  const leave = { label: 'Fahrt beenden', onClick: () => backToStart() };
+  /** To choose another device or protocol. */
+  const chooseAnother = {
+    label: 'Anderes Gerät wählen',
     onClick: () => {
       offerAllDevices = true;
-      backToStart();
+      endRide();
+      showConnect();
     },
   };
   /** Connected, but no rowing data: say so, and take the notice away when they come. */
@@ -346,20 +395,37 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
     if (source !== ble || ble.state !== 'connected') return;
     hud.setConnection('connected', protocolDetail());
     const silent = ble.silent || ble.problem !== undefined;
-    if (silent) hud.showNotice('no-data', ble.problem ?? 'Verbunden, aber es kommen noch keine Ruderdaten. Zieh ein paar kräftige Schläge.', leave);
-    else if (silentShown) hud.hideOverlay();
+    if (silent) {
+      hud.showHalt({ id: 'no-data', title: 'Noch keine Ruderdaten', text: ble.problem ?? 'Dein Rudergerät ist verbunden, sendet aber noch nichts. Zieh ein paar kräftige Schläge.', buttons: [chooseAnother, leave] });
+    } else if (silentShown) hud.hideOverlay();
     silentShown = silent;
   });
 
-  const showLost = () => {
-    hud.showNotice('disconnected', 'Verbindung zum Rudergerät verloren. Die Fahrt ist pausiert.', { label: 'Neu verbinden', onClick: reconnect }, leave);
+  const showLost = (text = 'Dein Rudergerät sendet nicht mehr. Zieh einmal am Griff und verbinde es neu. Du ruderst genau hier weiter.') => {
+    hud.showHalt({ id: 'disconnected', title: 'Verbindung verloren', text, ride: standing(), buttons: [{ label: 'Neu verbinden', onClick: reconnect }, chooseAnother, leave], note: savedNote() });
   };
 
   const reconnect = () => {
-    hud.showNotice('reconnecting', 'Verbinde mit dem Rudergerät…', leave);
+    hud.showHalt({ id: 'reconnecting', title: 'Verbinde …', text: 'Zieh einmal am Griff, wenn dein Rudergerät schläft.', ride: standing(), buttons: [leave], note: savedNote() });
     ble.connect().catch((err: unknown) => {
       if (err instanceof ConnectAbortedError || source !== ble) return;
-      hud.showNotice('disconnected', `Neu verbinden fehlgeschlagen: ${errorText(err)}`, { label: 'Erneut versuchen', onClick: reconnect }, leave);
+      showLost(`Das Verbinden hat nicht geklappt. ${errorText(err)}`);
+    });
+  };
+
+  hud.onPause = () => {
+    if (!source || session.paused || session.state === 'finished') return;
+    // The simulation rows on by itself, so only the button ends its pause.
+    const strokes = source.kind === 'ble' && metrics.metrics.strokeCount !== undefined;
+    session.pause(strokes);
+    keepRide();
+    hud.showHalt({
+      id: 'pause',
+      title: 'Pause',
+      text: strokes ? 'Die Zeit steht. Mit dem nächsten Schlag geht es weiter.' : 'Die Zeit steht.',
+      ride: standing(),
+      buttons: [{ label: 'Weiterrudern', onClick: () => session.resume() }, leave],
+      note: savedNote(),
     });
   };
 
@@ -380,9 +446,8 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
     hud.setConnection('simulated', speedLabel(next));
   };
 
-  /** Esc: stop the source and go back to the start screen (K3). */
-  const backToStart = () => {
-    if (startShown) return;
+  /** Stops the source and remembers how far the ride has got. */
+  const endRide = () => {
     keepRide();
     for (const off of unsubscribe) off();
     unsubscribe = [];
@@ -391,11 +456,17 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
     source = undefined;
     sim = undefined;
     clock = new ScaledClock(1, performance.now());
-    saved = loadRide(routeId);
+    saved = loadRide(tripKey(trip));
     resume = true;
     newSession();
     hud.setConnection('disconnected');
     void tablet.exit();
+  };
+
+  /** Esc, the way back of the browser and the buttons: to the start screen (K3). */
+  backToStart = () => {
+    if (screen === 'start') return;
+    endRide();
     showStart();
   };
 
@@ -407,14 +478,12 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
       if (!sim || source !== sim) return;
       e.preventDefault();
       changeSimSpeed(e.key === 'ArrowUp' ? 1 : -1);
-    } else if (e.key === 'Escape') {
-      backToStart();
     } else if ((e.key === 'l' || e.key === 'L') && !e.ctrlKey && !e.metaKey && !e.altKey) {
       setLight(LIGHT_MOODS[(LIGHT_MOODS.indexOf(light) + 1) % LIGHT_MOODS.length]);
-      if (startShown) showStart();
+      if (screen === 'connect') showConnect(connectMessage);
     } else if ((e.key === 'w' || e.key === 'W') && !e.ctrlKey && !e.metaKey && !e.altKey) {
       setWeather(WEATHERS[(WEATHERS.indexOf(weather) + 1) % WEATHERS.length]);
-      if (startShown) showStart();
+      if (screen === 'connect') showConnect(connectMessage);
     }
   });
 
@@ -430,7 +499,13 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
       void tablet.exit();
       if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
       offerAllDevices = true;
-      showStart(err instanceof PickerCancelledError ? undefined : `Verbindung fehlgeschlagen. ${errorText(err)}${params.debug ? '' : ' Einzelheiten zeigt die App mit ?debug=1 in der Adresse.'}`);
+      const message = err instanceof PickerCancelledError ? undefined : `Verbindung fehlgeschlagen. ${errorText(err)}${params.debug ? '' : ' Einzelheiten zeigt die App mit ?debug=1 in der Adresse.'}`;
+      // On with the same choices, from the second menu.
+      const goOn = resume;
+      endRide();
+      resume = goOn;
+      placeBoat();
+      showConnect(message);
     });
   };
 
@@ -443,10 +518,21 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
     smoother.reset(params.at, performance.now());
     hud.showLive(true);
   } else if (params.sim) {
-    // Without the start screen there is no question; this way always begins at the start.
+    // Without the menus there is no question; this way always begins at the start.
     resume = false;
     startSimulation(false);
   }
+
+  const placeOf = ({ x, y, z }: Sight) => world.project(x, y, z);
+  /** Names the sights the boat comes past, one after the other. */
+  const nameSights = (now: number) => {
+    if (!names || !hud.liveShown) guide.hide(now);
+    const sight = names && hud.liveShown ? guide.update(params.at ?? session.distance, now, (s) => {
+      const at = placeOf(s);
+      return at !== undefined && hud.sightFits(s.name, at);
+    }) : undefined;
+    hud.showSight(sight?.name, sight && placeOf(sight));
+  };
 
   // Frame loop. HUD text is refreshed a few times per second, the 3D world every frame.
   let last = performance.now();
@@ -460,10 +546,11 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
     const now = performance.now();
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
-    const strokeRate = session.state === 'rowing' ? store.metrics.strokeRate : 0;
+    const strokeRate = session.state === 'rowing' && !session.paused ? metrics.metrics.strokeRate : 0;
     // Before drawing, because a new resolution clears the canvas.
     adaptToFrameRate(now);
     world.frame(dt * clock.scale, smoother.valueAt(now), strokeRate);
+    nameSights(now);
     // The first picture takes longest; only after it the page answers a tap at once.
     if (!drawn) {
       drawn = true;
@@ -482,14 +569,16 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
     }
     if (now - lastHud >= HUD_INTERVAL_MS) {
       lastHud = now;
+      const distance = params.at ?? session.distance;
       hud.update({
-        distance: session.distance,
-        remaining: session.remaining,
+        distance,
+        remaining: way.length - distance,
         elapsed: session.elapsed,
-        pace: store.metrics.pace,
-        strokeRate: store.metrics.strokeRate,
+        pace: metrics.metrics.pace,
+        strokeRate: metrics.metrics.strokeRate,
+        bridge: nextBridge(bridges, distance),
       });
-      showDebug?.(store.metrics, `fps            ${fps.toFixed(0)}\n${world.stats()}\nsession        ${session.state}\n--- rower`);
+      showDebug?.(metrics.metrics, `fps            ${fps.toFixed(0)}\n${world.stats()}\nsession        ${session.state}\n--- rower`);
     }
   });
 }

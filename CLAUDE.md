@@ -33,6 +33,7 @@ Useful addresses (all in `src/appParams.ts`):
 | Address | Shows |
 |---|---|
 | `/?route=linz-ottensheim` | start screen; also `london-thames`, `geirangerfjord` |
+| `&reverse=1` | the route rowed from its end to its start; `at` then counts from there too |
 | `/?sim=1&speed=8` | simulated ride at once, without the start screen, always from the start of the route |
 | `/?speed=100` | start screen; a simulation started there reaches the end in about 40 s |
 | `/?at=3000&view=x,y,z,tx,ty,tz` | world standing still at 3 km, camera beside the boat |
@@ -62,7 +63,9 @@ try {
 }
 ```
 
-Always give waits a time limit: if the route does not load, the page waits for ever. Screens carry `data-screen` (`start`, `finish`, `sources`), choices `data-route`, `data-ride`, `data-light`, `data-weather`.
+Always give waits a time limit: if the route does not load, the page waits for ever. Screens carry `data-screen` (`start`, `connect`, `finish`, `sources`), a ride that stands still `data-notice` (`pause`, `disconnected`, `reconnecting`, `no-data`). Choices carry `data-route`, `data-ride` (`start`, `resume`, `restart`), `data-light`, `data-weather`, `data-action` (`reverse`, `bluetooth`, `simulation`, `names`, `sources`); the pause button is `.hud-pause`.
+
+Names of sights: `.hud-sight.shown .name` is there for only 6 s after `?at=…` has loaded, then the next one comes after 3 s. After a change to `src/world/sights.ts` look at each one in the app; bridges in front of a sight are not in the tests.
 
 ## Publishing
 

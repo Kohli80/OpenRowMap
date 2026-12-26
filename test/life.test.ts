@@ -72,6 +72,31 @@ describe('ships', () => {
     expect([...seen].sort()).toEqual([...SHIP_KINDS].sort());
   });
 
+  it('meets and overtakes a boat that rows the route the other way round', () => {
+    const traffic = new Traffic({ path: straight(12000) }, [], () => 0);
+    const seen = new Set<string>();
+    const met = new Set<string>();
+    let last: readonly ShipPose[] = [];
+    let boat = 12000;
+    for (let t = 0; t < 3600; t += 0.5) {
+      boat = Math.max(0, boat - 3.7 * 0.5);
+      const ships = traffic.update(0.5, boat, -1);
+      for (const s of ships) {
+        seen.add(s.kind);
+        // Ships still go upstream or downstream as they always do.
+        expect(Math.sign(s.dirX)).toBe(SHIP_TYPES[s.kind as keyof typeof SHIP_TYPES].dir);
+        const before = last.find((o) => o.kind === s.kind);
+        const inView = s.x < boat && s.x > boat - 2000 && s.x > 5 && s.x < 11_590;
+        if (inView && before) expect(Math.abs(s.x - before.x)).toBeLessThan(6);
+        if (inView && !before) expect(t).toBe(0);
+        if (before && before.x < boat && s.x > boat) met.add(s.kind);
+      }
+      last = ships;
+    }
+    expect([...seen].sort()).toEqual([...SHIP_KINDS].sort());
+    expect(met.size).toBeGreaterThan(0);
+  });
+
   it('points ships in their direction of travel', () => {
     const [barge] = new Traffic({ path: straight(12000) }, []).update(0.1, 1000);
     expect(barge.kind).toBe('barge');

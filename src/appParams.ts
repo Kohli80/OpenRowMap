@@ -5,6 +5,8 @@ import { isQualityLevel, type QualityLevel } from './world/quality';
 export interface AppParams {
   /** Route (`?route=london-thames`); undefined means the one chosen last. */
   route: RouteId | undefined;
+  /** Row it from its end to its start (`?reverse=1`); undefined means the direction chosen last. */
+  reverse: boolean | undefined;
   /** Start the simulated rower right away, without the start screen (`?sim=1`). */
   sim: boolean;
   /** Simulation speed multiplier (`&speed=10`), 1-100. */
@@ -44,5 +46,6 @@ export function parseAppParams(search: string): AppParams {
   const route = isRouteId(rawRoute) ? rawRoute : undefined;
   const rawView = (params.get('view') ?? '').split(',').map(Number);
   const view = rawView.length === 6 && rawView.every(Number.isFinite) ? (rawView as [number, number, number, number, number, number]) : undefined;
-  return { route, sim: flag(params, 'sim'), speed, at, debug: flag(params, 'debug'), quality, light, weather, view };
+  const reverse = params.has('reverse') ? flag(params, 'reverse') : undefined;
+  return { route, reverse, sim: flag(params, 'sim'), speed, at, debug: flag(params, 'debug'), quality, light, weather, view };
 }

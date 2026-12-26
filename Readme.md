@@ -181,7 +181,7 @@ Data sources:
 | Elevation | [Terrain Tiles on AWS](https://registry.opendata.aws/terrain-tiles/) (Mapzen), Terrarium tiles at zoom 13. In Austria they are based on the DGM Österreich (10 m). | © offene Daten Österreichs – Digitales Geländemodell (DGM) Österreich, CC BY 3.0 AT |
 | Surfaces of walls, bridges and ships | [Poly Haven](https://polyhaven.com) | CC0 1.0 |
 
-The attribution is stored in `route.json` and shown at the bottom of the app. The page **Quellen & Lizenzen** lists every source with its licence: data, textures, models, libraries, protocols and literature. Add whatever is newly used to `src/hud/sources.ts`; `test/sources.test.ts` checks that no route credit, surface or shipped library is missing.
+The attribution is stored in `route.json` and shown at the bottom of the app. The page **Quellen und Lizenzen** lists every source with its licence: data, textures, models, libraries, protocols and literature. Add whatever is newly used to `src/hud/sources.ts`; `test/sources.test.ts` checks that no route credit, surface or shipped library is missing.
 
 ### Fjord route: the Geirangerfjord
 
@@ -199,15 +199,19 @@ npm run build:fjord -- geirangerfjord
 
 ### Using the app
 
-Opening the app always shows a start screen at once, with the choice of the route on top, **Rudergerät verbinden** (Web Bluetooth) and **Simulation starten**. The route loads behind it; the two buttons work as soon as it is there. The world is built in small pieces, so that the page answers taps meanwhile (`src/breathe.ts`). Starting a session switches to fullscreen and landscape and keeps the screen awake, where the browser allows it. The HUD shows pace /500m, stroke rate, distance, time and the distance remaining. The values sit in the corners, so the water behind the boat stays visible. At the end of the route a summary appears; its button leads back to the start screen. If the Bluetooth connection drops, the session pauses and offers **Neu verbinden**.
+All menus are a white board at the left edge; the river stays in sight beside it, with the boat in the middle of the free part.
 
-The start screen offers the route (**Strecke**): **Donau: Linz**, **Themse: London** or **Norwegen: Geirangerfjord**. Choosing one loads the page again with it, and the device remembers it.
+- **Start screen:** all routes with the course of their river (all drawn to the same scale), length and usual time (at 2:10 /500 m). The chosen route has the button **Diese Strecke rudern**. Choosing another one loads the page again with it, and the device remembers it. The start screen comes at once and the route loads behind it, in small pieces, so that the page answers taps meanwhile (`src/breathe.ts`).
+- **Umgekehrt fahren** turns the chosen route round, for example Ottensheim to Linz, on the Danube then with the current. The direction is remembered for each route. Only the boat goes the other way: ships keep their directions, and distance counts from the other end (`backwards` in `src/route/route.ts`).
+- **Second menu:** light (**Morgen**, **Mittag**, **Abend**), weather (**Klar**, **Nebel**, **Regen**), the switch **Namen im Bild zeigen**, then **Rudergerät verbinden** (Web Bluetooth) or **Simulation starten**. All choices are remembered. With another light only colours, haze and brightness change; the sun direction stays, because the shadows in the orthophoto fit only that one.
+- **While rowing:** pace /500 m in large figures, stroke rate, distance and time at the bottom; at the top left the river with the boat on it, the way still to go and the next bridge from 1 km on. Starting a ride switches to fullscreen and landscape and keeps the screen awake, where the browser allows it.
+- **Names in the picture:** sights are named one at a time for 6 seconds, each once in a ride, in white without a plate, with a thin line to the place (`src/world/sights.ts` lists them with the stretch on which they can be seen, for each direction; `src/hud/sightName.ts` finds the place for the name).
+- **Pause:** the button at the top right stops distance and time. On a rowing machine the next stroke goes on, in the simulation the button **Weiterrudern**.
+- **Lost connection:** the ride stands still and the board offers **Neu verbinden**.
+- **Finish:** a summary, whose button leads back to the start screen.
+- **Quellen**, at the bottom of the start screen, opens a list of all sources and licences, with links and the licence texts of the libraries. **Zurück** or Esc leads back.
 
-The start screen also offers the light: **Morgen** (mist over the water), **Mittag** and **Abend**. The choice is remembered on the device. Only colours, haze and brightness change; the sun direction stays, because the shadows in the orthophoto fit only that one.
-
-And it offers the weather (**Wetter**), which goes with every light: **Klar**, **Leichter Nebel** and **Regen**. It is remembered as well.
-
-**Quellen & Lizenzen** at the end of the start screen opens a list of all sources and licences, with links and the licence texts of the libraries. **Zurück** or Esc leads back.
+The rivers in the menus come from `src/route/courses.ts`, because they show before a route is loaded; `test/courses.test.ts` compares them with the routes. The typeface is Barlow Semi Condensed (OFL), shipped with the app. The icon is `public/icon.svg`; `public/apple-touch-icon.png` is the same boat for home screens.
 
 On the river the boat meets a barge and is overtaken by an excursion ship and a motorboat. Ships keep to their own lanes at least 8 m from the boat's centre line, and under bridges they stay inside the 25 m that are free of piers. Where the boat's arch is narrow, the Thames cruiser takes another one. The flags at the stern of barge and excursion ship wave (`src/world/shipFlag.ts`). Swans, gulls and cyclists are decoration as well; nothing of this affects the session.
 
@@ -217,7 +221,7 @@ Ducks, cormorants and people with dogs live along both routes, grey herons on th
 
 #### Rowing machines and Bluetooth protocols
 
-Under **Protokoll** the start screen offers **Automatisch** or one of these. None of them has been tried with a real rowing machine in this app yet, so each carries the word *ungetestet* there and in the connection label.
+Under **Protokoll** the second menu offers **Automatisch** or one of these. None of them has been tried with a real rowing machine in this app yet, so each carries the word *ungetestet* there and in the connection label.
 
 | Protocol | Machines | Status |
 |---|---|---|
@@ -246,9 +250,9 @@ Camera, with the mouse or on a touch screen:
 | Mouse wheel, two fingers | Nearer or further away |
 | Double click, double tap | Back to the usual place behind the boat |
 
-The way back of the browser (button or gesture on a tablet) leads from a ride, the finish or the sources to the start screen, and only from there away from the page (`src/backButton.ts`). In fullscreen the first step back may only leave fullscreen.
+The way back of the browser (button or gesture on a tablet) leads from a ride, the second menu, the finish or the sources to the start screen, and only from there away from the page (`src/backButton.ts`). In fullscreen the first step back may only leave fullscreen.
 
-The browser remembers for each route where a ride was left unfinished (`src/session/savedRide.ts`): distance, time and strokes, every five seconds and when the ride or the page is left. For a route with such a ride the start screen asks **Fortsetzen** or **Neu starten**. Reaching the end clears it. The first 50 m are not saved, and the simulation never replaces a ride on a rowing machine. `?sim=1` always begins at the start.
+The browser remembers for each route and direction where a ride was left unfinished (`src/session/savedRide.ts`): distance, time and strokes, every five seconds and when the ride or the page is left. For a route with such a ride the start screen offers **Weiterrudern** or **Von vorne beginnen**. Reaching the end clears it. The first 50 m are not saved, and the simulation never replaces a ride on a rowing machine. `?sim=1` always begins at the start.
 
 Keyboard:
 
@@ -256,7 +260,7 @@ Keyboard:
 |---|---|
 | Arrow Up / Arrow Down | Simulation faster / slower, in the steps 1×, 2×, 5×, 10×, 20×, 50×, 100×. The connection label shows the factor (e.g. "Simulation ×10"). Session time and distance continue without a jump. No effect with a real rower. |
 | L | Next light: Mittag, Morgen, Abend |
-| W | Next weather: Klar, Leichter Nebel, Regen |
+| W | Next weather: Klar, Nebel, Regen |
 | Esc | Ends the session, stops the simulation or the Bluetooth connection and shows the start screen. In fullscreen the first Esc only leaves fullscreen. |
 
 ### Debug parameters
@@ -264,6 +268,7 @@ Keyboard:
 | Parameter | Effect |
 |---|---|
 | `?sim=1` | Start the simulated rower right away, without the start screen |
+| `?reverse=1` | Row the route from its end to its start; `?reverse=0` the usual way |
 | `&speed=N` | Simulation N times faster (1-100) |
 | `?at=3500` | Show the world standing at 3500 m along the route, without a rower, to check views |
 | `?route=london-thames` | Route for this visit: `linz-ottensheim`, `london-thames` or `geirangerfjord`; without it the one chosen last, at first the Danube |

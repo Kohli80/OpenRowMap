@@ -2,10 +2,10 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { formatKm, formatMetres, formatPace, formatStrokeRate, formatTime } from '../src/hud/format';
-import { Hud } from '../src/hud/hud';
+import { Hud, type ConnectOptions, type RouteOptions } from '../src/hud/hud';
 import { checkBluetoothSupport } from '../src/rower/bleRower';
 import { PROTOCOLS, protocolLabel } from '../src/rower/protocols';
-import { ROUTES } from '../src/route/routes';
+import { ROUTES, type Trip } from '../src/route/routes';
 
 describe('formatting', () => {
   it('formats pace as m:ss per 500 m', () => {
@@ -31,107 +31,84 @@ describe('formatting', () => {
   });
 });
 
-function makeHud(): { hud: Hud; root: HTMLElement } {
+const DANUBE: Trip = { route: 'linz-ottensheim', back: false };
+
+function makeHud(trip = DANUBE): { hud: Hud; root: HTMLElement } {
   const root = document.createElement('div');
   document.body.replaceChildren(root);
   const hud = new Hud(root);
-  hud.setRoute('Donau: Linz – Ottensheim', 'Kraftwerk Ottensheim-Wilhering', ['© OpenStreetMap contributors (ODbL)', 'DGM Österreich']);
+  hud.setRoute(trip, ['© OpenStreetMap contributors (ODbL)', 'DGM Österreich']);
   hud.showLive(true);
   return { hud, root };
 }
 
-describe('start screen: Bluetooth', () => {
-  const start = (hud: Hud, more: Partial<Parameters<Hud['showStart']>[0]> = {}) =>
-    hud.showStart({ bluetooth: { ok: true }, onBluetooth: () => undefined, onSimulation: () => undefined, ...more });
+const q = <T extends HTMLElement = HTMLButtonElement>(root: HTMLElement, selector: string) => root.querySelector<T>(selector)!;
+const status = (root: HTMLElement) => q<HTMLElement>(root, '[role=status]');
 
-  it('offers the protocols with the note about untested ones', () => {
-    const { hud, root } = makeHud();
-    const onSelect = vi.fn();
-    start(hud, {
-      protocol: {
-        options: [{ id: 'auto', label: 'Automatisch', hint: 'Erkennt es' }, ...PROTOCOLS.map((p) => ({ id: p.id, label: protocolLabel(p), hint: p.machines }))],
-        selected: 'auto',
-        onSelect,
-      },
+describe('start screen: routes (new-hud-and-menus)', () => {
+  const show = (hud: Hud, more: Partial<RouteOptions> = {}) => {
+    const calls = { onSelect: vi.fn(), onReverse: vi.fn(), onRide: vi.fn() };
+    hud.showRoutes({
+      selected: 'linz-ottensheim',
+      trips: { 'linz-ottensheim': { back: false }, 'london-thames': { back: false }, geirangerfjord: { back: false } },
+      ...calls,
+      ...more,
     });
-    const select = root.querySelector('select')!;
-    expect(select.value).toBe('auto');
-    expect([...select.options].map((o) => o.textContent)).toContain('Concept2 PM5 (ungetestet)');
-    expect(root.querySelector('.hint')!.textContent).toBe('Erkennt es');
-    select.value = 'smartrow';
-    select.dispatchEvent(new Event('change'));
-    expect(onSelect).toHaveBeenCalledWith('smartrow');
-    expect(root.querySelector('.hint')!.textContent).toMatch(/WaterRower/);
-  });
-
-  it('offers all devices only when asked to', () => {
-    const { hud, root } = makeHud();
-    const all = () => [...root.querySelectorAll('button')].find((b) => b.textContent!.includes('Alle Bluetooth-Geräte'));
-    start(hud);
-    expect(all()).toBeUndefined();
-    const onAllDevices = vi.fn();
-    start(hud, { onAllDevices });
-    all()!.click();
-    expect(onAllDevices).toHaveBeenCalledOnce();
-  });
-});
-
-describe('start screen while the route loads', () => {
-  const show = (hud: Hud, ok = true) => {
-    const onSelect = vi.fn();
-    const onSimulation = vi.fn();
-    hud.showStart({
-      bluetooth: ok ? { ok: true } : { ok: false, reason: 'no-web-bluetooth' },
-      onBluetooth: vi.fn(),
-      onAllDevices: vi.fn(),
-      onSimulation,
-      route: { options: ROUTES, selected: ROUTES[0].id, onSelect },
-    });
-    return { onSelect, onSimulation };
+    return calls;
   };
-  const rides = (root: HTMLElement) => [...root.querySelectorAll<HTMLButtonElement>('button:not([data-route])')].map((b) => b.disabled);
 
-  it('offers the routes at once, a ride only when the route is there', () => {
+  it('shows every route with length and time, and marks the chosen one', () => {
     const { hud, root } = makeHud();
-    hud.setLoading('loading');
-    const { onSelect, onSimulation } = show(hud);
-    expect(root.querySelector('[role=status]')!.textContent).toContain('wird geladen');
-    expect(rides(root)).toEqual([true, true, true]);
-    root.querySelector<HTMLButtonElement>(`[data-route="${ROUTES[1].id}"]`)!.click();
-    expect(onSelect).toHaveBeenCalledWith(ROUTES[1].id);
-
-    hud.setLoading('done');
-    expect(rides(root)).toEqual([false, false, false]);
-    expect(root.querySelector('[role=status]')!.textContent).not.toContain('geladen');
-    root.querySelectorAll<HTMLButtonElement>('.hud-actions button')[1].click();
-    expect(onSimulation).toHaveBeenCalledOnce();
+    const { onSelect, onRide } = show(hud);
+    expect(root.querySelectorAll('[data-route] .river')).toHaveLength(ROUTES.length);
+    const chosen = q(root, '[data-route=linz-ottensheim]');
+    expect(chosen.getAttribute('aria-current')).toBe('true');
+    expect(chosen.textContent).toBe('Linz bis Ottensheim13,5 kmetwa 1 Stunde');
+    q(root, '[data-route=london-thames]').click();
+    expect(onSelect).toHaveBeenCalledWith('london-thames');
+    q(root, '[data-ride=start]').click();
+    expect(onRide).toHaveBeenCalledWith(false);
   });
 
-  it('keeps the Bluetooth button off without Bluetooth, also after loading', () => {
+  it('asks for an unfinished ride whether to go on (save-ride-progress)', () => {
     const { hud, root } = makeHud();
-    hud.setLoading('loading');
-    show(hud, false);
-    hud.setLoading('done');
-    expect(rides(root)).toEqual([true, false]);
+    const { onRide } = show(hud, { trips: { 'linz-ottensheim': { back: false, saved: 4210 }, 'london-thames': { back: false }, geirangerfjord: { back: false } } });
+    expect(q(root, '[data-ride=resume]').textContent).toBe('Weiterrudern ab 4,2 km');
+    expect(root.querySelector('[data-ride=start]')).toBeNull();
+    q(root, '[data-ride=resume]').click();
+    expect(onRide).toHaveBeenLastCalledWith(true);
+    q(root, '[data-ride=restart]').click();
+    expect(onRide).toHaveBeenLastCalledWith(false);
   });
 
-  it('says when the route could not be loaded and leaves the choice', () => {
+  it('offers the other direction and names routes in the direction they are rowed in', () => {
+    const { hud, root } = makeHud();
+    const { onReverse } = show(hud, { trips: { 'linz-ottensheim': { back: false }, 'london-thames': { back: true }, geirangerfjord: { back: false } } });
+    expect(q(root, '[data-action=reverse]').textContent).toBe('Umgekehrt fahren: Ottensheim bis Linz');
+    expect(q(root, '[data-route=london-thames] .title').textContent).toBe('Tower Bridge bis Westminster');
+    q(root, '[data-action=reverse]').click();
+    expect(onReverse).toHaveBeenCalledOnce();
+  });
+
+  it('offers the sources only where the app can open them', () => {
+    const { hud, root } = makeHud();
+    show(hud);
+    expect(root.querySelector('[data-action=sources]')).toBeNull();
+    const onSources = vi.fn();
+    show(hud, { onSources });
+    q(root, '[data-action=sources]').click();
+    expect(onSources).toHaveBeenCalledOnce();
+  });
+
+  it('leaves the choice when the route could not be loaded', () => {
     const { hud, root } = makeHud();
     hud.setLoading('loading');
     show(hud);
+    expect(status(root).textContent).toContain('wird geladen');
     hud.setLoading('failed');
-    expect(root.querySelector('.warn[role=status]')!.textContent).toContain('konnte nicht geladen werden');
-    expect(rides(root)).toEqual([true, true, true]);
-    expect(root.querySelector<HTMLButtonElement>(`[data-route="${ROUTES[2].id}"]`)!.disabled).toBe(false);
-  });
-
-  it('leaves another page alone when the route is there', () => {
-    const { hud, root } = makeHud();
-    hud.setLoading('loading');
-    show(hud);
-    hud.showSources(() => undefined);
-    hud.setLoading('done');
-    expect(root.querySelector('[data-screen=sources]')).not.toBeNull();
+    expect(status(root).textContent).toContain('konnte nicht geladen werden');
+    expect(status(root).classList.contains('warn')).toBe(true);
+    expect(q(root, '[data-route=geirangerfjord]').disabled).toBe(false);
   });
 
   it('knows the names of the routes before they are loaded', () => {
@@ -139,148 +116,217 @@ describe('start screen while the route loads', () => {
   });
 });
 
-describe('start screen: unfinished ride (save-ride-progress)', () => {
-  const start = { bluetooth: { ok: true } as const, onBluetooth: () => undefined, onSimulation: () => undefined };
+describe('second menu: rowing machine, light and weather (new-hud-and-menus)', () => {
+  const show = (hud: Hud, more: Partial<ConnectOptions> = {}) => {
+    const calls = { onBack: vi.fn(), onBluetooth: vi.fn(), onSimulation: vi.fn() };
+    hud.showConnect({ trip: DANUBE, bluetooth: { ok: true }, ...calls, ...more });
+    return calls;
+  };
+  const bt = (root: HTMLElement) => q(root, '[data-action=bluetooth]');
+  const sim = (root: HTMLElement) => q(root, '[data-action=simulation]');
+  const all = (root: HTMLElement) => [...root.querySelectorAll('button')].find((b) => b.textContent!.includes('Alle Bluetooth-Geräte'));
 
-  it('asks whether to go on, with going on chosen', () => {
+  it('says what is about to be rowed and leads back', () => {
     const { hud, root } = makeHud();
-    const onSelect = vi.fn();
-    hud.showStart({ ...start, saved: { distance: 4210, elapsed: 1160, resume: true, onSelect } });
-    const [box] = root.querySelectorAll('.hud-saved');
-    expect(box.textContent).toContain('4,2 km');
-    expect(box.textContent).toContain('19:20');
-    const pressed = () => root.querySelector<HTMLElement>('[data-ride][aria-pressed=true]')!.dataset.ride;
-    expect(pressed()).toBe('resume');
-    root.querySelector<HTMLButtonElement>('[data-ride=restart]')!.click();
-    expect(onSelect).toHaveBeenLastCalledWith(false);
-    expect(pressed()).toBe('restart');
-    root.querySelector<HTMLButtonElement>('[data-ride=resume]')!.click();
-    expect(onSelect).toHaveBeenLastCalledWith(true);
+    const { onBack } = show(hud, { from: 4210 });
+    const header = q<HTMLElement>(root, '[data-screen=connect] header');
+    expect(header.textContent).toContain('Linz bis Ottensheim');
+    expect(header.textContent).toContain('weiter ab 4,2 km');
+    expect(header.textContent).toContain('noch 9,3 km');
+    q(root, '.back').click();
+    expect(onBack).toHaveBeenCalledOnce();
   });
 
-  it('asks nothing without one', () => {
+  it('offers a ride only when the route is there', () => {
     const { hud, root } = makeHud();
-    hud.showStart(start);
-    expect(root.querySelector('.hud-saved')).toBeNull();
+    hud.setLoading('loading');
+    const { onBluetooth, onSimulation } = show(hud, { onAllDevices: vi.fn() });
+    const off = () => [bt(root), sim(root), all(root)!].map((b) => b.disabled);
+    expect(status(root).textContent).toContain('wird geladen');
+    expect(off()).toEqual([true, true, true]);
+    hud.setLoading('done');
+    expect(status(root).textContent).not.toContain('geladen');
+    expect(off()).toEqual([false, false, false]);
+    bt(root).click();
+    sim(root).click();
+    expect(onBluetooth).toHaveBeenCalledOnce();
+    expect(onSimulation).toHaveBeenCalledOnce();
+    hud.setLoading('failed');
+    expect(off()).toEqual([true, true, true]);
+  });
+
+  it('explains an unsupported browser and still offers the simulation (3.5)', () => {
+    const { hud, root } = makeHud();
+    show(hud, { bluetooth: { ok: false, reason: 'no-web-bluetooth' }, onAllDevices: vi.fn() });
+    expect(q(root, '[data-notice=unsupported]').textContent).toContain('Chrome auf Android');
+    expect(bt(root).disabled).toBe(true);
+    expect(sim(root).disabled).toBe(false);
+    expect(all(root)).toBeUndefined();
+  });
+
+  it('keeps the Bluetooth button off while the check is running', () => {
+    const { hud, root } = makeHud();
+    show(hud, { bluetooth: undefined });
+    expect(bt(root).disabled).toBe(true);
+    expect(root.querySelector('[data-notice=unsupported]')).toBeNull();
+  });
+
+  it('offers all devices only when asked to', () => {
+    const { hud, root } = makeHud();
+    show(hud);
+    expect(all(root)).toBeUndefined();
+    const onAllDevices = vi.fn();
+    show(hud, { onAllDevices });
+    all(root)!.click();
+    expect(onAllDevices).toHaveBeenCalledOnce();
+  });
+
+  it('shows what went wrong in place of how to begin', () => {
+    const { hud, root } = makeHud();
+    show(hud, { message: 'Verbindung fehlgeschlagen.' });
+    expect(q(root, '[role=alert]').textContent).toBe('Verbindung fehlgeschlagen.');
+    expect(status(root).hidden).toBe(true);
+  });
+
+  it('offers the protocols on demand, with the note about untested ones', () => {
+    const { hud, root } = makeHud();
+    const onSelect = vi.fn();
+    show(hud, {
+      protocol: {
+        options: [{ id: 'auto', label: 'Automatisch', hint: 'Erkennt es' }, ...PROTOCOLS.map((p) => ({ id: p.id, label: protocolLabel(p), hint: p.machines }))],
+        selected: 'auto',
+        onSelect,
+      },
+    });
+    const rare = q<HTMLElement>(root, '.rare');
+    expect(rare.textContent).toContain('Protokoll: Automatisch');
+    expect(q<HTMLElement>(rare, '.menu').hidden).toBe(true);
+    q(rare, 'button').click();
+    expect(q<HTMLElement>(rare, '.menu').hidden).toBe(false);
+    const select = q<HTMLSelectElement>(rare, 'select');
+    expect([...select.options].map((o) => o.textContent)).toContain('Concept2 PM5 (ungetestet)');
+    select.value = 'smartrow';
+    select.dispatchEvent(new Event('change'));
+    expect(onSelect).toHaveBeenCalledWith('smartrow');
+    expect(q(rare, '.hint').textContent).toMatch(/WaterRower/);
+  });
+
+  it('switches light and the names in the picture', () => {
+    const { hud, root } = makeHud();
+    const onSelect = vi.fn();
+    const onChange = vi.fn();
+    show(hud, { light: { options: [{ id: 'noon', label: 'Mittag' }, { id: 'evening', label: 'Abend' }], selected: 'noon', onSelect }, names: { on: true, onChange } });
+    q(root, '[data-light=evening]').click();
+    expect(onSelect).toHaveBeenCalledWith('evening');
+    expect(['noon', 'evening'].map((id) => q(root, `[data-light=${id}]`).getAttribute('aria-pressed'))).toEqual(['false', 'true']);
+    const names = q(root, '[data-action=names]');
+    names.click();
+    expect(names.getAttribute('aria-checked')).toBe('false');
+    expect(onChange).toHaveBeenLastCalledWith(false);
   });
 });
 
-describe('start screen: sources and licences', () => {
-  it('offers them only where the app can open them', () => {
-    const { hud, root } = makeHud();
-    const start = { bluetooth: { ok: true } as const, onBluetooth: () => undefined, onSimulation: () => undefined };
-    hud.showStart(start);
-    expect(root.querySelector('[data-action=sources]')).toBeNull();
-    const onSources = vi.fn();
-    hud.showStart({ ...start, onSources });
-    root.querySelector<HTMLButtonElement>('[data-action=sources]')!.click();
-    expect(onSources).toHaveBeenCalledOnce();
-  });
-
+describe('sources and licences', () => {
   it('replaces the start screen and leads back', () => {
     const { hud, root } = makeHud();
     const onBack = vi.fn();
     hud.showSources(onBack);
-    const card = root.querySelector('[data-screen=sources]')!;
-    expect(root.querySelector('[data-screen=start]')).toBeNull();
-    expect(document.activeElement).toBe(card.querySelector('.body'));
-    card.querySelector('button')!.click();
+    const page = q<HTMLElement>(root, '[data-screen=sources]');
+    expect(document.activeElement).toBe(page.querySelector('.body'));
+    page.querySelector('button')!.click();
     expect(onBack).toHaveBeenCalledOnce();
+    hud.setLoading('done');
+    expect(root.querySelector('[data-screen=sources]')).not.toBeNull();
   });
 });
 
-describe('notices', () => {
-  it('offers every way out as a button', () => {
+describe('ride that stands still', () => {
+  it('says where the ride stands and offers every way on as a button', () => {
     const { hud, root } = makeHud();
-    const back = vi.fn();
-    hud.showNotice('lost', 'Verloren', { label: 'Neu verbinden', onClick: () => undefined }, { label: 'Zum Startbildschirm', onClick: back });
-    const buttons = [...root.querySelectorAll<HTMLButtonElement>('[data-notice="lost"] button')];
-    expect(buttons.map((b) => b.textContent)).toEqual(['Neu verbinden', 'Zum Startbildschirm']);
-    buttons[1].click();
-    expect(back).toHaveBeenCalledOnce();
+    const [again, leave] = [vi.fn(), vi.fn()];
+    hud.showHalt({
+      id: 'disconnected',
+      title: 'Verbindung verloren',
+      text: 'Verbinde es neu.',
+      ride: { trip: DANUBE, distance: 1400, remaining: 12088, elapsed: 372 },
+      buttons: [{ label: 'Neu verbinden', onClick: again }, { label: 'Fahrt beenden', onClick: leave }],
+      note: 'Dein Stand bleibt gespeichert.',
+    });
+    const board = q<HTMLElement>(root, '[data-notice=disconnected]');
+    expect(q(board, '[data-summary=distance] .value').textContent).toMatch(/^1\s400 m$/);
+    expect(q(board, '[data-summary=remaining]').textContent).toContain('Noch bis Ottensheim');
+    expect(q(board, '[data-summary=time] .value').textContent).toBe('6:12');
+    expect(board.textContent).toContain('bleibt gespeichert');
+    const buttons = [...board.querySelectorAll('button')];
+    expect(buttons.map((b) => b.textContent)).toEqual(['Neu verbinden', 'Fahrt beenden']);
+    buttons.forEach((b) => b.click());
+    expect(again).toHaveBeenCalledOnce();
+    expect(leave).toHaveBeenCalledOnce();
+  });
+
+  it('hides the values of the ride behind a board, and tells when it opens and closes', () => {
+    const { hud, root } = makeHud();
+    const onBoard = vi.fn();
+    hud.onBoard = onBoard;
+    expect(hud.liveShown).toBe(true);
+    hud.showHalt({ id: 'pause', title: 'Pause', text: 'Die Zeit steht.', buttons: [] });
+    expect(hud.liveShown).toBe(false);
+    hud.hideOverlay();
+    expect(hud.liveShown).toBe(true);
+    expect(onBoard).toHaveBeenCalledTimes(2);
+    expect(onBoard).toHaveBeenLastCalledWith(0);
+    expect(root.querySelector('[data-notice]')).toBeNull();
+  });
+
+  it('has a button for the pause', () => {
+    const { hud, root } = makeHud();
+    const onPause = vi.fn();
+    hud.onPause = onPause;
+    q(root, '.hud-pause').click();
+    expect(onPause).toHaveBeenCalledOnce();
   });
 });
 
-const tile = (root: HTMLElement, key: string) => root.querySelector(`[data-metric="${key}"] .value`)!.textContent;
+const value = (root: HTMLElement, key: string) => q<HTMLElement>(root, `[data-metric="${key}"] .value`).textContent;
 
-describe('HUD (7.1)', () => {
-  it('shows pace, stroke rate, distance, time, remaining distance and the route name', () => {
+describe('values while rowing (7.1)', () => {
+  it('shows pace, stroke rate, distance, time and the way still to go', () => {
     const { hud, root } = makeHud();
     hud.update({ distance: 4000, remaining: 9000, elapsed: 1080, pace: 130, strokeRate: 22 });
-    expect(tile(root, 'pace')).toBe('2:10');
-    expect(tile(root, 'strokeRate')).toBe('22');
-    expect(tile(root, 'distance')).toMatch(/^4\s000$/); // unit is in the tile label
-    expect(tile(root, 'time')).toBe('18:00');
-    expect(root.querySelector('.hud-remaining .value')!.textContent).toBe('9,0 km');
-    expect(root.querySelector('.hud-name')!.textContent).toBe('Donau: Linz – Ottensheim');
+    expect(value(root, 'pace')).toBe('2:10');
+    expect(value(root, 'strokeRate')).toBe('22');
+    expect(value(root, 'distance')).toMatch(/^4\s000$/); // unit is in the label
+    expect(value(root, 'time')).toBe('18:00');
+    expect(q(root, '.hud-remaining').textContent).toBe('noch 9,0 km bis Ottensheim');
+    expect(q(root, '.hud-bridge').textContent).toBe('');
+  });
+
+  it('names the other goal when the route is rowed back', () => {
+    const { hud, root } = makeHud({ route: 'linz-ottensheim', back: true });
+    hud.update({ distance: 0, remaining: 13488, elapsed: 0, pace: 130, strokeRate: 22 });
+    expect(q(root, '.hud-remaining').textContent).toBe('noch 13,5 km bis Linz');
+  });
+
+  it('announces the next bridge in steps of 10 m', () => {
+    const { hud, root } = makeHud();
+    hud.update({ distance: 4000, remaining: 9000, elapsed: 1080, pace: 130, strokeRate: 22, bridge: { name: 'Nibelungenbrücke', distance: 341 } });
+    expect(q(root, '.hud-bridge').textContent).toBe('Nibelungenbrücke in 350 m');
   });
 
   it('shows placeholders for metrics the rower never sent', () => {
     const { hud, root } = makeHud();
     hud.update({ distance: 10, remaining: 100, elapsed: 5, pace: undefined, strokeRate: undefined });
-    expect(tile(root, 'pace')).toBe('–:––');
-    expect(tile(root, 'strokeRate')).toBe('–');
-  });
-});
-
-describe('HUD notices and attribution (7.2)', () => {
-  it('shows the data attribution', () => {
-    const { root } = makeHud();
-    expect(root.querySelector('.hud-attribution')!.textContent).toContain('OpenStreetMap');
-    expect(root.querySelector('.hud-attribution')!.textContent).toContain('DGM Österreich');
+    expect(value(root, 'pace')).toBe('–:––');
+    expect(value(root, 'strokeRate')).toBe('–');
   });
 
-  it('shows the connection state', () => {
+  it('shows the data attribution and the state of the connection (7.2)', () => {
     const { hud, root } = makeHud();
-    hud.setConnection('connected');
-    expect(root.querySelector('.hud-conn')!.textContent).toBe('Verbunden');
+    expect(q(root, '.hud-attribution').textContent).toBe('© OpenStreetMap contributors (ODbL) · DGM Österreich');
+    hud.setConnection('simulated', '×8');
+    expect(q(root, '.hud-conn').textContent).toBe('Simulation ×8');
     hud.setConnection('disconnected');
-    expect(root.querySelector<HTMLElement>('.hud-conn')!.dataset.state).toBe('disconnected');
-  });
-
-  it('shows a disconnect notice with a working reconnect action', () => {
-    const { hud, root } = makeHud();
-    const reconnect = vi.fn();
-    hud.showNotice('disconnected', 'Verbindung zum Rudergerät verloren.', { label: 'Neu verbinden', onClick: reconnect });
-    const card = root.querySelector('[data-notice="disconnected"]')!;
-    expect(card.textContent).toContain('Verbindung zum Rudergerät verloren.');
-    card.querySelector('button')!.click();
-    expect(reconnect).toHaveBeenCalledOnce();
-    hud.hideOverlay();
-    expect(root.querySelector('[data-notice]')).toBeNull();
-  });
-
-  it('explains an unsupported browser and still offers the simulation (3.5)', () => {
-    const { hud, root } = makeHud();
-    const onSimulation = vi.fn();
-    hud.showStart({ bluetooth: { ok: false, reason: 'no-web-bluetooth' }, onBluetooth: vi.fn(), onSimulation });
-    expect(root.querySelector('[data-notice="unsupported"]')!.textContent).toContain('Chrome auf Android');
-    const [bt, sim] = [...root.querySelectorAll<HTMLButtonElement>('[data-screen="start"] button')];
-    expect(bt.disabled).toBe(true);
-    sim.click();
-    expect(onSimulation).toHaveBeenCalledOnce();
-  });
-
-  it('offers the routes and marks the chosen one (add-london-test-route)', () => {
-    const { hud, root } = makeHud();
-    const onSelect = vi.fn();
-    const options = [{ id: 'a', label: 'Donau' }, { id: 'b', label: 'Themse' }];
-    hud.showStart({ bluetooth: { ok: true }, onBluetooth: vi.fn(), onSimulation: vi.fn(), route: { options, selected: 'a', onSelect } });
-    expect(root.querySelector('[data-route="a"]')!.getAttribute('aria-pressed')).toBe('true');
-    root.querySelector<HTMLButtonElement>('[data-route="b"]')!.click();
-    expect(onSelect).toHaveBeenCalledWith('b');
-    expect(root.querySelector('[data-route="a"]')!.getAttribute('aria-pressed')).toBe('false');
-  });
-
-  it('enables the connect button when Bluetooth is available', () => {
-    const { hud, root } = makeHud();
-    const onBluetooth = vi.fn();
-    hud.showStart({ bluetooth: { ok: true }, onBluetooth, onSimulation: vi.fn() });
-    const bt = root.querySelector<HTMLButtonElement>('[data-screen="start"] button')!;
-    expect(bt.disabled).toBe(false);
-    bt.click();
-    expect(onBluetooth).toHaveBeenCalledOnce();
-    expect(root.querySelector('[data-notice="unsupported"]')).toBeNull();
+    expect(q(root, '.hud-conn').dataset.state).toBe('disconnected');
   });
 });
 
@@ -288,15 +334,16 @@ describe('finish screen (7.3)', () => {
   it('summarises the session and leads to the start screen', () => {
     const { hud, root } = makeHud();
     const onStart = vi.fn();
-    hud.showFinish({ distance: 11579, elapsed: 3010, avgPace: 130, avgStrokeRate: 23.6 }, 'Kraftwerk Ottensheim-Wilhering', onStart);
-    const value = (key: string) => root.querySelector(`[data-summary="${key}"] .value`)!.textContent;
-    expect(root.querySelector('[data-screen="finish"] h2')!.textContent).toContain('Ottensheim');
-    expect(value('distance')).toMatch(/^11\s579 m$/);
-    expect(value('time')).toBe('50:10');
-    expect(value('avgPace')).toBe('2:10');
-    expect(value('avgStrokeRate')).toBe('24');
-    const button = root.querySelector<HTMLButtonElement>('[data-screen="finish"] button')!;
-    expect(button.textContent).toBe('Zum Startbildschirm');
+    hud.showFinish({ distance: 13488, elapsed: 3010, avgPace: 130, avgStrokeRate: 23.6 }, DANUBE, onStart);
+    const board = q<HTMLElement>(root, '[data-screen=finish]');
+    const fact = (key: string) => q(board, `[data-summary="${key}"] .value`).textContent;
+    expect(q(board, 'h1').textContent).toBe('Ottensheim erreicht');
+    expect(fact('distance')).toMatch(/^13\s488 m$/);
+    expect(q(board, '[data-summary=time]').textContent).toBe('50:10Minuten');
+    expect(fact('avgPace')).toBe('2:10 /500 m');
+    expect(fact('avgStrokeRate')).toBe('24 pro Minute');
+    const button = q(board, 'button');
+    expect(button.textContent).toBe('Zur Streckenwahl');
     button.click();
     expect(onStart).toHaveBeenCalledOnce();
   });

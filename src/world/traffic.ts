@@ -27,7 +27,7 @@ export interface ShipType {
   beam: number;
   /** Speed over ground, m/s. */
   speed: number;
-  /** 1 = upstream like the boat, -1 = towards it. */
+  /** 1 = along the route (upstream), -1 = against it. */
   dir: 1 | -1;
   /** Centre line beside the path in metres (negative = left of the direction of travel): open river and at bridges. */
   lane: number;
@@ -200,12 +200,14 @@ export class Traffic {
     return this.route.path.length - END_MARGIN;
   }
 
-  update(dt: number, boat: number): ShipPose[] {
+  /** `way`: 1 while the boat follows the route from its start, -1 while it rows it the other way round. */
+  update(dt: number, boat: number, way: 1 | -1 = 1): ShipPose[] {
     if (!this.started) {
       this.started = true;
       // The first barge is already in sight, the others follow later.
       this.slots.forEach((slot, i) => (slot.wait = i * 45));
-      if (this.slots.length && boat + 550 < this.end) this.slots[0].s = boat + 550;
+      const first = boat + 550 * way;
+      if (this.slots.length && first > 0 && first < this.end) this.slots[0].s = first;
     }
     const out: ShipPose[] = [];
     for (const slot of this.slots) {
@@ -215,14 +217,15 @@ export class Traffic {
         slot.speed = type.dir > 0 ? type.speed * Math.min(1, Math.max(0, (this.end - slot.s) / 150)) : type.speed;
         slot.s += type.dir * slot.speed * dt;
         const sight = type.sight ?? 1;
-        if (slot.s < 0 || slot.s < boat - GONE_BEHIND - type.length - 1500 * (sight - 1) || slot.s > boat + GONE_AHEAD * sight) {
+        const ahead = (slot.s - boat) * way;
+        if (slot.s < 0 || slot.s > this.end || ahead < -GONE_BEHIND - type.length - 1500 * (sight - 1) || ahead > GONE_AHEAD * sight) {
           slot.s = undefined;
           slot.wait = type.pause[0] + (type.pause[1] - type.pause[0]) * this.random();
         }
       } else {
         slot.wait -= dt;
         const sight = type.sight ?? 1;
-        const at = type.dir > 0 ? boat - APPEAR_BEHIND - 600 * (sight - 1) - (sight > 1 ? type.length : 0) : boat + APPEAR_AHEAD * sight;
+        const at = boat + way * (type.dir === way ? -APPEAR_BEHIND - 600 * (sight - 1) - (sight > 1 ? type.length : 0) : APPEAR_AHEAD * sight);
         if (slot.wait <= 0 && at > 0 && at < this.end - 200) {
           slot.s = at;
           slot.speed = type.speed;
@@ -275,7 +278,7 @@ const MOORED_RANGE = 900;
 export interface Ships {
   group: THREE.Group;
   /** Moves the ships; returns those under way and moored ones nearby, for their wakes and shadows. */
-  update(dt: number, boat: number, time: number): readonly ShipPose[];
+  update(dt: number, boat: number, time: number, way: 1 | -1): readonly ShipPose[];
 }
 
 export function buildShips(route: LoadedRoute): Ships {
@@ -325,8 +328,8 @@ export function buildShips(route: LoadedRoute): Ships {
   const traffic = new Traffic(route, bridges, Math.random, types, ownSpans(route, bridges));
   return {
     group,
-    update(dt, boat, time) {
-      const ships = traffic.update(dt, boat);
+    update(dt, boat, time, way) {
+      const ships = traffic.update(dt, boat, way);
       for (const mesh of meshes.values()) mesh.visible = false;
       for (const s of ships) {
         const mesh = meshes.get(s.kind)!;

@@ -1,126 +1,201 @@
 #hud {
-  --panel: rgba(10, 24, 36, 0.62);
-  --panel-strong: rgba(10, 24, 36, 0.86);
-  --text: #f4f7f9;
-  --muted: #a9bccb;
-  --accent: #f2c14e;
-  --ok: #6fcf7f;
-  --warn: #f08a5d;
-  font-family: system-ui, 'Segoe UI', Roboto, sans-serif;
-  color: var(--text);
+  --petrol: #0e3b43;
+  --petrol-soft: #c4d8da;
+  --board: #f7f9f8;
+  --ink: #10242a;
+  --muted: #48616a;
+  --rule: #c9d5d5;
+  --red: #d3262e;
+  --warn: #a81c24;
+  /* One pixel of the design (1280 × 800): for the values while rowing, and for the boards, which keep a readable size. */
+  --u: clamp(0.55px, min(0.125vh, 0.0781vw), 2px);
+  --s: clamp(0.76px, 0.125vh, 1.35px);
+  --board-width: min(100vw, max(340px, calc(520 * var(--s))));
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  font-family: 'Barlow Semi Condensed', 'Arial Narrow', system-ui, sans-serif;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: #fff;
+}
+/* `:where` keeps this weaker than every rule for a single button. */
+:where(#hud) button,
+:where(#hud) select {
+  font: inherit;
+  color: inherit;
 }
 
-.hud-top {
+[hidden] {
+  display: none !important;
+}
+
+/* ---- The river's course ---- */
+
+.river {
+  display: block;
+  flex: none;
+  width: calc(var(--w) * var(--s));
+  overflow: visible;
+}
+.river path {
+  fill: none;
+  stroke-width: 6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.river .rowed,
+.river.plain .course {
+  stroke: var(--river, var(--petrol));
+}
+.river .course {
+  stroke: var(--river-ahead, #9db8bc);
+}
+.river .boat {
+  fill: var(--red);
+  stroke: #fff;
+  stroke-width: 3;
+}
+
+/* ---- Values while rowing ---- */
+
+.hud-live {
+  --shadow: 0 0 2px rgba(6, 28, 33, 0.9), 0 1px 5px rgba(6, 28, 33, 0.85), 0 0 16px rgba(6, 28, 33, 0.7);
   position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 0 max(12px, env(safe-area-inset-left));
-  gap: 12px;
+  inset: 0;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse calc(800 * var(--u)) calc(230 * var(--u)) at 0 0, rgba(6, 28, 33, 0.8) 0, rgba(6, 28, 33, 0.62) 45%, transparent 100%),
+    linear-gradient(0deg, rgba(6, 28, 33, 0.82) 0, rgba(6, 28, 33, 0.55) calc(130 * var(--u)), transparent calc(290 * var(--u)));
 }
 
-.hud-route {
-  background: var(--panel);
-  border-radius: 10px;
-  padding: 8px 14px;
+.hud-where {
+  position: absolute;
+  left: calc(max(32 * var(--u), var(--safe-left) + 12px));
+  top: calc(24 * var(--u) + env(safe-area-inset-top, 0px));
   display: flex;
   align-items: center;
-  gap: 12px;
-  font-size: clamp(13px, 1.9vh, 18px);
+  gap: calc(14 * var(--u));
+  --river: #fff;
+  --river-ahead: rgba(255, 255, 255, 0.45);
 }
-
-.hud-conn {
-  font-size: 0.85em;
-  color: var(--muted);
+.hud-where .river {
+  width: calc(var(--w) * max(var(--u), 0.7px));
+}
+.hud-where .lines {
+  display: flex;
+  flex-direction: column;
+  font-size: max(17px, 24 * var(--u));
+  line-height: 1.25;
+  font-weight: 600;
   white-space: nowrap;
+  text-shadow: var(--shadow);
 }
-.hud-conn::before {
-  content: '';
-  display: inline-block;
-  width: 0.6em;
-  height: 0.6em;
-  border-radius: 50%;
-  margin-right: 0.4em;
-  background: var(--muted);
-  vertical-align: 0.05em;
-}
-.hud-conn[data-state='connected']::before,
-.hud-conn[data-state='simulated']::before {
-  background: var(--ok);
-}
-.hud-conn[data-state='connecting']::before {
-  background: var(--accent);
-}
-.hud-conn[data-state='disconnected']::before {
-  background: var(--warn);
+.hud-where .lines span:empty,
+.hud-conn[data-state='connected'] {
+  display: none;
 }
 
-.hud-remaining {
-  background: var(--panel);
-  border-radius: 10px;
-  padding: 4px 12px 6px;
-  text-align: right;
-}
-.hud-remaining .value {
-  font-size: clamp(20px, 3.8vh, 36px);
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-.hud-remaining .label {
-  font-size: clamp(11px, 1.6vh, 15px);
-  color: var(--muted);
-}
-
-/* Two tiles in each bottom corner, so the boat's wake in the middle stays visible. */
-.hud-tiles {
+.hud-pause {
   position: absolute;
-  left: max(12px, env(safe-area-inset-left));
-  right: max(12px, env(safe-area-inset-right));
-  bottom: max(22px, env(safe-area-inset-bottom));
-  display: grid;
-  grid-template-columns: auto 1fr auto;
-  gap: 6px;
+  right: calc(max(32 * var(--u), var(--safe-right) + 12px));
+  top: calc(32 * var(--u) + env(safe-area-inset-top, 0px));
+  width: max(48px, 60 * var(--u));
+  height: max(48px, 60 * var(--u));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: var(--board);
+  cursor: pointer;
+  pointer-events: auto;
+}
+.hud-pause svg {
+  height: 40%;
+}
+.hud-pause path {
+  stroke: var(--petrol);
+  stroke-width: 6;
+}
+.hud-pause:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 3px;
 }
 
-.hud-tile {
-  background: var(--panel);
-  border-radius: 10px;
-  padding: clamp(3px, 0.7vh, 7px) clamp(10px, 1.2vw, 16px);
-  min-width: clamp(84px, 9vw, 130px);
-  grid-column: 1;
-}
-.hud-tile[data-metric='distance'],
-.hud-tile[data-metric='time'] {
-  grid-column: 3;
-  text-align: right;
-}
-.hud-tile[data-metric='pace'],
-.hud-tile[data-metric='distance'] {
-  grid-row: 1;
-}
-.hud-tile[data-metric='strokeRate'],
-.hud-tile[data-metric='time'] {
-  grid-row: 2;
-}
-.hud-tile .label {
-  font-size: clamp(10px, 1.4vh, 14px);
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  color: var(--muted);
-  white-space: nowrap;
-}
-.hud-tile .value {
-  font-size: clamp(26px, 5.4vh, 52px);
+.hud-value .value {
+  line-height: 0.9;
   font-weight: 700;
-  line-height: 1.05;
-  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-.hud-tile.primary .value {
-  color: var(--accent);
+.hud-value .unit {
+  font-size: max(15px, 22 * var(--u));
+  font-weight: 600;
+  white-space: nowrap;
+}
+.hud-value[data-metric='pace'] {
+  position: absolute;
+  left: calc(max(36 * var(--u), var(--safe-left) + 16px));
+  bottom: calc(max(30 * var(--u), 20px));
+  display: flex;
+  align-items: baseline;
+  gap: calc(12 * var(--u));
+}
+.hud-value[data-metric='pace'] .value {
+  font-size: calc(168 * var(--u));
+  line-height: 0.78;
+}
+/* The large dashes of a boat at rest. */
+.hud-value[data-metric='pace'] .value.none {
+  opacity: 0.4;
+}
+.hud-value[data-metric='pace'] .unit {
+  font-size: max(17px, 27 * var(--u));
+}
+.hud-more {
+  position: absolute;
+  right: calc(max(36 * var(--u), var(--safe-right) + 16px));
+  bottom: calc(max(24 * var(--u), 18px));
+  display: flex;
+  align-items: flex-end;
+  gap: calc(44 * var(--u));
+}
+.hud-more .hud-value {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: calc(4 * var(--u));
+}
+.hud-more .value {
+  font-size: calc(64 * var(--u));
+}
+
+/* A sight's name: no plate, so that little of the landscape is covered. */
+.hud-sight {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 0.5s;
+}
+.hud-sight.shown {
+  opacity: 1;
+}
+.hud-sight .name,
+.hud-sight .line {
+  position: absolute;
+  left: 0;
+  top: 0;
+}
+.hud-sight .name {
+  font-size: max(19px, 27 * var(--u));
+  line-height: 1.15;
+  font-weight: 600;
+  white-space: nowrap;
+  text-shadow: var(--shadow);
+}
+.hud-sight .line {
+  background: #fff;
+  box-shadow: 0 0 5px rgba(6, 28, 33, 0.8);
 }
 
 .hud-attribution {
@@ -128,152 +203,418 @@
   left: 8px;
   right: 8px;
   bottom: 3px;
-  font-size: 10px;
-  line-height: 14px;
-  color: rgba(255, 255, 255, 0.8);
+  font: 10px/14px system-ui, sans-serif;
+  color: rgba(255, 255, 255, 0.85);
   text-shadow: 0 0 3px rgba(0, 0, 0, 0.9);
   text-align: center;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
+#hud:has(.hud-overlay:not([hidden])) .hud-attribution {
+  left: calc(var(--board-width) + 8px);
+}
 
-/* Centred cards: start screen, notices, finish screen. */
+/* ---- The board at the left edge: all menus ---- */
+
 .hud-overlay {
   position: absolute;
   inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  pointer-events: none;
 }
-.hud-overlay.dim {
-  background: rgba(5, 15, 25, 0.45);
-  pointer-events: auto;
-}
-.hud-card {
-  pointer-events: auto;
-  background: var(--panel-strong);
-  border-radius: 16px;
-  padding: 24px 32px;
-  max-width: min(624px, 90vw);
-  max-height: calc(100vh - 24px);
+.hud-board {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
   box-sizing: border-box;
+  width: var(--board-width);
+  display: flex;
+  flex-direction: column;
   overflow-y: auto;
-  text-align: center;
-  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.35);
+  overscroll-behavior: contain;
+  background: var(--board);
+  color: var(--ink);
+  pointer-events: auto;
+  /* Room left and right of everything on the board. */
+  --side: calc(32 * var(--s));
+  --side-left: max(var(--side), calc(var(--safe-left) + 12px));
 }
-.hud-card h1 {
-  margin: 0 0 4px;
-  font-size: clamp(22px, 4vh, 34px);
+.hud-board > * {
+  flex: none;
 }
-.hud-card h2 {
-  margin: 0 0 12px;
-  font-size: clamp(20px, 3.4vh, 28px);
-}
-.hud-card p {
-  margin: 8px 0;
-  color: var(--muted);
-  line-height: 1.4;
-}
-.hud-card p.warn {
-  color: var(--warn);
-}
-.hud-actions {
-  display: flex;
-  gap: 12px;
-  justify-content: center;
-  flex-wrap: wrap;
-  margin-top: 18px;
-}
-.hud-card button {
-  font: inherit;
-  font-size: clamp(16px, 2.6vh, 22px);
-  font-weight: 600;
-  border: 0;
-  border-radius: 10px;
-  padding: 12px 22px;
-  cursor: pointer;
-  background: var(--accent);
-  color: #1b1b1b;
-}
-.hud-card button.secondary {
-  background: transparent;
-  color: var(--text);
-  box-shadow: inset 0 0 0 2px var(--muted);
-}
-.hud-choice {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  justify-content: center;
-  margin-top: 16px;
-  color: var(--muted);
-}
-.hud-card .hud-choice button {
-  font-size: clamp(14px, 2vh, 17px);
-  padding: 8px 14px;
-}
-.hud-card .hud-choice button[aria-pressed='true'] {
-  color: var(--accent);
-  box-shadow: inset 0 0 0 2px var(--accent);
-}
-.hud-saved {
-  margin-top: 14px;
-  padding: 10px 16px 14px;
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.07);
-}
-.hud-saved p {
+.hud-board h1 {
   margin: 0;
-  color: var(--text);
+  padding: calc(34 * var(--s)) var(--side) calc(22 * var(--s)) var(--side-left);
+  font-size: calc(46 * var(--s));
+  line-height: 1;
+  font-weight: 700;
 }
-.hud-saved .hud-choice {
-  margin-top: 10px;
+.hud-board p {
+  margin: 0;
+  font-size: max(15px, 19 * var(--s));
+  line-height: 1.35;
+  color: var(--muted);
 }
-.hud-card button.small {
-  font-size: clamp(13px, 1.9vh, 16px);
-  padding: 8px 14px;
-  margin-top: 10px;
+.hud-board p.warn,
+.hud-board .warn[role='status'] {
+  color: var(--warn);
+  font-weight: 600;
 }
-.hud-menu select {
-  font: inherit;
-  font-size: clamp(14px, 2vh, 17px);
-  max-width: 100%;
-  padding: 8px 10px;
-  border: 2px solid var(--muted);
-  border-radius: 10px;
-  background: #12293a;
-  color: var(--text);
+.hud-board button {
+  cursor: pointer;
 }
-.hud-card .hud-menu .hint {
-  margin: 4px 0 0;
-  min-height: 1.4em;
-  font-size: clamp(12px, 1.7vh, 14px);
+.hud-board button:focus-visible,
+.hud-board select:focus-visible {
+  outline: 3px solid var(--focus, var(--petrol));
+  outline-offset: 2px;
 }
-.hud-card button:disabled {
+.hud-board header,
+.hud-board .chosen {
+  --river: #fff;
+  --river-ahead: #6e9197;
+  --focus: #fff;
+  background: var(--petrol);
+  color: #fff;
+}
+
+.hud-board .actions {
+  display: flex;
+  flex-direction: column;
+  gap: calc(12 * var(--s));
+}
+.hud-board .primary,
+.hud-board .secondary {
+  box-sizing: border-box;
+  min-height: max(46px, 58 * var(--s));
+  padding: 4px 16px;
+  border: 2px solid var(--red);
+  border-radius: 4px;
+  background: var(--red);
+  color: #fff;
+  font-size: max(17px, 22 * var(--s));
+  line-height: 1.1;
+  font-weight: 700;
+}
+.hud-board .secondary {
+  border-color: currentColor;
+  background: transparent;
+  color: var(--petrol);
+  font-size: max(16px, 20 * var(--s));
+  font-weight: 600;
+}
+.hud-board .chosen .secondary {
+  color: #fff;
+}
+.hud-board button:disabled {
   opacity: 0.45;
   cursor: default;
 }
-
-.hud-summary {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px 24px;
-  margin: 16px 0 4px;
+.hud-board .link {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--petrol);
+  font-size: max(15px, 17 * var(--s));
+  font-weight: 600;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
-.hud-summary .label {
-  font-size: 12px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+
+.hud-board .chosen .link {
+  color: #fff;
+}
+.hud-board .turn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.hud-board .turn svg {
+  flex: none;
+  width: 22px;
+}
+.hud-board .turn path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Routes */
+.hud-board .routes {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--rule);
+}
+.hud-board .head {
+  box-sizing: border-box;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: calc(12 * var(--s)) calc(22 * var(--s)) calc(12 * var(--s)) var(--side-left);
+  text-align: left;
+}
+.hud-board button.head {
+  flex: 1;
+  border: 0;
+  border-bottom: 1px solid var(--rule);
+  background: none;
+}
+.hud-board button.head:hover {
+  background: #e9efee;
+}
+.hud-board button.head:focus-visible {
+  outline-offset: -4px;
+}
+.hud-board .text {
+  display: flex;
+  flex-direction: column;
+}
+.hud-board .title {
+  margin-bottom: 2px;
+  font-size: calc(25 * var(--s));
+  line-height: 1.15;
+  font-weight: 700;
+}
+.hud-board .fact {
+  font-size: max(15px, 19 * var(--s));
+  line-height: 1.25;
   color: var(--muted);
 }
-.hud-summary .value {
-  font-size: clamp(24px, 4.5vh, 38px);
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
+.hud-board header .fact,
+.hud-board .chosen .fact {
+  color: var(--petrol-soft);
+}
+.hud-board .chosen {
+  padding: calc(14 * var(--s)) 0 calc(26 * var(--s));
+}
+.hud-board .chosen .actions {
+  padding: calc(6 * var(--s)) var(--side) 0 var(--side-left);
+}
+.hud-board footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: calc(60 * var(--s));
+  padding: 0 var(--side) 0 var(--side-left);
+  font-size: max(15px, 17 * var(--s));
+  color: var(--muted);
 }
 
-[hidden] {
-  display: none !important;
+/* Rowing machine, light and weather */
+.hud-board[data-screen='connect'] header {
+  display: flex;
+  flex-direction: column;
+  padding: calc(18 * var(--s)) 0 calc(14 * var(--s));
+}
+.hud-board[data-screen='connect'] h1 {
+  padding-top: calc(8 * var(--s));
+  padding-bottom: 0;
+  font-size: calc(34 * var(--s));
+}
+.hud-board .back {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 44px;
+  margin-left: var(--side-left);
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--petrol-soft);
+  font-size: max(16px, 19 * var(--s));
+  font-weight: 600;
+}
+.hud-board .back svg {
+  height: 0.95em;
+}
+.hud-board .back path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.hud-board .body {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: calc(18 * var(--s));
+  padding: calc(22 * var(--s)) var(--side) 0 var(--side-left);
+}
+.hud-board .body .actions {
+  margin-top: auto;
+}
+.hud-board .choice {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.hud-board legend,
+.hud-board .switch {
+  padding: 0;
+  font-size: max(16px, 19 * var(--s));
+  font-weight: 600;
+}
+.hud-board .options {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  margin-top: calc(8 * var(--s));
+  border: 2px solid var(--petrol);
+  border-radius: 4px;
+  overflow: hidden;
+}
+.hud-board .options button {
+  min-height: max(44px, 52 * var(--s));
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--petrol);
+  font-size: max(16px, 19 * var(--s));
+  font-weight: 600;
+}
+.hud-board .options button[aria-pressed='true'] {
+  background: var(--petrol);
+  color: #fff;
+}
+.hud-board .options button:focus-visible {
+  outline-color: var(--red);
+  outline-offset: -5px;
+}
+.hud-board .switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 46px;
+  border: 0;
+  background: none;
+}
+.hud-board .knob {
+  box-sizing: border-box;
+  width: 72px;
+  height: 40px;
+  padding: 4px;
+  border: 2px solid var(--petrol);
+  border-radius: 4px;
+}
+.hud-board .knob::before {
+  content: '';
+  display: block;
+  width: 28px;
+  height: 28px;
+  border-radius: 2px;
+  background: var(--petrol);
+  transition: transform 0.15s;
+}
+.hud-board .switch[aria-checked='true'] .knob {
+  background: var(--petrol);
+}
+.hud-board .switch[aria-checked='true'] .knob::before {
+  background: #fff;
+  transform: translateX(32px);
+}
+.hud-board .rare {
+  padding: calc(8 * var(--s)) var(--side) calc(10 * var(--s)) var(--side-left);
+  font-size: max(15px, 17 * var(--s));
+  color: var(--muted);
+}
+.hud-board .rare .line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.hud-board select {
+  width: 100%;
+  min-height: 48px;
+  padding: 0 10px;
+  border: 2px solid var(--petrol);
+  border-radius: 4px;
+  background: #fff;
+  color: var(--ink);
+}
+.hud-board .hint {
+  min-height: 2.7em;
+  padding: 6px 0;
+  font-size: max(14px, 16 * var(--s));
+}
+
+/* Pause, lost connection, finish */
+.hud-board[data-notice] h1 {
+  padding-bottom: calc(14 * var(--s));
+}
+.hud-board .lead {
+  padding: 0 var(--side) 0 var(--side-left);
+  font-size: max(16px, 21 * var(--s));
+}
+.hud-board .wide {
+  padding: calc(26 * var(--s)) var(--side) 0 var(--side-left);
+}
+.hud-board .wide .river {
+  width: 100%;
+  max-height: calc(210 * var(--s));
+}
+.hud-board header .wide {
+  padding-top: 0;
+  padding-bottom: calc(24 * var(--s));
+}
+.hud-board .facts {
+  margin: 0;
+  padding: calc(8 * var(--s)) var(--side) calc(16 * var(--s)) var(--side-left);
+}
+.hud-board .facts div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: calc(8 * var(--s)) 0;
+  border-bottom: 1px solid var(--rule);
+}
+.hud-board dt {
+  font-size: max(16px, 21 * var(--s));
+  color: var(--muted);
+}
+.hud-board dd {
+  margin: 0;
+  font-size: calc(32 * var(--s));
+  line-height: 1.1;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.hud-board > .actions {
+  margin-top: auto;
+  padding: calc(16 * var(--s)) var(--side) calc(30 * var(--s)) var(--side-left);
+}
+.hud-board .time {
+  display: flex;
+  align-items: baseline;
+  gap: calc(14 * var(--s));
+  padding: calc(30 * var(--s)) var(--side) calc(10 * var(--s)) var(--side-left);
+}
+.hud-board .time .value {
+  font-size: calc(112 * var(--s));
+  line-height: 0.8;
+  font-weight: 700;
+}
+.hud-board .time .unit {
+  font-size: calc(23 * var(--s));
+  font-weight: 600;
+  color: var(--muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hud-sight,
+  .hud-board .knob::before {
+    transition: none;
+  }
 }

@@ -21,6 +21,7 @@
     "build:waves": "node tools/build-waves/build.ts"
   },
   "dependencies": {
+    "@fontsource/barlow-semi-condensed": "6.0.0",
     "earcut": "^3.2.5",
     "three": "^0.187.0"
   },

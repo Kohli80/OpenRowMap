@@ -73,6 +73,17 @@ export class RoutePath {
   }
 }
 
+/** The same way from the other end: rowed distance counts from there. */
+export function backwards(path: Pick<RoutePath, 'length' | 'poseAt'>): Pick<RoutePath, 'length' | 'poseAt'> {
+  return {
+    length: path.length,
+    poseAt(distance) {
+      const p = path.poseAt(path.length - distance);
+      return { ...p, dirX: -p.dirX, dirZ: -p.dirZ, heading: Math.atan2(-p.dirX, -p.dirZ) };
+    },
+  };
+}
+
 export interface LoadedRoute {
   meta: RouteMeta;
   path: RoutePath;

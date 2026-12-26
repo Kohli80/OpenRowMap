@@ -8,7 +8,7 @@ const hudRoot = document.querySelector<HTMLElement>('#hud')!;
 startApp(canvas, hudRoot, parseAppParams(window.location.search)).catch((err: unknown) => {
   console.error(err);
   const message = document.createElement('pre');
-  message.style.cssText = 'position:absolute;top:8px;left:8px;padding:8px;background:#400;color:#fff;';
+  message.style.cssText = 'position:absolute;right:8px;bottom:24px;margin:0;max-width:50vw;padding:8px;white-space:pre-wrap;background:#400;color:#fff;';
   message.textContent = `Fehler beim Start: ${err instanceof Error ? err.message : String(err)}`;
   hudRoot.append(message);
 });

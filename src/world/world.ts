@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { buildShade, castShade, installShade, setBounce, setLandShade, shadeUniforms } from './shade';
 import { buildRain } from './rain';
 import { fetchBinary, primeAsset } from '../assets/assets';
-import type { LoadedRoute } from '../route/route';
+import { backwards, type LoadedRoute } from '../route/route';
 import { buildBank } from './bank';
 import { bladePositions, buildBoat } from './boat';
 import { setBankWaterLevel } from './meadow';
@@ -45,6 +45,8 @@ const FJORD_FAR = 16000;
 const FJORD_HAZE = { clear: 0.42, mist: 0.85, rain: 0.6 };
 /** Trees drawn in the water reflection, metres from the camera (design R7). */
 const REFLECTED_TREES = 1000;
+/** Time for the picture to follow when a menu opens or closes, ms. */
+const INSET_MS = 220;
 
 export interface World {
   /** Advance and draw one frame. `distance` is the smoothed session distance in metres. */
@@ -58,6 +60,10 @@ export interface World {
   setResolution(scale: number): void;
   /** Switch the light mood and the weather at runtime. */
   setMood(mood: LightMood, weather: Weather): void;
+  /** A menu covers this many pixels at the left edge; the boat moves into the middle of the rest. */
+  setInset(px: number, atOnce?: boolean): void;
+  /** Where a place (metres on the local plane) was on the screen in the last frame, in pixels; undefined behind the camera. */
+  project(x: number, y: number, z: number): { x: number; y: number } | undefined;
 }
 
 const ROWER_FILE = `${import.meta.env.BASE_URL}models/rower.bin`;
@@ -96,6 +102,8 @@ export interface WorldOptions {
   quality: QualityLevel;
   mood: LightMood;
   weather: Weather;
+  /** The boat rows the route from its end to its start. */
+  reversed?: boolean;
   /** Debug: fixed camera at the boat position plus (x, y, z), looking at the boat plus (tx, ty, tz). */
   view?: [number, number, number, number, number, number];
 }
@@ -251,11 +259,22 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
   if (!options.view) attachCameraControls(canvas, chase);
   const strokes = new StrokeAnimator();
 
-  const resize = () => {
+  /** Pixels that a menu covers at the left edge: where the picture is on its way to, and now. */
+  let wantedInset = 0;
+  let inset = 0;
+  let insetAt = 0;
+  const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const aim = () => {
     const { innerWidth: w, innerHeight: h } = window;
-    renderer.setSize(w, h, false);
     camera.aspect = w / h;
+    // Half of what a menu covers on the left moves the boat into the middle of the rest.
+    if (inset > 0) camera.setViewOffset(w, h, -inset / 2, 0, w, h);
+    else camera.clearViewOffset();
     camera.updateProjectionMatrix();
+  };
+  const resize = () => {
+    renderer.setSize(window.innerWidth, window.innerHeight, false);
+    aim();
   };
   window.addEventListener('resize', resize);
   resize();
@@ -263,6 +282,10 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
   camera.layers.enable(FINE_LAYER);
   await warmUp(renderer, scene, camera, quality.reflection ? water.mesh : null);
 
+  // The world itself does not depend on the direction; only the boat takes the way back.
+  const reversed = options.reversed ?? false;
+  const way = reversed ? backwards(route.path) : route.path;
+  const projected = new THREE.Vector3();
   let time = 0;
   let shadowsDrawn = false;
   // Boat speed for the wake, smoothed from the distance (design R11).
@@ -293,15 +316,36 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
       resolution = scale;
       applyPixelRatio();
     },
+    setInset(px, atOnce = false) {
+      if (inset === wantedInset) insetAt = performance.now();
+      wantedInset = px;
+      if (!atOnce) return;
+      inset = px;
+      aim();
+    },
+    project(x, y, z) {
+      projected.set(x, y, z).applyMatrix4(camera.matrixWorldInverse);
+      if (projected.z > -camera.near) return undefined;
+      projected.applyMatrix4(camera.projectionMatrix);
+      return { x: ((projected.x + 1) / 2) * window.innerWidth, y: ((1 - projected.y) / 2) * window.innerHeight };
+    },
     stats: () =>
       [`resolution     ${canvas.width} × ${canvas.height} px (${Math.round(resolution * 100)} %)`, `screen         ${window.innerWidth} × ${window.innerHeight}, pixel ratio ${+window.devicePixelRatio.toFixed(2)}`, `quality        ${level}`, `detail tex     ${streamer.count}/${quality.detailTextures}`, `draw calls     ${renderer.info.render.calls}`, `triangles      ${renderer.info.render.triangles}`, `render passes  ${1 + water.extraPasses}`, `trees          ${trees.count}`, `terrain fine   ${terrain.fineChunks}`, `landmark tris  ${landmarks.triangles + parts.triangles}`].join('\n'),
     frame(dt, distance, strokeRate) {
       time += dt;
-      // Speed through the water: the boat rows against the current (R12).
-      const events = strokes.update(dt, strokeRate, speed + CURRENT);
+      if (inset !== wantedInset) {
+        // In real time, also while the simulation runs faster.
+        const now = performance.now();
+        const left = wantedInset - inset;
+        inset = calm.matches || Math.abs(left) < 1 ? wantedInset : inset + left * (1 - Math.exp(-Math.min(50, now - insetAt) / INSET_MS));
+        insetAt = now;
+        aim();
+      }
+      // Speed through the water: the boat rows against the current (R12), the other way round with it.
+      const events = strokes.update(dt, strokeRate, Math.max(0, speed + (reversed ? -CURRENT : CURRENT)));
       // The boat moves in jerks with its strokes; the camera follows at the steady speed.
-      const steady = route.path.poseAt(distance);
-      const pose = route.path.poseAt(distance + strokes.hull.surge);
+      const steady = way.poseAt(distance);
+      const pose = way.poseAt(distance + strokes.hull.surge);
       boat.setOars(strokes.pose);
       water.setOars(strokes.pose.sweep);
       if (dt > 0) {
@@ -311,8 +355,8 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
       lastDistance = distance;
       const dirX = Math.sin(pose.heading);
       const dirZ = Math.cos(pose.heading);
-      water.setBoat(pose.x, pose.z, dirX, dirZ, wakeSpeed(speed), strokes.hull.sway);
-      const [fx, fz] = flowAt(pose.heading);
+      water.setBoat(pose.x, pose.z, dirX, dirZ, wakeSpeed(speed, reversed), strokes.hull.sway);
+      const [fx, fz] = flowAt(reversed ? pose.heading + Math.PI : pose.heading);
       flowX += fx * dt;
       flowZ += fz * dt;
       water.setFlowOffset(flowX, flowZ);
@@ -349,7 +393,7 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
           });
         }
       }
-      const underWay = ships.update(dt, distance, time);
+      const underWay = ships.update(dt, reversed ? route.path.length - distance : distance, time, reversed ? -1 : 1);
       animals.update(pose.x, pose.z, dirX, dirZ, dt, time, underWay, (x, z, strength) => ripples.add({ kind: 'catch', x, z, start: time, strength, shaftX: 1, shaftZ: 0, pushX: 0, pushZ: 0 }));
       water.setRipples(ripples.live(time), time);
       water.setShips(underWay);

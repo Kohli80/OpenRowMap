@@ -33,6 +33,9 @@ export interface SessionOptions {
   now?: () => number;
 }
 
+/** Strokes this soon after pausing still belong to the rowing before, ms. */
+const PAUSE_SETTLES = 1500;
+
 /**
  * One rowing session along a route.
  *
@@ -40,16 +43,21 @@ export interface SessionOptions {
  * session start. It never goes backwards: when the reported total drops
  * (monitor reset) or after a reconnect, the offset is moved so progress
  * continues from where it was. Session time starts with the first stroke and
- * pauses while the rower is disconnected.
+ * pauses while the rower is disconnected. It can also be paused by hand; the
+ * next stroke then goes on with it.
  */
 export class Session {
   private readonly routeLength: number;
   private readonly now: () => number;
   private readonly finishListeners = new Set<(summary: SessionSummary) => void>();
+  private readonly resumeListeners = new Set<() => void>();
 
   private _state: SessionState = 'waiting';
   private _distance = 0;
   private connected = true;
+  /** Clock value since when the session is paused by hand, if it is, and whether a stroke ends that. */
+  private pausedSince: number | undefined;
+  private strokeResumes = true;
   /** Where the session began: 0, or what an earlier ride had got to. */
   private startDistance = 0;
   private startStrokes = 0;
@@ -105,6 +113,7 @@ export class Session {
   /** Feed the current (merged) metrics after every notification. */
   update(m: Readonly<RowerMetrics>): void {
     if (this._state === 'finished' || !this.connected) return;
+    if (this.pausedSince !== undefined && !this.endsPause(m)) return;
 
     if (m.strokeCount !== undefined) {
       // Like the distance, the count may start again at 0.
@@ -127,6 +136,33 @@ export class Session {
     if (this._distance >= this.routeLength) this.finish();
   }
 
+  get paused(): boolean {
+    return this.pausedSince !== undefined;
+  }
+
+  /** Freezes progress and time until `resume`, or until the next stroke if `strokeResumes`. */
+  pause(strokeResumes = true): void {
+    if (this.paused || this._state === 'finished') return;
+    this.stopClock();
+    this.pausedSince = this.now();
+    this.strokeResumes = strokeResumes;
+    // What the machine counts meanwhile, for example while its flywheel runs out, is not rowed.
+    this.rebaseOnNextSample = true;
+  }
+
+  resume(): void {
+    if (!this.paused) return;
+    this.pausedSince = undefined;
+    if (this._state === 'rowing' && this.connected) this.startClock();
+    for (const listener of this.resumeListeners) listener();
+  }
+
+  /** Called when a pause ends, by hand or by a stroke. */
+  onResume(listener: () => void): () => void {
+    this.resumeListeners.add(listener);
+    return () => this.resumeListeners.delete(listener);
+  }
+
   /** Tell the session whether the rower is connected. Disconnects freeze progress and time. */
   setConnected(connected: boolean): void {
     if (connected === this.connected) return;
@@ -136,7 +172,7 @@ export class Session {
       // The rower may keep counting (or reset) while we are away: re-anchor on the next sample.
       this.rebaseOnNextSample = true;
       this.lastStrokeCount = undefined;
-    } else if (this._state === 'rowing') {
+    } else if (this._state === 'rowing' && !this.paused) {
       this.startClock();
     }
   }
@@ -161,6 +197,18 @@ export class Session {
       avgPace: this._distance > 0 && elapsed > 0 ? (elapsed / this._distance) * 500 : undefined,
       avgStrokeRate,
     };
+  }
+
+  /** During a pause: takes note of the strokes and ends it with a new one. */
+  private endsPause({ strokeCount }: Readonly<RowerMetrics>): boolean {
+    if (strokeCount === undefined) return false;
+    const pulled = this.lastStrokeCount !== undefined && strokeCount > this.lastStrokeCount;
+    if (pulled && this.strokeResumes && this.now() - this.pausedSince! >= PAUSE_SETTLES) {
+      this.resume();
+      return true;
+    }
+    this.lastStrokeCount = strokeCount;
+    return false;
   }
 
   private updateDistance(total: number): void {

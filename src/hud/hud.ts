@@ -1,8 +1,16 @@
+import '@fontsource/barlow-semi-condensed/latin-500.css';
+import '@fontsource/barlow-semi-condensed/latin-600.css';
+import '@fontsource/barlow-semi-condensed/latin-700.css';
 import './hud.css';
+import { COURSES, usualTime } from '../route/courses';
+import { ROUTES, tripText, type RouteId, type Trip } from '../route/routes';
 import type { BluetoothSupport } from '../rower/bleRower';
 import type { ConnectionState } from '../rower/rowerSource';
 import type { SessionSummary } from '../session/session';
+import { button, el, svg } from './dom';
 import { formatKm, formatMetreNumber, formatMetres, formatPace, formatStrokeRate, formatTime } from './format';
+import { RiverCourse } from './riverCourse';
+import { SightName, type Rect } from './sightName';
 import { createSourcesPage } from './sourcesPage';
 
 export interface HudValues {
@@ -11,11 +19,13 @@ export interface HudValues {
   elapsed: number;
   pace: number | undefined;
   strokeRate: number | undefined;
+  /** The bridge ahead and the metres up to it, when it is near. */
+  bridge?: { name: string; distance: number };
 }
 
 export type HudConnection = ConnectionState | 'simulated';
 
-type TileKey = 'pace' | 'strokeRate' | 'distance' | 'time';
+type ValueKey = 'pace' | 'strokeRate' | 'distance' | 'time';
 
 export interface Choice {
   /** `hint` is shown below a menu while the option is chosen. */
@@ -24,32 +34,55 @@ export interface Choice {
   onSelect(id: string): void;
 }
 
-export interface StartOptions {
+/** First menu: which route in which direction, and whether to go on with an unfinished ride. */
+export interface RouteOptions {
+  selected: RouteId;
+  /** For each route whether it is to be rowed back, and the metres at which such a ride was left. */
+  trips: Record<RouteId, { back: boolean; saved?: number }>;
+  onSelect(id: RouteId): void;
+  /** Turns the chosen route round. */
+  onReverse(): void;
+  /** The chosen route is to be rowed; `resume`: from where the last ride was left. */
+  onRide(resume: boolean): void;
+  onSources?(): void;
+}
+
+/** Second menu: light, weather, and the rowing machine or the simulation. */
+export interface ConnectOptions {
+  trip: Trip;
+  /** Metres from which the ride goes on; undefined from the start. */
+  from?: number;
   /** Undefined while the check is still running. */
   bluetooth: BluetoothSupport | undefined;
+  onBack(): void;
   onBluetooth(): void;
   onSimulation(): void;
   /** Connect with a picker that shows every Bluetooth device; the button appears only when given. */
   onAllDevices?(): void;
-  /** Choice of the Bluetooth protocol. */
   protocol?: Choice;
-  /** Shown under the buttons, e.g. after a failed connection attempt. */
+  /** Shown above the buttons, e.g. after a failed connection attempt. */
   message?: string;
-  /** Choice of the light mood. */
   light?: Choice;
-  /** Choice of the weather. */
   weather?: Choice;
-  /** Choice of the route. */
-  route?: Choice;
-  /** An unfinished ride on this route: asks whether to go on with it. */
-  saved?: { distance: number; elapsed: number; resume: boolean; onSelect(resume: boolean): void };
-  /** Opens the list of sources and licences; the button appears only when given. */
-  onSources?(): void;
+  /** Whether sights are named in the picture. */
+  names?: { on: boolean; onChange(on: boolean): void };
+}
+
+/** A ride that stands still: paused, or without a connection. */
+export interface HaltOptions {
+  id: string;
+  title: string;
+  text: string;
+  /** Where the ride stands; left out when there is nothing to tell yet. */
+  ride?: { trip: Trip; distance: number; remaining: number; elapsed: number };
+  /** The first one is highlighted. */
+  buttons: Array<{ label: string; onClick: () => void }>;
+  note?: string;
 }
 
 const CONNECTION_TEXT: Record<HudConnection, string> = {
   connected: 'Verbunden',
-  connecting: 'Verbinde…',
+  connecting: 'Verbinde …',
   disconnected: 'Getrennt',
   simulated: 'Simulation',
 };
@@ -60,46 +93,39 @@ const BLUETOOTH_PROBLEM: Record<Exclude<BluetoothSupport, { ok: true }>['reason'
   'no-adapter': 'Kein Bluetooth verfügbar. Schalte Bluetooth ein und lade die Seite neu.',
 };
 
-/** Small DOM helper: element with class and optional text. */
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string): HTMLElementTagNameMap[K] {
-  const e = document.createElement(tag);
-  if (className) e.className = className;
-  if (text !== undefined) e.textContent = text;
-  return e;
-}
-
-function button(label: string, onClick: () => void, secondary = false): HTMLButtonElement {
-  const b = el('button', secondary ? 'secondary' : undefined, label);
-  b.type = 'button';
-  b.addEventListener('click', onClick);
-  return b;
-}
+/** Width of the rivers' drawings on the boards, in pixels at the usual size. All routes in the list share one scale. */
+const LIST_RIVER = 240;
+const BOARD_RIVER = 434;
+const LIVE_RIVER = 200;
+const WIDEST = Math.max(...Object.values(COURSES).map((c) => c.width));
+const river = ({ route, back }: Trip, width: number, distance?: number) => new RiverCourse(COURSES[route], width, distance, back);
+const listRiver = (trip: Trip, distance?: number) => river(trip, (LIST_RIVER * COURSES[trip.route].width) / WIDEST, distance).element;
 
 /** A row of buttons of which one is chosen; each carries its id as `data-<key>`. */
 function choiceRow(label: string, key: string, { options, selected, onSelect }: Choice): HTMLElement {
-  const row = el('div', 'hud-choice');
-  row.setAttribute('role', 'group');
-  row.setAttribute('aria-label', label);
-  row.append(el('span', undefined, label));
+  const group = el('fieldset', 'choice');
+  const row = el('div', 'options');
   const buttons = options.map((option) => {
     const b = button(option.label, () => {
       for (const other of buttons) other.setAttribute('aria-pressed', String(other === b));
       onSelect(option.id);
-    }, true);
+    });
     b.dataset[key] = option.id;
     b.setAttribute('aria-pressed', String(option.id === selected));
     return b;
   });
   row.append(...buttons);
-  return row;
+  group.append(el('legend', undefined, label), row);
+  return group;
 }
 
-/** A menu for choices with too many or too long names for buttons. */
+/** A menu for a choice that hardly ever changes: one line says what is chosen, the menu opens on demand. */
 function choiceMenu(label: string, key: string, { options, selected, onSelect }: Choice): HTMLElement {
-  const box = el('div', 'hud-menu');
-  const row = el('label', 'hud-choice');
+  const box = el('div', 'rare');
+  const chosen = el('span');
   const select = el('select');
   select.dataset[key] = '';
+  select.setAttribute('aria-label', label);
   for (const { id, label: text } of options) {
     const option = el('option', undefined, text);
     option.value = id;
@@ -107,217 +133,409 @@ function choiceMenu(label: string, key: string, { options, selected, onSelect }:
     select.append(option);
   }
   const hint = el('p', 'hint');
-  const showHint = () => {
-    hint.textContent = options.find((o) => o.id === select.value)?.hint ?? '';
+  const show = () => {
+    const option = options.find((o) => o.id === select.value);
+    chosen.textContent = `${label}: ${option?.label ?? ''}`;
+    hint.textContent = option?.hint ?? '';
   };
   select.addEventListener('change', () => {
-    showHint();
+    show();
     onSelect(select.value);
   });
-  showHint();
-  row.append(el('span', undefined, label), select);
-  box.append(row, hint);
+  show();
+  const menu = el('div', 'menu');
+  menu.append(select, hint);
+  menu.hidden = true;
+  const change = button('Ändern', () => {
+    menu.hidden = !menu.hidden;
+    change.setAttribute('aria-expanded', String(!menu.hidden));
+    if (!menu.hidden) {
+      menu.scrollIntoView?.({ block: 'nearest' });
+      select.focus();
+    }
+  }, 'link');
+  change.setAttribute('aria-expanded', 'false');
+  const line = el('div', 'line');
+  line.append(chosen, change);
+  box.append(line, menu);
   return box;
 }
 
-/** State of the route behind the start screen. */
+function switchRow(label: string, on: boolean, onChange: (on: boolean) => void): HTMLButtonElement {
+  const b = button(label, () => {
+    const next = b.getAttribute('aria-checked') !== 'true';
+    b.setAttribute('aria-checked', String(next));
+    onChange(next);
+  }, 'switch');
+  b.setAttribute('role', 'switch');
+  b.setAttribute('aria-checked', String(on));
+  b.append(el('span', 'knob'));
+  return b;
+}
+
+/** Name and value side by side, a line for each. */
+function facts(items: Array<{ label: string; value: string; key: string }>): HTMLElement {
+  const list = el('dl', 'facts');
+  for (const { label, value, key } of items) {
+    const row = el('div');
+    row.dataset.summary = key;
+    row.append(el('dt', undefined, label), el('dd', 'value', value));
+    list.append(row);
+  }
+  return list;
+}
+
+/** State of the route behind the menus. */
 export type Loading = 'loading' | 'failed' | 'done';
 
-const START_TEXT: Record<Loading, string> = {
+const LOADING_FAILED = 'Die Strecke konnte nicht geladen werden. Lade die Seite neu oder wähle eine andere.';
+const ROUTES_TEXT: Record<Loading, string> = { loading: 'Strecke wird geladen …', failed: LOADING_FAILED, done: 'Alle Flussläufe im selben Maßstab' };
+const CONNECT_TEXT: Record<Loading, string> = {
   loading: 'Strecke wird geladen …',
-  failed: 'Die Strecke konnte nicht geladen werden. Lade die Seite neu oder wähle eine andere.',
-  done: 'Verbinde dein Rudergerät oder starte eine Simulation.',
+  failed: LOADING_FAILED,
+  done: 'Zieh einmal am Griff, damit dein Rudergerät aufwacht. Die Fahrt beginnt mit dem ersten Schlag.',
 };
 
-/** Heads-up display: live metrics, route progress, connection state, notices and the finish screen. */
+/** Heads-up display: values while rowing, names of sights, and the board at the left edge that holds all menus. */
 export class Hud {
-  private readonly routeName = el('span', 'hud-name');
+  /** The pause button of the ride was pressed. */
+  onPause: () => void = () => undefined;
+  /** The board has opened, closed or changed its width: it covers so many pixels at the left edge. */
+  onBoard: (width: number) => void = () => undefined;
+
   private readonly connection = el('span', 'hud-conn');
-  private readonly remainingValue = el('div', 'value');
-  private readonly remainingLabel = el('div', 'label');
-  private readonly tiles: Record<TileKey, HTMLElement> = {
-    pace: el('div', 'value'),
-    strokeRate: el('div', 'value'),
-    distance: el('div', 'value'),
-    time: el('div', 'value'),
+  private readonly remaining = el('span', 'hud-remaining');
+  private readonly bridge = el('span', 'hud-bridge');
+  private readonly values: Record<ValueKey, HTMLElement> = {
+    pace: el('span', 'value'),
+    strokeRate: el('span', 'value'),
+    distance: el('span', 'value'),
+    time: el('span', 'value'),
   };
   private readonly attribution = el('div', 'hud-attribution');
   private readonly overlay = el('div', 'hud-overlay');
   private readonly live = el('div', 'hud-live');
+  private readonly riverBox = el('div', 'hud-river');
+  private readonly where = el('div', 'hud-where');
+  private readonly pauseButton = button('', () => this.onPause(), 'hud-pause');
+  private readonly sight = new SightName();
+  private river: RiverCourse | undefined;
+  private goal = '';
+  private liveWanted = false;
+  /** Corners in which no name may stand, and the scale of the display; read from the layout when needed. */
+  private layout: { taken: Rect[]; scale: number } | undefined;
   private loading: Loading = 'done';
-  /** Brings the start screen in line with `loading`, while it is open. */
-  private refreshStart: (() => void) | undefined;
+  /** Brings an open menu in line with `loading`. */
+  private refresh: (() => void) | undefined;
 
   constructor(root: HTMLElement) {
     root.replaceChildren();
 
-    const top = el('div', 'hud-top');
-    const route = el('div', 'hud-route');
-    route.append(this.routeName, this.connection);
-    const remaining = el('div', 'hud-remaining');
-    remaining.append(this.remainingValue, this.remainingLabel);
-    top.append(route, remaining);
+    const lines = el('div', 'lines');
+    lines.append(this.remaining, this.bridge, this.connection);
+    this.where.append(this.riverBox, lines);
 
-    const tiles = el('div', 'hud-tiles');
-    const tile = (key: TileKey, label: string, primary = false) => {
-      const t = el('div', primary ? 'hud-tile primary' : 'hud-tile');
-      t.dataset.metric = key;
-      t.append(el('div', 'label', label), this.tiles[key]);
-      tiles.append(t);
+    this.pauseButton.setAttribute('aria-label', 'Pause');
+    this.pauseButton.append(svg('svg', { viewBox: '0 0 22 24', 'aria-hidden': 'true' }, svg('path', { d: 'M5 2V22M17 2V22' })));
+
+    const value = (key: ValueKey, unit: string) => {
+      const box = el('div', 'hud-value');
+      box.dataset.metric = key;
+      box.append(this.values[key], el('span', 'unit', unit));
+      return box;
     };
-    tile('pace', 'Pace /500m', true);
-    tile('strokeRate', 'Schlagzahl spm');
-    tile('distance', 'Distanz m');
-    tile('time', 'Zeit');
+    const more = el('div', 'hud-more');
+    more.append(value('strokeRate', 'Schläge/min'), value('distance', 'Meter'), value('time', 'Zeit'));
 
-    this.live.append(top, tiles);
+    this.live.append(this.sight.element, this.where, this.pauseButton, value('pace', '/500 m'), more);
     this.live.hidden = true;
     this.overlay.hidden = true;
     root.append(this.live, this.attribution, this.overlay);
     this.setConnection('disconnected');
+    window.addEventListener('resize', () => {
+      this.forgetLayout();
+      this.onBoard(this.boardWidth);
+    });
+    // The names were measured in another typeface until this one is there.
+    void document.fonts?.ready.then(() => this.forgetLayout());
   }
 
-  setRoute(name: string, endLabel: string, attribution: string[]): void {
-    this.routeName.textContent = name;
-    this.remainingLabel.textContent = `bis ${endLabel}`;
+  setRoute(trip: Trip, attribution: string[] = []): void {
+    this.goal = tripText(trip).goal;
+    this.river = river(trip, LIVE_RIVER, 0);
+    this.riverBox.replaceChildren(this.river.element);
     this.attribution.textContent = attribution.join(' · ');
   }
 
-  /** Shows or hides the live metrics (hidden on start and finish screens). */
+  /** Shows or hides the values of a ride; an open menu hides them too. */
   showLive(visible: boolean): void {
-    this.live.hidden = !visible;
+    this.liveWanted = visible;
+    this.syncLive();
+  }
+
+  get liveShown(): boolean {
+    return !this.live.hidden;
+  }
+
+  /** Pixels that a menu covers at the left edge. */
+  get boardWidth(): number {
+    return this.overlay.hidden ? 0 : ((this.overlay.firstElementChild as HTMLElement | null)?.offsetWidth ?? 0);
   }
 
   update(v: HudValues): void {
-    this.tiles.pace.textContent = formatPace(v.pace);
-    this.tiles.strokeRate.textContent = formatStrokeRate(v.strokeRate);
-    this.tiles.distance.textContent = formatMetreNumber(v.distance);
-    this.tiles.time.textContent = formatTime(v.elapsed);
-    this.remainingValue.textContent = formatKm(v.remaining);
+    this.values.pace.textContent = formatPace(v.pace);
+    this.values.pace.classList.toggle('none', !v.pace);
+    this.values.strokeRate.textContent = formatStrokeRate(v.strokeRate);
+    this.values.distance.textContent = formatMetreNumber(v.distance);
+    this.values.time.textContent = formatTime(v.elapsed);
+    this.remaining.textContent = `noch ${formatKm(v.remaining)} bis ${this.goal}`;
+    // In steps of 10 m, so that the line stays calm.
+    this.bridge.textContent = v.bridge ? `${v.bridge.name} in ${formatMetres(Math.ceil(v.bridge.distance / 10) * 10)}` : '';
+    this.river?.show(v.distance);
   }
 
-  /** `detail` is appended to the label, e.g. the simulation factor "×10". */
+  /** `detail` is appended to the label, e.g. the simulation factor "×10". A plain connection is not worth a line. */
   setConnection(state: HudConnection, detail?: string): void {
     this.connection.dataset.state = state;
     this.connection.textContent = detail ? `${CONNECTION_TEXT[state]} ${detail}` : CONNECTION_TEXT[state];
   }
 
-  /** A ride can start only when the route is there; the choices on the start screen work before. */
-  setLoading(state: Loading): void {
-    this.loading = state;
-    this.refreshStart?.();
+  /** Whether the name of a sight that is at `at` on the screen has a place now. */
+  sightFits(name: string, at: { x: number; y: number }): boolean {
+    return this.liveShown && this.placeOf(name, at) !== undefined;
   }
 
-  showStart(o: StartOptions): void {
-    const card = el('div', 'hud-card');
-    card.dataset.screen = 'start';
+  /** Names a sight in the picture; call every frame while it shows, as the picture moves. */
+  showSight(name?: string, at?: { x: number; y: number }): void {
+    if (!name || !at) this.sight.show();
+    else this.sight.show(name, at, this.placeOf(name, at), this.layout?.scale);
+  }
+
+  private placeOf(name: string, at: { x: number; y: number }) {
+    if (!this.layout) {
+      const corners = [this.where, this.pauseButton].map((e) => e.getBoundingClientRect());
+      const scale = parseFloat(getComputedStyle(this.pauseButton).width) / 60 || 1;
+      this.layout = {
+        // Room for the longest lines, whatever they say at the moment.
+        taken: corners.map((c, i) => ({ x: c.x - 12, y: c.y - 12, width: Math.max(c.width, i === 0 ? 530 * scale : 0) + 24, height: c.height + 24 })),
+        scale: Math.min(1, scale) === scale ? Math.max(scale, 0.6) : scale,
+      };
+    }
+    return this.sight.place(at, name, { width: window.innerWidth, height: window.innerHeight }, this.layout.taken, this.layout.scale);
+  }
+
+  private forgetLayout(): void {
+    this.layout = undefined;
+    this.sight.forgetSizes();
+  }
+
+  /** A ride can start only when the route is there; the choices in the menus work before. */
+  setLoading(state: Loading): void {
+    this.loading = state;
+    this.refresh?.();
+  }
+
+  /** The start screen: all routes with their rivers, the chosen one with the ways to begin. */
+  showRoutes(o: RouteOptions): void {
+    const board = el('main', 'hud-board');
+    board.dataset.screen = 'start';
+    const list = el('div', 'routes');
+    for (const { id } of ROUTES) {
+      const { length } = COURSES[id];
+      const { back, saved } = o.trips[id];
+      const { title } = tripText({ route: id, back });
+      const text = el('span', 'text');
+      text.append(el('span', 'title', title), el('span', 'fact', formatKm(length)), el('span', 'fact', usualTime(length)));
+      const chosen = id === o.selected;
+      const head = chosen ? el('div', 'head') : button('', () => o.onSelect(id), 'head');
+      head.dataset.route = id;
+      head.append(text, listRiver({ route: id, back }, saved));
+      if (!chosen) {
+        list.append(head);
+        continue;
+      }
+      head.setAttribute('aria-current', 'true');
+      const section = el('section', 'chosen');
+      const actions = el('div', 'actions');
+      const ride = (label: string, key: string, resume: boolean, className: string) => {
+        const b = button(label, () => o.onRide(resume), className);
+        b.dataset.ride = key;
+        actions.append(b);
+      };
+      if (saved === undefined) ride('Diese Strecke rudern', 'start', false, 'primary');
+      else {
+        ride(`Weiterrudern ab ${formatKm(saved)}`, 'resume', true, 'primary');
+        ride('Von vorne beginnen', 'restart', false, 'secondary');
+      }
+      const turned = button(`Umgekehrt fahren: ${tripText({ route: id, back: !back }).title}`, o.onReverse, 'link turn');
+      turned.dataset.action = 'reverse';
+      turned.prepend(svg('svg', { viewBox: '0 0 24 20', 'aria-hidden': 'true' }, svg('path', { d: 'M2 6H21L16 1M22 14H3L8 19' })));
+      actions.append(turned);
+      section.append(head, actions);
+      list.append(section);
+    }
+    const foot = el('footer');
+    const status = el('span');
+    status.setAttribute('role', 'status');
+    foot.append(status);
+    if (o.onSources) {
+      const sources = button('Quellen', o.onSources, 'link');
+      sources.dataset.action = 'sources';
+      foot.append(sources);
+    }
+    board.append(el('h1', undefined, 'Wohin heute?'), list, foot);
+    this.showBoard(board);
+    this.refresh = () => {
+      status.textContent = ROUTES_TEXT[this.loading];
+      status.classList.toggle('warn', this.loading === 'failed');
+    };
+    this.refresh();
+  }
+
+  showConnect(o: ConnectOptions): void {
+    const board = el('main', 'hud-board');
+    board.dataset.screen = 'connect';
+    const { length } = COURSES[o.trip.route];
+
+    const header = el('header');
+    const back = button('Andere Strecke', o.onBack, 'back');
+    back.prepend(svg('svg', { viewBox: '0 0 12 20', 'aria-hidden': 'true' }, svg('path', { d: 'M10 2L2 10L10 18' })));
+    const line = el('div', 'head');
+    const text = el('span', 'text');
+    if (o.from === undefined) text.append(el('span', 'fact', formatKm(length)), el('span', 'fact', usualTime(length)));
+    else text.append(el('span', 'fact', `weiter ab ${formatKm(o.from)}`), el('span', 'fact', `noch ${formatKm(length - o.from)}`));
+    line.append(text, listRiver(o.trip, o.from));
+    header.append(back, el('h1', undefined, tripText(o.trip).title), line);
+
+    const body = el('div', 'body');
+    if (o.light) body.append(choiceRow('Licht', 'light', o.light));
+    if (o.weather) body.append(choiceRow('Wetter', 'weather', o.weather));
+    if (o.names) {
+      const names = switchRow('Namen im Bild zeigen', o.names.on, o.names.onChange);
+      names.dataset.action = 'names';
+      body.append(names);
+    }
+
+    const actions = el('div', 'actions');
     const status = el('p');
     status.setAttribute('role', 'status');
-    card.append(el('h1', undefined, this.routeName.textContent ?? ''), status);
-    if (o.route) card.append(choiceRow('Strecke', 'route', o.route));
-    if (o.saved) {
-      const { distance, elapsed, resume, onSelect } = o.saved;
-      const box = el('div', 'hud-saved');
-      box.append(
-        el('p', undefined, `Hier hast du nach ${formatKm(distance)} und ${formatTime(elapsed)} aufgehört. Fortsetzen oder neu starten?`),
-        choiceRow('Fahrt', 'ride', {
-          options: [
-            { id: 'resume', label: 'Fortsetzen' },
-            { id: 'restart', label: 'Neu starten' },
-          ],
-          selected: resume ? 'resume' : 'restart',
-          onSelect: (id) => onSelect(id === 'resume'),
-        }),
-      );
-      card.append(box);
+    actions.append(status);
+    if (o.message) {
+      const message = el('p', 'warn', o.message);
+      message.setAttribute('role', 'alert');
+      actions.append(message);
     }
-    const actions = el('div', 'hud-actions');
-    const bt = button('Rudergerät verbinden', o.onBluetooth);
-    const sim = button('Simulation starten', o.onSimulation, true);
-    const rides = o.bluetooth?.ok ? [bt, sim] : [sim];
-    bt.disabled = true;
-    actions.append(bt, sim);
-    card.append(actions);
-    if (o.message) card.append(el('p', 'warn', o.message));
-    if (o.onAllDevices && o.bluetooth?.ok) {
-      const all = button('Nicht in der Liste? Alle Bluetooth-Geräte zeigen', o.onAllDevices, true);
-      all.classList.add('small');
-      rides.push(all);
-      card.append(all);
-    }
-    if (o.protocol) card.append(choiceMenu('Protokoll', 'protocol', o.protocol));
-    if (o.light) card.append(choiceRow('Licht', 'light', o.light));
-    if (o.weather) card.append(choiceRow('Wetter', 'weather', o.weather));
     if (o.bluetooth && !o.bluetooth.ok) {
       const p = el('p', 'warn', BLUETOOTH_PROBLEM[o.bluetooth.reason]);
       p.dataset.notice = 'unsupported';
-      card.append(p);
+      actions.append(p);
     }
-    if (o.onSources) {
-      const sources = button('Quellen & Lizenzen', o.onSources, true);
-      sources.classList.add('small');
-      sources.dataset.action = 'sources';
-      card.append(sources);
+    const bt = button('Rudergerät verbinden', o.onBluetooth, 'primary');
+    bt.dataset.action = 'bluetooth';
+    const sim = button('Simulation starten', o.onSimulation, 'secondary');
+    sim.dataset.action = 'simulation';
+    const rides = o.bluetooth?.ok ? [bt, sim] : [sim];
+    bt.disabled = true;
+    actions.append(bt, sim);
+    if (o.onAllDevices && o.bluetooth?.ok) {
+      const all = button('Nicht in der Liste? Alle Bluetooth-Geräte zeigen', o.onAllDevices, 'link');
+      rides.push(all);
+      actions.append(all);
     }
-    this.showOverlay(card, true);
-    this.refreshStart = () => {
-      status.textContent = START_TEXT[this.loading];
+    body.append(actions);
+    board.append(header, body);
+    if (o.protocol) board.append(choiceMenu('Protokoll', 'protocol', o.protocol));
+    this.showBoard(board);
+    this.refresh = () => {
+      status.textContent = CONNECT_TEXT[this.loading];
       status.classList.toggle('warn', this.loading === 'failed');
+      // What went wrong is more urgent than how to begin.
+      status.hidden = this.loading === 'done' && (o.message !== undefined || o.bluetooth?.ok === false);
       for (const b of rides) b.disabled = this.loading !== 'done';
     };
-    this.refreshStart();
+    this.refresh();
   }
 
   /** The list of all sources and licences. */
   showSources(onBack: () => void): void {
     const page = createSourcesPage(onBack);
-    this.showOverlay(page, true);
+    this.showBoard(page);
     page.querySelector<HTMLElement>('.body')!.focus({ preventScroll: true });
   }
 
-  /** A notice in the middle of the screen, e.g. a lost connection, with optional actions, the first one highlighted. */
-  showNotice(id: string, text: string, ...buttons: Array<{ label: string; onClick: () => void }>): void {
-    const card = el('div', 'hud-card');
-    card.dataset.notice = id;
-    card.append(el('p', 'warn', text));
-    if (buttons.length > 0) {
-      const actions = el('div', 'hud-actions');
-      actions.append(...buttons.map((b, i) => button(b.label, b.onClick, i > 0)));
-      card.append(actions);
+  /** The ride stands still, e.g. in a pause or after a lost connection: where it stands and the ways on. */
+  showHalt({ id, title, text, ride, buttons, note }: HaltOptions): void {
+    const board = el('main', 'hud-board');
+    board.dataset.notice = id;
+    const message = el('p', 'lead', text);
+    message.setAttribute('role', 'alert');
+    board.append(el('h1', undefined, title), message);
+    if (ride) {
+      const picture = el('div', 'wide');
+      picture.append(river(ride.trip, BOARD_RIVER, ride.distance).element);
+      board.append(
+        picture,
+        facts([
+          { label: 'Gerudert', value: formatMetres(ride.distance), key: 'distance' },
+          { label: `Noch bis ${tripText(ride.trip).goal}`, value: formatMetres(ride.remaining), key: 'remaining' },
+          { label: 'Zeit', value: formatTime(ride.elapsed), key: 'time' },
+        ]),
+      );
     }
-    this.showOverlay(card, false);
+    const actions = el('div', 'actions');
+    actions.append(...buttons.map((b, i) => button(b.label, b.onClick, i > 0 ? 'secondary' : 'primary')));
+    if (note) actions.append(el('p', 'note', note));
+    board.append(actions);
+    this.showBoard(board);
   }
 
-  showFinish(summary: SessionSummary, endLabel: string, onStart: () => void): void {
-    const card = el('div', 'hud-card');
-    card.dataset.screen = 'finish';
-    card.append(el('h2', undefined, `Geschafft: ${endLabel} erreicht!`));
-    const grid = el('div', 'hud-summary');
-    const item = (label: string, value: string, key: string) => {
-      const box = el('div');
-      box.dataset.summary = key;
-      box.append(el('div', 'label', label), el('div', 'value', value));
-      grid.append(box);
-    };
-    item('Distanz', formatMetres(summary.distance), 'distance');
-    item('Zeit', formatTime(summary.elapsed), 'time');
-    item('Ø Pace /500m', formatPace(summary.avgPace), 'avgPace');
-    item('Ø Schlagzahl spm', formatStrokeRate(summary.avgStrokeRate), 'avgStrokeRate');
-    const actions = el('div', 'hud-actions');
-    actions.append(button('Zum Startbildschirm', onStart));
-    card.append(grid, actions);
-    this.showOverlay(card, true);
+  showFinish(summary: SessionSummary, trip: Trip, onStart: () => void): void {
+    const { goal } = tripText(trip);
+    const board = el('main', 'hud-board');
+    board.dataset.screen = 'finish';
+    const header = el('header');
+    const picture = el('div', 'wide');
+    picture.append(river(trip, BOARD_RIVER, COURSES[trip.route].length).element);
+    header.append(el('h1', undefined, `${goal} erreicht`), picture);
+    const time = el('div', 'time');
+    time.dataset.summary = 'time';
+    time.append(el('span', 'value', formatTime(summary.elapsed)), el('span', 'unit', summary.elapsed < 3600 ? 'Minuten' : 'Stunden'));
+    const actions = el('div', 'actions');
+    actions.append(button('Zur Streckenwahl', onStart, 'primary'));
+    board.append(
+      header,
+      time,
+      facts([
+        { label: 'Strecke', value: formatMetres(summary.distance), key: 'distance' },
+        { label: 'Pace im Schnitt', value: `${formatPace(summary.avgPace)} /500 m`, key: 'avgPace' },
+        { label: 'Schläge im Schnitt', value: `${formatStrokeRate(summary.avgStrokeRate)} pro Minute`, key: 'avgStrokeRate' },
+      ]),
+      actions,
+    );
+    this.showBoard(board);
   }
 
   hideOverlay(): void {
+    if (this.overlay.hidden) return;
+    this.refresh = undefined;
     this.overlay.hidden = true;
     this.overlay.replaceChildren();
+    this.syncLive();
+    this.onBoard(0);
   }
 
-  private showOverlay(card: HTMLElement, dim: boolean): void {
-    this.refreshStart = undefined;
-    this.overlay.className = dim ? 'hud-overlay dim' : 'hud-overlay';
-    this.overlay.replaceChildren(card);
+  private showBoard(board: HTMLElement): void {
+    this.refresh = undefined;
+    this.overlay.replaceChildren(board);
     this.overlay.hidden = false;
+    this.syncLive();
+    this.onBoard(this.boardWidth);
+  }
+
+  private syncLive(): void {
+    const hidden = !this.liveWanted || !this.overlay.hidden;
+    if (this.live.hidden !== hidden) this.layout = undefined;
+    this.live.hidden = hidden;
+    if (hidden) this.sight.show();
   }
 }

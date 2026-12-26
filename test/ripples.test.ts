@@ -16,6 +16,9 @@ describe('river current (R12, 9.3)', () => {
   it('gives no wake at rest and adds the current once the boat moves', () => {
     expect(wakeSpeed(0)).toBe(0);
     expect(wakeSpeed(4)).toBeCloseTo(4 + CURRENT);
+    // Rowed the other way round, the boat goes with the current.
+    expect(wakeSpeed(4, true)).toBeCloseTo(4 - CURRENT);
+    expect(wakeSpeed(0.1, true)).toBeGreaterThanOrEqual(0);
   });
 });
 

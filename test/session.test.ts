@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { MetricsStore } from '../src/rower/rowerSource';
 import { SimRowerModel } from '../src/rower/simRower';
 import { Session, type SessionSummary } from '../src/session/session';
@@ -231,5 +231,76 @@ describe('Session with the simulated rower', () => {
     expect(summary.avgPace!).toBeLessThan(145);
     expect(summary.avgStrokeRate!).toBeGreaterThan(21);
     expect(summary.avgStrokeRate!).toBeLessThan(27);
+  });
+});
+
+describe('Session pause (new-hud-and-menus)', () => {
+  /** 100 m and 3 strokes rowed, then paused. */
+  function paused(strokeResumes?: boolean) {
+    const s = setup();
+    s.feed({ totalDistance: 0, strokeCount: 0 });
+    s.feed({ totalDistance: 100, strokeCount: 3 });
+    s.advance(20);
+    s.session.pause(strokeResumes);
+    return s;
+  }
+
+  it('freezes distance and time, whatever the machine still counts', () => {
+    const { session, feed, advance } = paused();
+    advance(1);
+    feed({ totalDistance: 108 });
+    advance(60);
+    expect(session.paused).toBe(true);
+    expect(session.distance).toBe(100);
+    expect(session.elapsed).toBe(20);
+  });
+
+  it('goes on with the next stroke', () => {
+    const { session, feed, advance } = paused();
+    const onResume = vi.fn();
+    session.onResume(onResume);
+    advance(60);
+    feed({ totalDistance: 112, strokeCount: 4 });
+    expect(session.paused).toBe(false);
+    expect(onResume).toHaveBeenCalledOnce();
+    expect(session.distance).toBe(100);
+    feed({ totalDistance: 122, strokeCount: 5 });
+    advance(5);
+    expect(session.distance).toBe(110);
+    expect(session.elapsed).toBe(25);
+  });
+
+  it('does not take a late report of the last stroke for a new one', () => {
+    const { session, feed, advance } = paused();
+    advance(0.8);
+    feed({ totalDistance: 104, strokeCount: 4 });
+    expect(session.paused).toBe(true);
+    advance(10);
+    feed({ totalDistance: 104, strokeCount: 4 });
+    expect(session.paused).toBe(true);
+    feed({ totalDistance: 109, strokeCount: 5 });
+    expect(session.paused).toBe(false);
+  });
+
+  it('waits for the button when strokes do not end it (simulation)', () => {
+    const { session, feed, advance } = paused(false);
+    advance(30);
+    feed({ totalDistance: 200, strokeCount: 12 });
+    expect(session.paused).toBe(true);
+    session.resume();
+    feed({ totalDistance: 210, strokeCount: 13 });
+    feed({ totalDistance: 216, strokeCount: 14 });
+    expect(session.distance).toBe(106);
+  });
+
+  it('keeps the time standing after a new connection until it ends', () => {
+    const { session, advance } = paused();
+    session.setConnected(false);
+    session.setConnected(true);
+    advance(30);
+    expect(session.elapsed).toBe(20);
+    session.resume();
+    advance(3);
+    expect(session.elapsed).toBe(23);
   });
 });

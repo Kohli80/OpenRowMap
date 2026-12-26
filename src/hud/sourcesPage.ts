@@ -1,12 +1,6 @@
 import './sourcesPage.css';
+import { button, el } from './dom';
 import { LICENCE_TEXTS, SOURCE_GROUPS, type Link, type Source } from './sources';
-
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string): HTMLElementTagNameMap[K] {
-  const e = document.createElement(tag);
-  if (className) e.className = className;
-  if (text !== undefined) e.textContent = text;
-  return e;
-}
 
 /** Opens in a tab of its own, so the ride is not lost. */
 function link({ label, url }: Link): HTMLElement {
@@ -42,18 +36,15 @@ function entry(s: Source): HTMLElement {
   return li;
 }
 
-/** All sources and licences as a card with its own scroll area; the way back stays in sight. */
+/** All sources and licences as a board with its own scroll area; the way back stays in sight. */
 export function createSourcesPage(onBack: () => void): HTMLElement {
-  const card = el('section', 'hud-card sources');
+  const card = el('main', 'hud-board sources');
   card.dataset.screen = 'sources';
   const header = el('header');
-  const title = el('h2', undefined, 'Quellen & Lizenzen');
+  const title = el('h1', undefined, 'Quellen und Lizenzen');
   title.id = 'sources-title';
   card.setAttribute('aria-labelledby', title.id);
-  const back = el('button', undefined, 'Zurück');
-  back.type = 'button';
-  back.addEventListener('click', onBack);
-  header.append(title, back);
+  header.append(title, button('Zurück', onBack));
 
   const body = el('div', 'body');
   // Focusable, so that the arrow keys scroll it.
@@ -61,11 +52,11 @@ export function createSourcesPage(onBack: () => void): HTMLElement {
   for (const group of SOURCE_GROUPS) {
     const list = el('ul');
     list.append(...group.sources.map(entry));
-    body.append(el('h3', undefined, group.title));
+    body.append(el('h2', undefined, group.title));
     if (group.intro) body.append(el('p', undefined, group.intro));
     body.append(list);
   }
-  body.append(el('h3', undefined, 'Lizenztexte des Programmcodes'));
+  body.append(el('h2', undefined, 'Lizenztexte des Programmcodes'));
   for (const { name, text } of LICENCE_TEXTS) {
     const details = el('details');
     details.append(el('summary', undefined, name), el('pre', undefined, text.trim()));

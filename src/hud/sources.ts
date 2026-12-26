@@ -1,3 +1,4 @@
+import barlowLicence from '../../node_modules/@fontsource/barlow-semi-condensed/LICENSE?raw';
 import earcutLicence from '../../node_modules/earcut/LICENSE?raw';
 import threeLicence from '../../node_modules/three/LICENSE?raw';
 
@@ -178,6 +179,13 @@ export const SOURCE_GROUPS: SourceGroup[] = [
         licence: { label: 'MIT', url: 'https://github.com/mrdoob/three.js/blob/r187/LICENSE' },
       },
       {
+        name: 'Barlow Semi Condensed',
+        url: 'https://github.com/jpt/barlow',
+        by: 'Copyright 2017 The Barlow Project Authors',
+        use: 'Schrift der Menüs und Anzeigen',
+        licence: { label: 'OFL 1.1', url: 'https://openfontlicense.org/' },
+      },
+      {
         name: 'earcut',
         url: 'https://github.com/mapbox/earcut',
         by: 'Copyright (c) 2026, Mapbox',
@@ -291,6 +299,8 @@ export const SOURCE_GROUPS: SourceGroup[] = [
       { name: 'pngjs', url: 'https://github.com/pngjs/pngjs', use: 'Lesen der Höhenkacheln', licence: MIT },
       { name: 'OpenSpec', url: 'https://github.com/Fission-AI/OpenSpec', by: 'Fission-AI', use: 'Planen der Änderungen', licence: MIT },
       { name: 'threejs-skills', url: 'https://github.com/CloudAI-X/threejs-skills', by: 'CloudAI-X', use: 'Anleitungen zu three.js für Claude Code', licence: MIT },
+      { name: 'threejs-game-skills', url: 'https://github.com/majidmanzarpour/threejs-game-skills', by: 'Majid Manzarpour', use: 'Anleitung zur Gestaltung von Spieloberflächen für Claude Code', licence: MIT },
+      { name: 'game-ui-frontend', url: 'https://github.com/openai/plugins', by: 'OpenAI', use: 'Anleitung zur Gestaltung von Spieloberflächen für Claude Code', licence: MIT },
       { name: 'Claude Code', url: 'https://claude.com/claude-code', by: 'Anthropic', use: 'Hilfe beim Programmieren' },
     ],
   },
@@ -303,5 +313,6 @@ const MIT_TERMS = threeLicence.slice(threeLicence.indexOf('Permission is hereby 
 export const LICENCE_TEXTS: Array<{ name: string; text: string }> = [
   { name: 'three.js (MIT)', text: threeLicence },
   { name: 'earcut (ISC)', text: earcutLicence },
+  { name: 'Barlow Semi Condensed (OFL)', text: barlowLicence },
   { name: 'Rauschfunktion von Inigo Quilez (MIT)', text: `The MIT License\n\nCopyright © Inigo Quilez\n\n${MIT_TERMS}` },
 ];
