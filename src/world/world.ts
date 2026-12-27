@@ -1,13 +1,16 @@
 import * as THREE from 'three';
 import { buildShade, castShade, installShade, setBounce, setLandShade, shadeUniforms } from './shade';
 import { buildRain } from './rain';
-import { fetchBinary, primeAsset } from '../assets/assets';
+import { RIDE_TIMEOUT, fetchBinary, primeAsset } from '../assets/assets';
 import { backwards, type LoadedRoute } from '../route/route';
 import { buildBank } from './bank';
 import { bladePositions, buildBoat } from './boat';
 import { setBankWaterLevel } from './meadow';
 import { CURRENT, DRIPS, DRIP_INTERVAL, PUSH_SPEED, RippleField, flowAt, setCurrent, wakeSpeed } from './ripples';
-import { buildBuildings } from './buildings';
+import { buildBuildings, drawBuildings } from './buildings';
+import type { Part } from './groundMesh';
+import { RiverRange } from './riverRange';
+import { SEEN_ASIDE, SEEN_HEIGHT } from '../route/seen';
 import { buildParts } from './parts';
 import { buildPromenade, buildQuay, promenades } from './quay';
 import { bridgeRoads, buildBridgeTraffic } from './bridgeTraffic';
@@ -43,6 +46,11 @@ import { decodeWaves, type WaveTables } from './waveTables';
 const FAR = 9000;
 const FJORD_FAR = 16000;
 const FJORD_HAZE = { clear: 0.42, mist: 0.85, rain: 0.6 };
+/**
+ * Distance times density of the haze at which it hides everything; beyond that nothing is drawn. Not among mountains:
+ * there, even grey in grey, the ridges stand out against the sky and would appear all at once.
+ */
+const HAZE_END = 2.766;
 /** Trees drawn in the water reflection, metres from the camera (design R7). */
 const REFLECTED_TREES = 1000;
 /** Time for the picture to follow when a menu opens or closes, ms. */
@@ -159,6 +167,7 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
   const rain = buildRain(level);
   scene.add(rain.mesh);
   let overcast = 0;
+  const camera = new THREE.PerspectiveCamera(55, 1, 0.5, FAR);
   const setMood = (mood: LightMood, weather: Weather) => {
     const m = conditions(mood, weather);
     setMoodColours(mood, weather);
@@ -168,6 +177,8 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
     rain.mesh.visible = m.rain > 0;
     fog.color.copy(HORIZON_COLOR);
     fog.density = m.fog * (fjord ? FJORD_HAZE[weather] : 1);
+    camera.far = fjord ? FJORD_FAR : Math.min(FAR, HAZE_END / fog.density);
+    camera.updateProjectionMatrix();
     skyLight.color.set(m.skyLight);
     skyLight.groundColor.set(m.groundLight);
     skyLight.intensity = m.skyIntensity;
@@ -191,7 +202,8 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
   const buildings = await inPieces(buildBuildings(route, terrain));
   scene.add(buildings);
   await breathe();
-  scene.add(buildCrossings(route, terrain.heightAt));
+  const crossings = buildCrossings(route, terrain.heightAt);
+  scene.add(crossings);
   await breathe();
   const parts = await inPieces(buildParts(route));
   scene.add(parts.group);
@@ -205,7 +217,7 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
   const landmarks = await inPieces(buildLandmarks(route));
   scene.add(landmarks.group);
   await breathe();
-  const trees = buildTrees(route, terrain.heightAt, quality.treeRange, (file) => fetchBinary(options.dir + file));
+  const trees = buildTrees(route, terrain.heightAt, quality.treeRange, (file) => fetchBinary(options.dir + file, RIDE_TIMEOUT));
   scene.add(trees.group);
   await breathe();
   const streamer = new OrthoStreamer(options.dir, route.meta.ortho, terrain.chunks, renderer, terrain.setPicture, quality.detailTextures);
@@ -216,7 +228,9 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
   const quay = route.meta.banks?.kind === 'quay' ? route.meta.banks : undefined;
   const bank = quay ? undefined : buildBank(route, terrain.heightAt);
   if (bank) scene.add(bank.group);
-  if (quay) scene.add(buildQuay(route, quay.top, terrain.heightAt), buildPromenade(promenades(route.water, 0.3), quay.top));
+  const walls = quay && buildQuay(route, quay.top, terrain.heightAt);
+  if (walls) scene.add(walls);
+  if (quay) scene.add(buildPromenade(promenades(route.water, 0.3), quay.top));
   await breathe();
   const traffic = buildBridgeTraffic(route.crossings, !!quay, quay ? promenades(route.water, 3) : [], quay?.top, route.streets);
   await breathe();
@@ -247,14 +261,53 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
     });
   }
 
+  // These never move, so their places need not be worked out again for every picture. The scene itself would ask for it.
+  scene.matrixAutoUpdate = false;
+  for (const group of scene.children) {
+    if (!['terrain', 'buildings', 'crossings', 'parts', 'quay', 'promenade', 'streets'].includes(group.name)) continue;
+    group.traverse((o) => {
+      o.updateMatrix();
+      o.matrixAutoUpdate = false;
+    });
+  }
+
+  // What hides much and costs little comes first, then the water, last the ground (terrain.ts) and the sky.
+  const before = (group: THREE.Object3D, renderOrder: number) =>
+    group.traverse((o) => {
+      if (o instanceof THREE.Mesh && !(o.material as THREE.Material).transparent) o.renderOrder = renderOrder;
+    });
+  before(boat.group, -3);
+  before(ships.group, -2);
+  water.mesh.renderOrder = -1;
+
+  const places: Array<[number, number]> = [];
+  for (let d = 0; d <= route.path.length; d += 50) {
+    const p = route.path.poseAt(d);
+    places.push([p.x, p.z]);
+  }
+  const alongRiver = new RiverRange([water.mesh, ...(walls ? [walls] : []), ...crossings.children.filter((o): o is THREE.Mesh => o instanceof THREE.Mesh)], places);
+  /** What the camera can see now: near the water much less than from high above. */
+  let part: Part = 'all';
+  const draw = (next: Part) => {
+    terrain.setPart(next);
+    drawBuildings(buildings, next);
+  };
+  await breathe();
+
   for (const o of scene.children) if (['terrain', 'buildings', 'crossings', 'parts', 'landmarks', 'quay'].includes(o.name)) castShade(o);
   await breathe();
-  const shade = buildShade(renderer, scene, trees.crowns, Math.floor(route.path.poseAt(0).y), quality.shadePixels);
+  const shade = buildShade(renderer, scene, trees.crowns, Math.floor(route.path.poseAt(0).y), quality.shadePixels, {
+    // Seen from above, and shadows also come from what the camera does not see.
+    before: () => {
+      draw('all');
+      alongRiver.showAll();
+    },
+    after: () => draw(part),
+  });
 
   await breathe();
   await Promise.all([surfaces, treePictures]);
 
-  const camera = new THREE.PerspectiveCamera(55, 1, 0.5, fjord ? FJORD_FAR : FAR);
   const chase = new ChaseCamera(camera, terrain.heightAt);
   if (!options.view) attachCameraControls(canvas, chase);
   const strokes = new StrokeAnimator();
@@ -288,6 +341,17 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
   const projected = new THREE.Vector3();
   let time = 0;
   let shadowsDrawn = false;
+  const frustum = new THREE.Frustum();
+  const viewMatrix = new THREE.Matrix4();
+  // Counted by pass, because the debug display would otherwise show only the last one.
+  renderer.info.autoReset = false;
+  const passes = { shade: '', mirror: '', main: '' };
+  let counted = { calls: 0, triangles: 0 };
+  const countPass = (name: keyof typeof passes) => {
+    const { calls, triangles } = renderer.info.render;
+    passes[name] = `${calls - counted.calls} calls, ${triangles - counted.triangles} triangles`;
+    counted = { calls, triangles };
+  };
   // Boat speed for the wake, smoothed from the distance (design R11).
   let lastDistance: number | undefined;
   let speed = 0;
@@ -330,7 +394,7 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
       return { x: ((projected.x + 1) / 2) * window.innerWidth, y: ((1 - projected.y) / 2) * window.innerHeight };
     },
     stats: () =>
-      [`resolution     ${canvas.width} × ${canvas.height} px (${Math.round(resolution * 100)} %)`, `screen         ${window.innerWidth} × ${window.innerHeight}, pixel ratio ${+window.devicePixelRatio.toFixed(2)}`, `quality        ${level}`, `detail tex     ${streamer.count}/${quality.detailTextures}`, `draw calls     ${renderer.info.render.calls}`, `triangles      ${renderer.info.render.triangles}`, `render passes  ${1 + water.extraPasses}`, `trees          ${trees.count}`, `terrain fine   ${terrain.fineChunks}`, `landmark tris  ${landmarks.triangles + parts.triangles}`].join('\n'),
+      [`resolution     ${canvas.width} × ${canvas.height} px (${Math.round(resolution * 100)} %)`, `screen         ${window.innerWidth} × ${window.innerHeight}, pixel ratio ${+window.devicePixelRatio.toFixed(2)}`, `quality        ${level}`, `detail tex     ${streamer.count}/${quality.detailTextures}`, `draw calls     ${renderer.info.render.calls}`, `triangles      ${renderer.info.render.triangles}`, `  shade        ${passes.shade}`, `  mirror       ${passes.mirror}`, `  main         ${passes.main}`, `trees          ${trees.count}`, `terrain fine   ${terrain.fineChunks}`, `landmark tris  ${landmarks.triangles + parts.triangles}`].join('\n'),
     frame(dt, distance, strokeRate) {
       time += dt;
       if (inset !== wantedInset) {
@@ -399,7 +463,6 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
       water.setShips(underWay);
       birds.update(pose.x, pose.z, pose.y, pose.dirX, pose.dirZ, dt, time);
       cyclists.update(pose.x, pose.z, time);
-      traffic.update(pose.x, pose.z, time);
       landmarks.update(time, pose.x, pose.z);
       falls.update(time);
       bank?.update(pose.x, pose.z, time);
@@ -418,30 +481,43 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
       setSkyTime(sky, time);
       rain.update(performance.now());
       camera.updateMatrixWorld();
+      traffic.update(pose.x, pose.z, time, frustum.setFromProjectionMatrix(viewMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)));
+      const low = camera.position.y - pose.y <= SEEN_HEIGHT && Math.hypot(camera.position.x - pose.x, camera.position.z - pose.z) <= SEEN_ASIDE;
+      part = low ? 'low' : 'high';
+      draw(part);
+      renderer.info.reset();
+      counted = { calls: 0, triangles: 0 };
       // The box of sharp shadows lies ahead of the boat; a small one only holds the boat.
       const ahead = quality.shadowBox > 50 ? quality.shadowBox * 0.3 : 0;
       sun.target.position.set(pose.x + dirX * ahead, pose.y, pose.z + dirZ * ahead);
       sun.position.copy(SUN_DIRECTION).multiplyScalar(130).add(sun.target.position);
-      renderer.shadowMap.needsUpdate = level !== 'low' || !shadowsDrawn;
+      renderer.shadowMap.needsUpdate = !shadowsDrawn || (level !== 'low' && overcast < 1);
       shadowsDrawn = true;
       sun.shadow.intensity = level === 'low' ? 0 : 1 - overcast;
       shade.update(pose.x, pose.z, dirX, dirZ, trees.growth);
+      countPass('shade');
+      alongRiver.update(camera, pose.y);
       water.update(time, renderer, scene, camera, pose.y, {
         before: () => {
           trees.setMaxDistance(REFLECTED_TREES);
           terrain.setMirrored(true);
+          // From a high camera one sees further round the houses in the mirror as well.
+          draw(part === 'low' ? 'mirror' : part);
           mirroredBuildings.hide(camera.position.x, camera.position.z, pose.y, quality.reflection?.leastHeight ?? 0);
         },
         after: () => {
           trees.setMaxDistance(Infinity);
           terrain.setMirrored(false);
           mirroredBuildings.restore();
+          draw(part);
         },
       });
+      countPass('mirror');
       streamer.update(camera.position.x, camera.position.z, performance.now());
       trees.update(camera.position.x, camera.position.z, pose.y);
       terrain.update(camera.position.x, camera.position.z);
       renderer.render(scene, camera);
+      countPass('main');
     },
   };
 }

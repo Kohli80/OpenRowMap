@@ -11,6 +11,7 @@ import {
   type Landmark,
   type RouteMeta, type Street,
 } from './routeFormat';
+import { decodeSeen, type Seen } from './seen';
 
 export interface Pose {
   /** Position on the local plane in metres (x east, z south). */
@@ -24,6 +25,9 @@ export interface Pose {
   /** Rotation about the y axis that turns +z into the direction of travel (Three.js rotation.y). */
   heading: number;
 }
+
+/** Written by tools/build-seen. */
+const SEEN_FILE = 'seen.bin';
 
 /** Path length over which the heading is averaged, so bends turn the boat smoothly. */
 const HEADING_WINDOW = 30;
@@ -101,6 +105,8 @@ export interface LoadedRoute {
   streets: Street[];
   /** Waterfalls; empty if the route has none. */
   falls: Fall[];
+  /** What can be seen from the river; without it everything is drawn. */
+  seen?: Seen;
 }
 
 export interface RouteFiles {
@@ -115,6 +121,7 @@ export interface RouteFiles {
   cyclePaths?: Array<Array<[number, number]>>;
   streets?: Street[];
   falls?: Fall[];
+  seen?: ArrayBuffer;
 }
 
 /** Builds a LoadedRoute from route.json and its data files. */
@@ -149,6 +156,13 @@ export function parseRoute(meta: RouteMeta, files: RouteFiles): LoadedRoute {
     parts = decodeParts(new Float32Array(files.parts), meta.parts.count);
   }
 
+  let seen: Seen | undefined;
+  if (files.seen) {
+    const s = decodeSeen(files.seen);
+    if (s.ground.length === (width - 1) * (height - 1) && s.houses.length === buildings.length) seen = s;
+    else console.warn('seen.bin does not match the route; run tools/build-seen');
+  }
+
   let vegetation = new Uint8Array(0);
   // The mask is only the fallback for routes without trees from the laser scan.
   if (meta.vegetation && (files.vegetation || !meta.trees)) {
@@ -175,6 +189,7 @@ export function parseRoute(meta: RouteMeta, files: RouteFiles): LoadedRoute {
     cyclePaths: files.cyclePaths ?? [],
     streets: files.streets ?? [],
     falls: files.falls ?? [],
+    seen,
   };
 }
 
@@ -196,7 +211,7 @@ export async function loadRoute(id: string, onMeta?: (meta: RouteMeta) => void, 
   onMeta?.(meta);
   const bin = async (file: string | undefined) => (file ? fetchBinary(dir + file) : undefined);
   const json = async <T>(file: string | undefined) => (file ? ((await (await fetchAsset(dir + file)).json()) as T) : undefined);
-  const [path, terrain, water, buildings, parts, vegetation, crossings, landmarks, cyclePaths, streets, falls] = await Promise.all([
+  const [path, terrain, water, buildings, parts, vegetation, crossings, landmarks, cyclePaths, streets, falls, seen] = await Promise.all([
     bin(meta.path.file),
     bin(meta.terrain.file),
     bin(meta.water.file),
@@ -208,6 +223,8 @@ export async function loadRoute(id: string, onMeta?: (meta: RouteMeta) => void, 
     json<Array<Array<[number, number]>>>(meta.cyclePaths?.file),
     json<Street[]>(meta.streets?.file),
     json<Fall[]>(meta.falls?.file),
+    // The ride goes on without it, only slower.
+    fetchBinary(dir + SEEN_FILE).catch((err: unknown) => void console.warn(err)),
   ]);
-  return parseRoute(meta, { path: path!, terrain: terrain!, water: water!, buildings, parts, vegetation, crossings, landmarks, cyclePaths, streets, falls });
+  return parseRoute(meta, { path: path!, terrain: terrain!, water: water!, buildings, parts, vegetation, crossings, landmarks, cyclePaths, streets, falls, seen: seen ?? undefined });
 }

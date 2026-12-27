@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { fetchAsset } from '../assets/assets';
+import { RIDE_TIMEOUT, fetchAsset } from '../assets/assets';
+import { RetryDelay } from '../assets/retry';
 import { detailFile, type OrthoMeta } from '../route/routeFormat';
 import { planDetail, type DetailChunk } from './detailPlanner';
 import type { TerrainChunk } from './terrain';
@@ -10,8 +11,8 @@ const PLAN_INTERVAL_MS = 1000;
 const MAX_IN_FLIGHT = 2;
 
 /** Loads an image as a texture without flipping (v grows southwards, like the image rows). */
-export async function loadImageTexture(url: string, renderer: THREE.WebGLRenderer): Promise<THREE.Texture> {
-  const res = await fetchAsset(url);
+export async function loadImageTexture(url: string, renderer: THREE.WebGLRenderer, timeout?: number): Promise<THREE.Texture> {
+  const res = await fetchAsset(url, timeout);
   // Decoding happens off the main thread.
   const bitmap = await createImageBitmap(await res.blob());
   const texture = new THREE.Texture(bitmap);
@@ -33,6 +34,7 @@ export class OrthoStreamer {
   private readonly held = new Map<string, THREE.Texture>();
   private readonly loading = new Set<string>();
   private readonly ready: Array<{ key: string; texture: THREE.Texture }> = [];
+  private readonly retry = new RetryDelay();
   private wanted = new Set<string>();
   private lastPlan = -Infinity;
 
@@ -77,7 +79,7 @@ export class OrthoStreamer {
     for (const key of evict) this.release(key);
     for (const key of want) {
       if (this.loading.size >= MAX_IN_FLIGHT) break;
-      if (this.held.has(key) || this.loading.has(key) || this.ready.some((r) => r.key === key)) continue;
+      if (this.held.has(key) || this.loading.has(key) || this.ready.some((r) => r.key === key) || !this.retry.ready(key)) continue;
       this.load(key);
     }
   }
@@ -85,14 +87,16 @@ export class OrthoStreamer {
   private load(key: string): void {
     const chunk = this.byKey.get(key)!;
     this.loading.add(key);
-    loadImageTexture(this.dir + detailFile(this.ortho, chunk.row, chunk.col), this.renderer)
+    loadImageTexture(this.dir + detailFile(this.ortho, chunk.row, chunk.col), this.renderer, RIDE_TIMEOUT)
       .then((texture) => {
+        this.retry.loaded(key);
         texture.channel = 1;
         if (this.loading.delete(key) && this.wanted.has(key)) this.ready.push({ key, texture });
         else disposeTexture(texture);
       })
       .catch((err: unknown) => {
         this.loading.delete(key);
+        this.retry.failed(key);
         console.warn(err);
       });
   }

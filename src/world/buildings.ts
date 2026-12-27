@@ -8,6 +8,8 @@ import { createFacadeMaterial } from './facade';
 import { fineDetail } from './fineDetail';
 import { Mesher } from './mesher';
 import { appendRoofDetails } from './roofDetails';
+import { drawPart, setParts, type Part } from './groundMesh';
+import { MAX_GROUND_RANGE } from '../route/seen';
 import { SURFACE, addSurfaces } from './surfaces';
 import { appendWallDetails } from './wallDetails';
 import { chunkKey, type Terrain } from './terrain';
@@ -252,8 +254,8 @@ const ROOF_DETAIL_RANGE = 450;
 /** Walls get cornices and belts up to this distance, metres. */
 const WALL_DETAIL_RANGE = 220;
 
-/** Buildings whose ground rises more than this under their outline are left out. */
-export const MAX_GROUND_RANGE = 20;
+/** Edge of the tiles that show parapets, chimneys and cornices together, metres. */
+const DETAIL_TILE = 320;
 
 /** True where the outline spans a cliff: a mapping error or a cellar in the rock, not a visible building. */
 export function spansCliff(b: Building, heightAt: (x: number, z: number) => number): boolean {
@@ -266,6 +268,15 @@ export function spansCliff(b: Building, heightAt: (x: number, z: number) => numb
     high = Math.max(high, h);
   }
   return high - low > MAX_GROUND_RANGE;
+}
+
+/** Shows only the houses that a view needs; see `Part`. */
+export function drawBuildings(group: THREE.Group, part: Part): void {
+  for (const o of group.children) {
+    if (!(o instanceof THREE.Mesh)) continue;
+    drawPart(o.geometry, part);
+    o.visible = o.geometry.drawRange.count > 0;
+  }
 }
 
 /**
@@ -281,13 +292,19 @@ export function* buildBuildings(route: LoadedRoute, terrain: Terrain): Steps<THR
   const chunkSize = terrain.chunks[0].size;
   const byChunk = new Map<string, BuildingArrays>();
   const roofParts = new Map<string, Mesher>();
+  /** How much of a chunk's walls and roofs to draw for each view. */
+  const partsOf = new Map<string, { walls: Record<Part, number>; roofs: Record<Part, number> }>();
   const path: Array<[number, number]> = [];
   for (let d = 0; d <= route.path.length; d += 50) {
     const p = route.path.poseAt(d);
     path.push([p.x, p.z]);
   }
   const fromPath = (x: number, z: number) => path.reduce((d, p) => Math.min(d, Math.hypot(p[0] - x, p[1] - z)), Infinity);
-  for (const b of route.buildings) {
+  // Houses that never show from the river come last in each mesh. Before them those with a flat roof: the water's
+  // mirror shows everything from below, so no flat roofs.
+  const kind = (b: Building, i: number) => (route.seen && !route.seen.houses[i] ? 2 : b.roof === 'flat' ? 1 : 0);
+  const ordered = route.buildings.map((b, i) => ({ b, kind: kind(b, i) })).sort((p, q) => p.kind - q.kind);
+  for (const { b, kind } of ordered) {
     yield;
     if (spansCliff(b, terrain.heightAt)) continue;
     const outer = b.rings[0];
@@ -303,15 +320,25 @@ export function* buildBuildings(route: LoadedRoute, terrain: Terrain): Steps<THR
     if (!byChunk.has(key)) byChunk.set(key, emptyArrays());
     const arrays = byChunk.get(key)!;
     appendBuilding(b, wallPaint(b), arrays);
+    let parts = partsOf.get(key);
+    if (!parts) partsOf.set(key, (parts = { walls: { low: 0, mirror: 0, high: 0, all: 0 }, roofs: { low: 0, mirror: 0, high: 0, all: 0 } }));
+    const { walls, roofs } = parts;
+    walls.high = walls.all = arrays.wallIndices.length;
+    roofs.high = roofs.all = arrays.roofIndices.length;
+    if (kind < 2) walls.low = walls.mirror = walls.all;
+    if (kind < 2) roofs.low = roofs.all;
+    if (kind < 1) roofs.mirror = roofs.all;
     if (b.roofColor !== undefined) {
       const c = new THREE.Color(b.roofColor);
       while (arrays.roofColors.length < arrays.roofPositions.length) arrays.roofColors.push(c.r, c.g, c.b);
     }
     const away = fromPath(cx, cz);
     if (away < ROOF_DETAIL_RANGE) {
-      if (!roofParts.has(key)) roofParts.set(key, new Mesher());
-      appendRoofDetails(b, roofParts.get(key)!, wallPaint(b));
-      if (away < WALL_DETAIL_RANGE) appendWallDetails(b, roofParts.get(key)!, wallPaint(b), fromPath);
+      const tile = `${Math.floor(cx / DETAIL_TILE)}_${Math.floor(cz / DETAIL_TILE)}`;
+      let details = roofParts.get(tile);
+      if (!details) roofParts.set(tile, (details = new Mesher()));
+      appendRoofDetails(b, details, wallPaint(b));
+      if (away < WALL_DETAIL_RANGE) appendWallDetails(b, details, wallPaint(b), fromPath);
     }
   }
 
@@ -322,7 +349,7 @@ export function* buildBuildings(route: LoadedRoute, terrain: Terrain): Steps<THR
     if (m.indices.length === 0) continue;
     const mesh = new THREE.Mesh(m.geometry(false, SURFACE.plaster), detailMaterial);
     mesh.name = 'roof details';
-    group.add(fineDetail(mesh, 280));
+    group.add(fineDetail(mesh, 420));
   }
   const wallMaterial = createFacadeMaterial();
   for (const chunk of terrain.chunks) {
@@ -338,6 +365,7 @@ export function* buildBuildings(route: LoadedRoute, terrain: Terrain): Steps<THR
     walls.setAttribute('wallFacade', new THREE.Float32BufferAttribute(a.wallFacade, 4));
     walls.setAttribute('wallCorner', new THREE.Float32BufferAttribute(a.wallCorner, 2));
     walls.setIndex(a.wallIndices);
+    setParts(walls, partsOf.get(chunk.key)!.walls);
     walls.computeBoundingSphere();
     const wallMesh = new THREE.Mesh(walls, wallMaterial);
     wallMesh.matrixAutoUpdate = false;
@@ -362,6 +390,7 @@ export function* buildBuildings(route: LoadedRoute, terrain: Terrain): Steps<THR
     if (a.roofColors.length) roofs.setAttribute('roofTint', new THREE.Float32BufferAttribute(a.roofColors, 3));
     roofs.setAttribute('uv1', new THREE.BufferAttribute(uv1, 2));
     roofs.setIndex(a.roofIndices);
+    setParts(roofs, partsOf.get(chunk.key)!.roofs);
     roofs.computeBoundingSphere();
     const roofMesh = new THREE.Mesh(roofs, terrain.ground);
     roofMesh.matrixAutoUpdate = false;

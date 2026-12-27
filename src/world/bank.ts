@@ -1,7 +1,9 @@
 import * as THREE from 'three';
+import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { LoadedRoute } from '../route/route';
 import { CROWN_FILL, REED_CELL } from './treeAtlas';
 import { createLeafMaterial, leafQuads } from './trees';
+import { uploadFirst } from './upload';
 import { shoreEdges } from './water';
 
 /** Stones and reeds are drawn along the shore this close to the boat, metres. */
@@ -111,14 +113,17 @@ export function buildBank(route: LoadedRoute, heightAt: (x: number, z: number) =
   group.name = 'bank';
   const segments = shoreSegments(route.water.positions, route.water.indices);
 
-  const stone = new THREE.IcosahedronGeometry(1, 0);
+  // Twelve corners instead of sixty: the material works out the flat faces itself.
+  const ball = new THREE.IcosahedronGeometry(1, 0);
+  ball.deleteAttribute('uv');
+  ball.deleteAttribute('normal');
+  const stone = mergeVertices(ball);
   const p = stone.getAttribute('position');
   for (let i = 0; i < p.count; i++) {
     const f = 0.8 + 0.4 * hash(Math.round(p.getX(i) * 50) + Math.round(p.getY(i) * 170), Math.round(p.getZ(i) * 50));
     p.setXYZ(i, p.getX(i) * f, p.getY(i) * f, p.getZ(i) * f);
   }
-  stone.computeVertexNormals();
-  const stones = new THREE.InstancedMesh(stone, new THREE.MeshLambertMaterial(), STONE_CAPACITY);
+  const stones = new THREE.InstancedMesh(stone, new THREE.MeshLambertMaterial({ flatShading: true }), STONE_CAPACITY);
   stones.count = 0;
   stones.frustumCulled = false;
   stones.setColorAt(0, new THREE.Color());
@@ -151,8 +156,8 @@ export function buildBank(route: LoadedRoute, heightAt: (x: number, z: number) =
         const k = 0.52 + 0.24 * ((s.seed * 17) % 1);
         stones.setColorAt(i, color.setRGB(k * 1.03, k, k * 0.93, THREE.SRGBColorSpace));
       }
-      stones.instanceMatrix.needsUpdate = true;
-      stones.instanceColor!.needsUpdate = true;
+      uploadFirst(stones.instanceMatrix, stones.count);
+      uploadFirst(stones.instanceColor, stones.count);
       reeds.count = Math.min(items.reeds.length, REED_CAPACITY);
       const cells = reeds.geometry.getAttribute('treeCell') as THREE.InstancedBufferAttribute;
       for (let i = 0; i < reeds.count; i++) {
@@ -163,9 +168,9 @@ export function buildBank(route: LoadedRoute, heightAt: (x: number, z: number) =
         const dry = (r.seed * 23) % 1;
         reeds.setColorAt(i, color.setRGB(0.4 + 0.1 * dry, 0.52, 0.27 + 0.06 * dry, THREE.SRGBColorSpace));
       }
-      cells.needsUpdate = true;
-      reeds.instanceMatrix.needsUpdate = true;
-      reeds.instanceColor!.needsUpdate = true;
+      uploadFirst(cells, reeds.count);
+      uploadFirst(reeds.instanceMatrix, reeds.count);
+      uploadFirst(reeds.instanceColor, reeds.count);
     },
   };
 }

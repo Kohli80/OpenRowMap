@@ -4,6 +4,7 @@ import type { Crossing, Street } from '../route/routeFormat';
 import { GLASS_SKY_GLSL, glassSkyUniforms } from './atmosphere';
 import { pointOnLine, toLine } from './cyclists';
 import { FINE_LAYER } from './fineDetail';
+import { uploadFirst } from './upload';
 import { Mesher, type Vec3 } from './mesher';
 import { layStreet, type Lane3D } from './streets';
 import { detailedModels, type Detailed } from './vehicleModels';
@@ -315,9 +316,13 @@ export function sampleTrack(line: ReturnType<typeof toLine>, heights: readonly n
   return out;
 }
 
+/** A vehicle and its shadow reach at most this far from its middle, metres. */
+const VEHICLE_REACH = 25;
+
 export interface BridgeTraffic {
   group: THREE.Group;
-  update(x: number, z: number, time: number): void;
+  /** Places the vehicles around (x, z); with `view` only those that the camera sees. */
+  update(x: number, z: number, time: number, view?: THREE.Frustum): void;
 }
 
 /** The whole way of the traffic: over the bridge and on along the roads or tracks at both ends. */
@@ -423,9 +428,10 @@ export function buildBridgeTraffic(crossings: readonly Crossing[], city: boolean
   const quat = new THREE.Quaternion();
   const euler = new THREE.Euler(0, 0, 0, 'YXZ');
   const [pos, size, here] = [new THREE.Vector3(), new THREE.Vector3(1, 1, 1), new THREE.Vector2()];
+  const around = new THREE.Sphere(new THREE.Vector3(), VEHICLE_REACH);
   return {
     group,
-    update(x, z, time) {
+    update(x, z, time, view) {
       for (const f of fleets) f.count = 0;
       here.set(x, z);
       roads.forEach(({ line, lanes, from, to, half }, r) => {
@@ -445,9 +451,11 @@ export function buildBridgeTraffic(crossings: readonly Crossing[], city: boolean
             const distance = Math.hypot(px - x, pz - z);
             const share = distance / RANGE[item.kind];
             if (share >= 1) continue;
+            const y = track[e + 2] + (track[e + 7] - track[e + 2]) * t;
+            around.center.set(px, y, pz);
+            if (view && !view.intersectsSphere(around)) continue;
             const f = fleetOf(item.kind, item.color, item.at * 7, distance);
             if (f.count >= f.capacity) continue;
-            const y = track[e + 2] + (track[e + 7] - track[e + 2]) * t;
             // Direction turns evenly from sample to sample, so nothing jumps sideways at a kink of the road.
             const [tx, tz] = [track[e + 3] + (track[e + 8] - track[e + 3]) * t, track[e + 4] + (track[e + 9] - track[e + 4]) * t];
             const norm = Math.hypot(tx, tz) || 1;
@@ -469,9 +477,9 @@ export function buildBridgeTraffic(crossings: readonly Crossing[], city: boolean
       for (const { mesh, fade, count } of fleets) {
         mesh.count = count;
         mesh.visible = mesh.count > 0;
-        mesh.instanceMatrix.needsUpdate = true;
-        mesh.instanceColor!.needsUpdate = true;
-        fade.needsUpdate = true;
+        uploadFirst(mesh.instanceMatrix, count);
+        uploadFirst(mesh.instanceColor, count);
+        uploadFirst(fade, count);
       }
     },
   };

@@ -279,8 +279,8 @@ export interface Shade {
   readonly supported: boolean;
 }
 
-/** Works out the shade of `scene`'s meshes on SHADE_LAYER and of the plants in `crowns` (position, half width, height). */
-export function buildShade(renderer: THREE.WebGLRenderer, scene: THREE.Scene, crowns: THREE.InstancedMesh, base: number, pixels: number): Shade {
+/** Works out the shade of `scene`'s meshes on SHADE_LAYER and of the plants in `crowns` (position, half width, height). `hooks` are called around drawing the scene from above. */
+export function buildShade(renderer: THREE.WebGLRenderer, scene: THREE.Scene, crowns: THREE.InstancedMesh, base: number, pixels: number, hooks?: { before(): void; after(): void }): Shade {
   const gl = renderer.getContext();
   const supported = !!(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'));
   const width = pixels * TEXEL;
@@ -325,7 +325,9 @@ export function buildShade(renderer: THREE.WebGLRenderer, scene: THREE.Scene, cr
     scene.overrideMaterial = heightMaterial;
     renderer.setRenderTarget(heights);
     renderer.clear();
+    hooks?.before();
     renderer.render(scene, camera);
+    hooks?.after();
     renderer.render(crownScene, camera);
     scene.background = background;
     scene.overrideMaterial = overrideMaterial;

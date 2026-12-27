@@ -197,6 +197,20 @@ npm run build:fjord -- geirangerfjord
 - **Waterfalls:** wherever a mapped stream drops steeply for more than 35 m (`lib/falls.ts`). The widths of the famous falls are estimated from photographs.
 - **Own models:** ships in `src/world/fjordShips.ts`, falling water in `src/world/falls.ts`, sights in the definition.
 
+### Adding a route
+
+So that a new route is right and fast from the beginning:
+
+1. **Definition and build** like one of the three routes: `build:route` (countryside), `build:city` (quay walls) or `build:fjord` (mountains). Use a 10 m grid and 1,280 m chunks; ground whose width and depth are multiples of 1,280 m is best, because narrower chunks at the edge cannot use the lighter ground mesh.
+2. **Bridges, streets:** `build:bridges` and `build:roads`. Tags and heights are corrected in the definition, not in the output.
+3. **`npm run build:seen -- <id>`** as the last step, and again after every change to path, ground, water or buildings. It takes half a minute (London) to seven minutes (fjord). Without `seen.bin` the route works but draws much ground and many houses for nothing; `test/optimised.test.ts` fails when it is missing or out of date.
+4. **Register** the route in `src/route/routes.ts`, its course in `src/route/courses.ts` and its sights in `src/world/sights.ts`.
+5. **Mountains or city?** `banks.kind` in `route.json` decides: `rock` draws the 10 m ground further out, looks 16 km far and never cuts the view short in mist; `quay` opens the ground along the walls.
+6. **Models of your own** (sights, ships): merge them into few meshes with one material, put small parts on their own with `fineDetail`, let nothing hang below the ground or inside other bodies, and leave out faces that nobody can see. Corners of equal faces are shared.
+7. **Check** with `?debug=1&quality=medium` at several places, both ways. The three routes need on average, for all passes together, 490,000 (fjord), 620,000 (London) and 640,000 (Linz) triangles in 160 to 220 draw calls. A route far above that has something that is drawn without being seen. Look for holes in the ground with the camera moved as far aside and up as it goes, and compare rain, mist and the mirror in the water.
+
+What brought how much, measured on a laptop at medium (graphics card time of a frame, before to after): London 11.0 to 8.3 ms, Linz 8.4 to 6.1 ms, fjord 9.9 to 6.2 ms (at high 15.4 to 10.0 ms). The mirror holds about half as many triangles as the main picture, so what is left out counts there again.
+
 ### Using the app
 
 All menus are a white board at the left edge; the river stays in sight beside it, with the boat in the middle of the free part.
@@ -276,11 +290,11 @@ Keyboard:
 | `?route=london-thames` | Route for this visit: `linz-ottensheim`, `london-thames` or `geirangerfjord`; without it the one chosen last, at first the Danube |
 | `?light=morning` | Light mood for this visit: `morning`, `noon` or `evening` |
 | `?weather=rain` | Weather for this visit: `clear`, `mist` or `rain` |
-| `?debug=1` | Overlay with frames per second, resolution (pixels drawn, share of the quality level's full resolution), screen size and pixel ratio, quality level, detail textures held, draw calls, triangles, trees, session state and raw rower data; panel **Bluetooth-Diagnose** with every step of the connection |
+| `?debug=1` | Overlay with frames per second, resolution (pixels drawn, share of the quality level's full resolution), screen size and pixel ratio, quality level, detail textures held, draw calls and triangles of the whole frame and of each pass (shade from above, mirror with the ships' shadows, main picture), trees, session state and raw rower data; panel **Bluetooth-Diagnose** with every step of the connection |
 | `?quality=low\|basic\|medium\|high` | Force a quality level and turn off the automatic adjustment of quality and resolution |
 | `?view=x,y,z,tx,ty,tz` | Fixed camera at the boat position plus (x, y, z) metres (east, up, south), looking at the boat plus (tx, ty, tz); combine with `?at=` to look at the banks |
 
-Rendering: neutral tone mapping, which keeps the photo colours. Near-black slopes in the photo are lifted to a dark green, and the banks up to a few metres above the water become riprap with patches of moss, wet and dark at the waterline. Within 400 m of the boat, single stones and reeds stand along the shore (`src/world/bank.ts`). Steep slopes and bare embankments, where the photo is stretched, get grass and rock projected from the side (`src/world/meadow.ts`). The waves behind the boat and the ships come from ship-wave theory (Michell, Kelvin), worked out beforehand for each hull and speed; each stroke leaves puddles with two whirls, foam, drips and rings that spread like real water waves (`src/world/waveTables.ts`, `src/world/water.ts`). `npm run build:waves` works the tables out again (`public/models/waves.bin`). The terrain is drawn at 20 m and switches to the full 10 m grid for chunks within 700 m of the camera (back beyond 900 m). Beyond 2.3 km (back at 2 km), flat ground gets fewer triangles, except in London (`thinnedIndex` in `src/world/terrain.ts`). In the water's mirror the 10 m grid is used only up to 300 m. Edges between all of them match, so no cracks open. The water is lighter and calmer within 25 m of the banks. Clouds drift on a layer 1,500 m up and show in the water reflection.
+Rendering: neutral tone mapping, which keeps the photo colours. Near-black slopes in the photo are lifted to a dark green, and the banks up to a few metres above the water become riprap with patches of moss, wet and dark at the waterline. Within 400 m of the boat, single stones and reeds stand along the shore (`src/world/bank.ts`). Steep slopes and bare embankments, where the photo is stretched, get grass and rock projected from the side (`src/world/meadow.ts`). The waves behind the boat and the ships come from ship-wave theory (Michell, Kelvin), worked out beforehand for each hull and speed; each stroke leaves puddles with two whirls, foam, drips and rings that spread like real water waves (`src/world/waveTables.ts`, `src/world/water.ts`). `npm run build:waves` works the tables out again (`public/models/waves.bin`). The terrain is drawn at 20 m and switches to the full 10 m grid for chunks within 700 m of the camera (back beyond 900 m; in the fjord 1.5 and 1.8 km), everywhere with only as many triangles as its shape needs (see [What is drawn](#what-is-drawn)). The water is lighter and calmer within 25 m of the banks. Clouds drift on a layer 1,500 m up and show in the water reflection.
 
 Shadows: the sun never moves, so `src/world/shade.ts` draws the world around the boat from above and works out, for every spot, the height above which the sun reaches it and how much sky is open. All lit materials read this picture; it is renewed every 100 m, a stage per frame. Boat, rower and ships use an ordinary shadow map. Cornices, sills and balconies of houses by the river (`src/world/wallDetails.ts`) follow the same rules as the facade shader (`src/world/facade.ts`); change both together.
 
@@ -291,6 +305,21 @@ Haze: it scatters blue light most, so distant hills turn blue before they fade, 
 Resolution: below 45 fps the app draws fewer pixels, in steps down to 70 %, and returns to full resolution when there is room (`src/world/resolutionController.ts`). If fewer pixels do not help, it goes back to 100 %.
 
 Quality levels: the app starts at **medium** on touch devices and **high** otherwise. If the frame rate stays below 30 fps for 5 seconds although the resolution can do no more, it drops one level (never back up during a session). **high** has a fine mirror image in the water, 12 detail images and trees up to 1,600 m; **medium** a smaller mirror image, 8 images and 1,100 m; **basic** is medium with only the sky's colours in the water; **low** has 5 images, 400 m and a pixel ratio of 1. At medium, low buildings far away are not mirrored (`src/world/mirrored.ts`).
+
+#### What is drawn
+
+The graphics card gets only what can show. A new kind of object has to follow the same rules, or it costs time on every tablet.
+
+- **Never seen from the river:** `npm run build:seen` looks around from every 25 m of the way, up to 10 m above the water and 20 m beside the boat, and writes to `seen.bin` which cells of ground, which houses and which parts of the river bed never show (`src/route/seen.ts`). In each mesh the triangles are sorted: seen, seen only from high above, river bed. While the camera stays within these limits, only the first part is drawn; above them everything but the river bed; for the shade picture all of it (`Part` in `src/world/groundMesh.ts`).
+- **Ground:** triangles of different size, off by at most 0.5 m from 0 m, 1.2 m from 1.8 km and 3 m from 4.5 km, always less than a pixel or so; near the boat 0.1 m. Shoreline, streets (10 m grid) and chunk borders stay as they are, so nothing floats and no cracks open.
+- **Long meshes along the river** (water, quay, bridges) are sorted along the way; of each only the stretch in the picture is drawn (`src/world/riverRange.ts`).
+- **Vehicles and people on bridges and streets** only where the camera looks. Parapets, chimneys and cornices only within about 650 m.
+- **Mirror in the water:** no flat roofs, no small parts, and ground one step coarser.
+- **Order:** boat, ships, water, everything else, the ground from near to far, the sky. What is hidden then costs next to nothing. Set `renderOrder` on meshes, never on groups.
+- **Transparent and double-sided** materials (waterfalls) need `forceSinglePass`, or three.js draws them twice.
+- **Rain** needs no shadow map, because clouds let no clear shadow through. In **mist and rain** the view ends where the haze hides everything, but not in the fjord: there distant ridges stand out against the sky.
+- **Buffers that change** are sent only as far as they are filled (`src/world/upload.ts`). Things that stand still have `matrixAutoUpdate` off.
+- **Failed downloads** of trees and detail images are repeated after 2 s, then ever later up to a minute, while others go on (`src/assets/retry.ts`); after 45 s without an answer a download counts as failed.
 
 Start: all shaders are compiled before the first picture (`src/world/warmUp.ts`), so it does not stand still there.
 

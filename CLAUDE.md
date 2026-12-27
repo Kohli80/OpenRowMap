@@ -67,6 +67,15 @@ Always give waits a time limit: if the route does not load, the page waits for e
 
 Names of sights: `.hud-sight.shown .name` is there for only 6 s after `?at=…` has loaded, then the next one comes after 3 s. After a change to `src/world/sights.ts` look at each one in the app; bridges in front of a sight are not in the tests.
 
+## New routes and new objects
+
+Before building or changing a route read "Adding a route" in [Readme.md](Readme.md), before adding anything to the world "What is drawn". In short:
+
+- After every change to path, ground, water or buildings run `npm run build:seen -- <id>` in the background (up to 7 minutes); `test/optimised.test.ts` tells when it was forgotten.
+- Houses and ground that a new camera could see from more than 10 m above the water or 20 m beside the boat need new limits in `src/route/seen.ts`.
+- Compare `draw calls` and `triangles` in `?debug=1` with the figures given there.
+- When comparing speed, let old and new take turns in the same browser and measure at several places along the ride: single runs differ by 20 %, and one place can mislead.
+
 ## Publishing
 
 `npm run build`, then `npx wrangler@latest pages deploy dist --project-name openrowmap --branch main`. Afterwards compare the published `index.html` with `dist/index.html`.

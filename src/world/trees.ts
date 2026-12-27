@@ -1,5 +1,7 @@
 import * as THREE from 'three';
+import { RetryDelay } from '../assets/retry';
 import { SUN_DIRECTION } from './atmosphere';
+import { uploadFirst } from './upload';
 import type { LoadedRoute } from '../route/route';
 import { ATLAS_WIDTH, BROADLEAF_CELLS, CELL_HEIGHT, CITY_CELL, CITY_CELLS, CELLS, CONIFER_CELLS, CROWN_FILL, SHRUB_CELL, SHRUB_CELLS } from './treeAtlas';
 import { decodeTreeChunk, isVegetation, treeFile, type ShrubRecord, type TreeRecord, type TreesMeta, type VegetationMeta } from '../route/routeFormat';
@@ -105,6 +107,20 @@ export interface Selected<T> {
   fade: number;
 }
 
+/** West, east, north and south end of the plants in a chunk; worked out once. */
+const extents = new WeakMap<TreeChunk, [number, number, number, number]>();
+function extentOf(chunk: TreeChunk): [number, number, number, number] {
+  let e = extents.get(chunk);
+  if (!e) {
+    e = [Infinity, -Infinity, Infinity, -Infinity];
+    for (const list of [chunk.trees, chunk.shrubs]) {
+      for (const { x, z } of list) e = [Math.min(e[0], x), Math.max(e[1], x), Math.min(e[2], z), Math.max(e[3], z)];
+    }
+    extents.set(chunk, e);
+  }
+  return e;
+}
+
 /**
  * Trees within `range` and shrubs within `shrubRange` of (cx, cz) from the loaded chunks.
  * If more trees than `capacity` fall in, the tallest are kept (V6).
@@ -121,14 +137,21 @@ export function selectVegetation(
   const shrubs: Selected<ShrubRecord>[] = [];
   const fadeAt = (d: number, r: number) => Math.min(1, (r - d) / (r * FADE));
   for (const chunk of chunks) {
+    const [west, east, north, south] = extentOf(chunk);
+    const away = Math.hypot(Math.max(west - cx, 0, cx - east), Math.max(north - cz, 0, cz - south));
+    if (away > range) continue;
     for (const t of chunk.trees) {
-      const d = Math.hypot(t.x - cx, t.z - cz);
-      if (d <= range) trees.push({ item: t, distance: d, fade: fadeAt(d, range) });
+      const d2 = (t.x - cx) ** 2 + (t.z - cz) ** 2;
+      if (d2 > range * range) continue;
+      const d = Math.sqrt(d2);
+      trees.push({ item: t, distance: d, fade: fadeAt(d, range) });
     }
-    if (shrubRange <= 0) continue;
+    if (away > shrubRange || shrubRange <= 0) continue;
     for (const s of chunk.shrubs) {
-      const d = Math.hypot(s.x - cx, s.z - cz);
-      if (d <= shrubRange) shrubs.push({ item: s, distance: d, fade: fadeAt(d, shrubRange) });
+      const d2 = (s.x - cx) ** 2 + (s.z - cz) ** 2;
+      if (d2 > shrubRange * shrubRange) continue;
+      const d = Math.sqrt(d2);
+      shrubs.push({ item: s, distance: d, fade: fadeAt(d, shrubRange) });
     }
   }
   if (trees.length > capacity) {
@@ -136,6 +159,14 @@ export function selectVegetation(
     trees.length = capacity;
   }
   return { trees, shrubs };
+}
+
+/** Roughly from near to far: in RINGS rings, which is much faster than sorting. */
+const RINGS = 160;
+export function nearestFirst<T>(items: readonly Selected<T>[], range: number): Selected<T>[] {
+  const rings: Selected<T>[][] = Array.from({ length: RINGS }, () => []);
+  for (const item of items) rings[Math.min(RINGS - 1, Math.floor((item.distance / range) * RINGS))].push(item);
+  return rings.flat();
 }
 
 /** The photo colour lifted towards a warm mid-green by 45 % and brightened by 15 %: the photo shows crowns dark and bluish, as sRGB 0..1. */
@@ -150,13 +181,17 @@ export class TreeChunkLoader {
   private readonly loaded = new Map<string, TreeChunk>();
   private readonly pending = new Set<string>();
   private readonly available: Map<string, [number, number]>;
+  private readonly retry: RetryDelay;
 
   constructor(
     private readonly meta: TreesMeta,
     private readonly origin: { minX: number; minZ: number },
     private readonly fetchChunk: (file: string) => Promise<ArrayBuffer>,
-    private readonly onLoad: () => void,
+    /** Told the west and north edge of what has arrived and its size, metres. */
+    private readonly onLoad: (minX: number, minZ: number, size: number) => void,
+    now?: () => number,
   ) {
+    this.retry = new RetryDelay(now);
     this.available = new Map(meta.chunks.map(([r, c]) => [`${r},${c}`, [r, c]]));
   }
 
@@ -184,15 +219,20 @@ export class TreeChunkLoader {
     wanted.sort((a, b) => a.d - b.d);
     for (const w of wanted) {
       if (this.pending.size >= MAX_IN_FLIGHT) break;
-      if (this.loaded.has(w.key) || this.pending.has(w.key)) continue;
+      if (this.loaded.has(w.key) || this.pending.has(w.key) || !this.retry.ready(w.key)) continue;
       this.pending.add(w.key);
       const [row, col] = w.rc;
+      const [x0, z0] = [this.origin.minX + col * size, this.origin.minZ + row * size];
       this.fetchChunk(treeFile(this.meta, row, col))
         .then((buf) => {
-          this.loaded.set(w.key, decodeTreeChunk(new Uint8Array(buf), this.origin.minX + col * size, this.origin.minZ + row * size));
-          this.onLoad();
+          this.loaded.set(w.key, decodeTreeChunk(new Uint8Array(buf), x0, z0));
+          this.retry.loaded(w.key);
+          this.onLoad(x0, z0, size);
         })
-        .catch((err: unknown) => console.warn(err))
+        .catch((err: unknown) => {
+          this.retry.failed(w.key);
+          console.warn(err);
+        })
         .finally(() => this.pending.delete(w.key));
     }
   }
@@ -357,6 +397,10 @@ export function buildTrees(
   let currentRange = range;
   let tileKey = '';
   let dirty = false;
+  /** Trees have arrived that are still out of range. */
+  let waiting = false;
+  /** Middle of the tile around which the trees stand now. */
+  let [centreX, centreZ] = [0, 0];
   let total = 0;
   const matrix = new THREE.Matrix4();
   const quat = new THREE.Quaternion(); // no rotation: the shader turns the quads
@@ -366,7 +410,11 @@ export function buildTrees(
   const meta = route.meta.trees;
   const loader =
     meta && fetchChunk
-      ? new TreeChunkLoader(meta, { minX: route.meta.terrain.minX, minZ: route.meta.terrain.minZ }, fetchChunk, () => (dirty = true))
+      ? new TreeChunkLoader(meta, { minX: route.meta.terrain.minX, minZ: route.meta.terrain.minZ }, fetchChunk, (x, z, size) => {
+          const away = Math.hypot(Math.max(x - centreX, 0, centreX - x - size), Math.max(z - centreZ, 0, centreZ - z - size));
+          if (away <= currentRange) dirty = true;
+          else waiting = true;
+        })
       : undefined;
   const all = [treeMesh, shrubMesh];
 
@@ -375,9 +423,9 @@ export function buildTrees(
     for (const m of all) {
       m.count = counts.get(m) ?? 0;
       total += m.count;
-      m.instanceMatrix.needsUpdate = true;
-      m.geometry.getAttribute('treeCell').needsUpdate = true;
-      if (m.instanceColor) m.instanceColor.needsUpdate = true;
+      uploadFirst(m.instanceMatrix, m.count);
+      uploadFirst(m.geometry.getAttribute('treeCell') as THREE.BufferAttribute, m.count);
+      uploadFirst(m.instanceColor, m.count);
     }
   };
   const put = (counts: Map<THREE.InstancedMesh, number>, mesh: THREE.InstancedMesh, cell: number) => {
@@ -402,9 +450,8 @@ export function buildTrees(
   const rebuildScanned = (cx: number, cz: number) => {
     const { trees, shrubs } = selectVegetation(loader!.chunks, cx, cz, currentRange, SHRUB_RANGE, CAPACITY);
     // Nearest first, so hidden far trees fail the depth test early.
-    trees.sort((a, b) => a.distance - b.distance);
     const counts = new Map<THREE.InstancedMesh, number>();
-    for (const { item: t, distance, fade } of trees) {
+    for (const { item: t, distance, fade } of nearestFirst(trees, currentRange)) {
       // Heights in the city are guesses by kind of tree; the planes along the Thames are tall.
       const h = t.height * fade * (city ? 1.25 : 1);
       if (h < 0.5) continue;
@@ -480,14 +527,14 @@ export function buildTrees(
       loader?.update(x, z, currentRange);
       const key = `${Math.floor(x / TILE)},${Math.floor(z / TILE)}`;
       if (key === tileKey && !dirty) return;
-      if (dirty || !tileKey) growth++;
+      if (dirty || waiting || !tileKey) growth++;
       tileKey = key;
-      dirty = false;
+      dirty = waiting = false;
       // Centre on the tile, so the set only changes when the tile does.
-      const cx = (Math.floor(x / TILE) + 0.5) * TILE;
-      const cz = (Math.floor(z / TILE) + 0.5) * TILE;
-      if (loader) rebuildScanned(cx, cz);
-      else rebuildMask(cx, cz, waterLevel);
+      centreX = (Math.floor(x / TILE) + 0.5) * TILE;
+      centreZ = (Math.floor(z / TILE) + 0.5) * TILE;
+      if (loader) rebuildScanned(centreX, centreZ);
+      else rebuildMask(centreX, centreZ, waterLevel);
     },
   };
 }

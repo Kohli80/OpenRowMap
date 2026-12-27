@@ -126,7 +126,7 @@ const NEARER = /* glsl */ `
   gl_Position.z = pulled.z / pulled.w * gl_Position.w;`;
 
 function waterMaterial(clock: { value: number }): THREE.MeshLambertMaterial {
-  const material = new THREE.MeshLambertMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide });
+  const material = new THREE.MeshLambertMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true });
   material.onBeforeCompile = (shader) => {
     shader.uniforms.fallTime = clock;
     shader.uniforms.fallNoise = { value: meadowNoiseTexture() };
@@ -202,7 +202,7 @@ function sprayMesh(puffs: Puff[], clock: { value: number }): THREE.Mesh {
   g.setAttribute('corner', new THREE.Float32BufferAttribute(corner, 2));
   g.setAttribute('spray', new THREE.Float32BufferAttribute(spray, 3));
   g.setIndex(index);
-  const material = new THREE.MeshLambertMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, color: 0xe8eef2 });
+  const material = new THREE.MeshLambertMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, color: 0xe8eef2 });
   material.onBeforeCompile = (shader) => {
     shader.uniforms.fallTime = clock;
     shader.uniforms.fallNoise = { value: meadowNoiseTexture() };

@@ -45,8 +45,6 @@ export interface Water {
   setFlowOffset(x: number, z: number): void;
   /** The live splash and puddle sources, at most RIPPLE_COUNT, at world time `time`. */
   setRipples(sources: readonly RippleSource[], time: number): void;
-  /** Render passes the water adds per frame (0 or 1), for the debug overlay. */
-  readonly extraPasses: number;
 }
 
 const vertexShader = /* glsl */ `
@@ -617,9 +615,6 @@ export function buildWater(route: LoadedRoute, reflectionSettings: ReflectionSet
 
   return {
     mesh,
-    get extraPasses() {
-      return reflection ? 1 : 0;
-    },
     setBoat(x, z, dirX, dirZ, speed, sway) {
       material.uniforms.boatSway.value = sway;
       material.uniforms.boat.value.set(x, z, dirX, dirZ);

@@ -10,6 +10,9 @@ export function assetUrl(url: string, baseUrl = import.meta.env.BASE_URL, publis
   return name ? baseUrl + name : url;
 }
 
+/** Time limit for files that are loaded during the ride, ms; the ride goes on without them. */
+export const RIDE_TIMEOUT = 45_000;
+
 const primed = new Map<string, Promise<Response>>();
 
 /** Starts a download that `fetchAsset` picks up later, so that files do not wait for each other. */
@@ -20,14 +23,15 @@ export function primeAsset(url: string): void {
   primed.set(url, response);
 }
 
-export async function fetchAsset(url: string): Promise<Response> {
+/** With `timeout`, a download that takes longer than this many milliseconds fails, so that it can be tried again. */
+export async function fetchAsset(url: string, timeout?: number): Promise<Response> {
   const early = primed.get(url);
   primed.delete(url);
-  const res = await (early ?? fetch(assetUrl(url)));
+  const res = await (early ?? fetch(assetUrl(url), timeout ? { signal: AbortSignal.timeout(timeout) } : undefined));
   if (!res.ok) throw new Error(`Loading ${url} failed: ${res.status}`);
   return res;
 }
 
-export async function fetchBinary(url: string): Promise<ArrayBuffer> {
-  return unpack(await (await fetchAsset(url)).arrayBuffer());
+export async function fetchBinary(url: string, timeout?: number): Promise<ArrayBuffer> {
+  return unpack(await (await fetchAsset(url, timeout)).arrayBuffer());
 }
