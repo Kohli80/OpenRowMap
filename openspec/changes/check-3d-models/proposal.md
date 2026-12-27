@@ -6,7 +6,7 @@ Models made in code had open ends, turned faces and parts that hang in the air. 
 
 ## What Changes
 
-- **Check:** every ship, building, bridge and vehicle is looked at from many sides by a test: holes, loose parts, flickering faces, broken normals. A model that is missing in the catalogue fails the test too.
+- **Check:** every newly made ship, building, bridge or vehicle is looked at from many sides: holes, loose parts, flickering faces, broken normals. The check is started for the new model only and is not part of the normal tests, the build or the deployment.
 - **Pictures:** `npm run check:models` writes a sheet of views with the faults marked.
 - **Corrections** of all faults found in the existing models.
 - **Moored boats** lie where the route has them, clear of each other and of the houses.

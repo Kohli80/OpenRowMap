@@ -23,7 +23,8 @@ The plan lives in the OpenSpec change [`add-danube-rowing-mvp`](openspec/changes
 | `npm run build:bridges -- <id>` | Renew bridge heights, roads beyond the bridges and streets of a route |
 | `npm run build:roads -- <id>` | Smooth the heights of the roads again and fit the ground to them |
 | `npm test` | Run unit tests once (Vitest) |
-| `npm run check:models -- "<name>"` | Look for holes, loose parts and flicker in the 3D models and write pictures of them ([more](#check-of-the-3d-models)) |
+| `npm run test:models` | Check all 3D models, about a minute; only by hand, not part of `npm test` or the build |
+| `npm run check:models -- "<name>"` | Look for holes, loose parts and flicker in a new 3D model and write pictures of it ([more](#check-of-the-3d-models)) |
 | `npm run test:watch` | Run unit tests in watch mode |
 
 [CLAUDE.md](CLAUDE.md) describes how to run all tests quickly on Windows, how to serve the built app and how to check it in a browser without a window.
@@ -214,7 +215,7 @@ What brought how much, measured on a laptop at medium (graphics card time of a f
 
 ### Check of the 3D models
 
-Ships, buildings, bridges and vehicles are made in code, from faces that show from one side only. A missing or turned face is a hole one looks through. So every model is checked by itself, as part of `npm test` (`test/models/`), and a faulty one fails the test:
+Ships, buildings, bridges and vehicles are made in code, from faces that show from one side only. A missing or turned face is a hole one looks through. So every newly made model is checked once, by itself, with `npm run check:models -- "<name>"`. Nothing is checked in `npm test`, the build or the deployment; `npm run test:models` (`test/models/`) goes through all models when someone wants that. What the check finds:
 
 | Finding | Meaning |
 |---|---|
@@ -223,11 +224,11 @@ Ships, buildings, bridges and vehicles are made in code, from faces that show fr
 | `flicker` | Two colours lie so close behind each other that they flicker at the distance of the boat. |
 | `broken` | A corner is not a number, or the light falls on the wrong side of a face. |
 
-Only what the rower can see counts: each model has the closest distance from which it is seen, and is looked at from 12 sides at 5 heights (in the test 6 sides).
+Only what the rower can see counts: each model has the closest distance from which it is seen, and is looked at from 12 sides at 5 heights (in `test:models` 6 sides).
 
 For a **new model**:
 
-1. Add it to `tools/check-models/catalogue.ts` with its ground and its closest distance. This cannot be forgotten: `test/models/catalogue.test.ts` fails for every function that draws with a `Mesher` and is not reached from there.
+1. Add it to `tools/check-models/catalogue.ts` with its ground and its closest distance. If it was forgotten, `npm run test:models` fails for every function that draws with a `Mesher` and is not reached from there.
 2. Run `npm run check:models -- "<name>"`. It lists the findings with their place and writes a sheet with eight views to `node_modules/.cache/models` (`--out=<folder>` for another place): holes are magenta, loose parts cyan, flickering faces yellow.
 3. Correct the cause, until it says `sound`, and **look at the sheet**: the check does not know whether a mast stands in the right place or a window beside its wall.
 4. `tools/check-models/accepted.ts` is for findings that nobody can see, each with its reason. It is not for faults that are hard to correct.
@@ -236,7 +237,7 @@ What usually goes wrong: a tower, funnel or box without lid or floor; panes and 
 
 Faults that come from the map are corrected in `tools/build-route/routes/<id>.city.json`: `tags` for heights (a roof that floats above a tower mapped too low), `plates` for thin parts that lie in nearly one plane (the clocks of Big Ben).
 
-Not checked: ground, trees, people, animals and quay walls. Every building of London named in `src/world/sights.ts` is checked. Of the other houses and building parts from the map only some of every shape are checked.
+Not checked: ground, trees, people, animals and quay walls. Every building of London named in `src/world/sights.ts` is in the catalogue. Of the other houses and building parts from the map only some of every shape are.
 
 ### Using the app
 

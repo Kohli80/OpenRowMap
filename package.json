@@ -10,6 +10,7 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:models": "vitest run --mode models --maxWorkers=4",
     "build:route": "node tools/build-route/build.ts",
     "build:city": "node tools/build-route/build-city.ts",
     "build:fjord": "node tools/build-route/build-fjord.ts",

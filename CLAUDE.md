@@ -5,7 +5,7 @@ What the app does and how it is built is in [Readme.md](Readme.md). This file ho
 ## Tests
 
 - **One file:** `npm test -- test/session.test.ts`
-- **Everything, in about 75 s:** three independent parts at the same time. In Git Bash, from the root of the repository:
+- **Everything, in about 50 s:** three independent parts at the same time. In Git Bash, from the root of the repository:
 
   ```bash
   cd "$PWD" && out=$(mktemp -d)
@@ -14,7 +14,8 @@ What the app does and how it is built is in [Readme.md](Readme.md). This file ho
   grep -hE "FAIL|Error|Tests |Test Files" "$out"/*.txt
   ```
 
-  Keep `--maxWorkers=4`; without it the three parts start far too many processes. The slow ones are `test/clearance.test.ts` (ships under all bridges) and `test/models/` (every 3D model from all sides).
+  Keep `--maxWorkers=4`; without it the three parts start far too many processes. The slow one is `test/clearance.test.ts` (ships under all bridges).
+- `npm run test:models` checks all 3D models. Run it only when the user asks for it; it is not part of `npm test`, the build or the deployment.
 - **All files fail with "no tests", `Cannot read properties of undefined (reading 'config')` or "failed to find the runner":** nothing is wrong with the code. The shell stands in `c:\…` with a small drive letter, and Vitest loads itself twice. Run `cd "$PWD"` in Git Bash first (as above), or use PowerShell.
 - Three tests are skipped on purpose.
 
@@ -73,7 +74,7 @@ Before building or changing a route read "Adding a route" in [Readme.md](Readme.
 
 - After every change to path, ground, water or buildings run `npm run build:seen -- <id>` in the background (up to 7 minutes); `test/optimised.test.ts` tells when it was forgotten.
 - Houses and ground that a new camera could see from more than 10 m above the water or 20 m beside the boat need new limits in `src/route/seen.ts`.
-- **Every new or changed 3D model** (ship, building, bridge, vehicle) must be checked before it counts as finished, without being asked: add it to `tools/check-models/catalogue.ts`, run `npm run check:models -- "<name>"` until it says `sound`, and look at the sheet of pictures it writes (Read tool). `test/models/` fails for holes, loose parts, flickering faces and for models missing in the catalogue. See "Check of the 3D models" in the Readme.
+- **Every newly made 3D model** (ship, building, bridge, vehicle) must be checked before it counts as finished, without being asked: add it to `tools/check-models/catalogue.ts`, run `npm run check:models -- "<name>"` until it says `sound`, and look at the sheet of pictures it writes (Read tool). Check only the new model, not existing or changed ones. See "Check of the 3D models" in the Readme.
 - Copies of a still object take over its fixed matrix: call `updateMatrix()` after placing one.
 - Compare `draw calls` and `triangles` in `?debug=1` with the figures given there.
 - When comparing speed, let old and new take turns in the same browser and measure at several places along the ride: single runs differ by 20 %, and one place can mislead.

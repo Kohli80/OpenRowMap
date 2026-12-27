@@ -1,5 +1,5 @@
 // Checks the models made in code and draws them from all sides.
-//   npm run check:models -- [part of a name or family …] [--out=folder] [--shard=1/4] [--no-pictures]
+//   npm run check:models -- <part of a name or family …> [--out=folder] [--shard=1/4] [--no-pictures]
 // Pictures: magenta = one looks through a hole, cyan = part hangs free, yellow = two colours flicker.
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -10,13 +10,17 @@ const args = process.argv.slice(2);
 const out = args.find((a) => a.startsWith('--out='))?.slice(6) ?? 'node_modules/.cache/models';
 const [part, shards] = (args.find((a) => a.startsWith('--shard='))?.slice(8) ?? '1/1').split('/').map(Number);
 const wanted = args.filter((a) => !a.startsWith('--')).map((a) => a.toLowerCase());
+if (!wanted.length) {
+  console.error('Which model? npm run check:models -- "<name>"; all of them: npm run test:models');
+  process.exit(1);
+}
 mkdirSync(out, { recursive: true });
 const server = await createServer({ server: { middlewareMode: true, hmr: false, ws: false, watch: null }, appType: 'custom', logLevel: 'error', optimizeDeps: { noDiscovery: true } });
 try {
   const { catalogue } = (await server.ssrLoadModule('/tools/check-models/catalogue.ts')) as typeof import('./catalogue.ts');
   const { inspect, portrait } = (await server.ssrLoadModule('/tools/check-models/inspect.ts')) as typeof import('./inspect.ts');
   let bad = 0;
-  const entries = catalogue().filter((e) => !wanted.length || wanted.some((w) => e.name.toLowerCase().includes(w) || e.family === w));
+  const entries = catalogue().filter((e) => wanted.some((w) => e.name.toLowerCase().includes(w) || e.family === w));
   for (const [i, e] of entries.entries()) {
     if (i % shards !== part - 1) continue;
     const model = e.build();

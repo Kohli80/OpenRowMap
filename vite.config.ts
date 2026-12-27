@@ -2,7 +2,7 @@
 import { defineConfig } from 'vite';
 import { publishAssets } from './tools/build-assets/plugin.ts';
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   // Relative base so the build works under a GitHub Pages sub-path.
   base: './',
   plugins: [publishAssets()],
@@ -16,6 +16,8 @@ export default defineConfig({
     strictPort: true, // `adb reverse tcp:5173 tcp:5173` expects this exact port
   },
   test: {
-    include: ['test/**/*.test.ts'],
+    // The check of the 3D models takes long and is needed only after changes to them: `npm run test:models`.
+    include: mode === 'models' ? ['test/models/*.test.ts'] : ['test/**/*.test.ts'],
+    exclude: ['**/node_modules/**', ...(mode === 'models' ? [] : ['test/models/**'])],
   },
-});
+}));

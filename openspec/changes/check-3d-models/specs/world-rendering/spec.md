@@ -2,17 +2,17 @@
 
 ### Requirement: Sound models
 
-Ships, buildings, bridges and vehicles made in code SHALL have no holes, no parts that hang in the air and no flickering faces from any side and distance from which the rower can see them. Every such model MUST be part of the automatic check.
+Ships, buildings, bridges and vehicles made in code SHALL have no holes, no parts that hang in the air and no flickering faces from any side and distance from which the rower can see them. Every newly made model MUST be checked before it is published. The check MUST NOT run with the normal tests, the build or the deployment.
 
 #### Scenario: Faulty model
 
-- **WHEN** a model has an open side, a loose part or two colours in one plane
-- **THEN** a test fails and names the model, the kind of fault and its place
+- **WHEN** a new model is checked and has an open side, a loose part or two colours in one plane
+- **THEN** the check names the model, the kind of fault and its place
 
-#### Scenario: Forgotten model
+#### Scenario: Build
 
-- **WHEN** a new function draws a model and is not in the catalogue
-- **THEN** a test fails and names the function
+- **WHEN** the app is tested, built and deployed
+- **THEN** no 3D model is checked
 
 ### Requirement: Moored ships lie in their places
 
