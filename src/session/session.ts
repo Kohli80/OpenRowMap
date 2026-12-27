@@ -11,6 +11,9 @@ export interface SessionSummary {
   avgPace: number | undefined;
   /** Average strokes per minute, undefined if the rower reports no strokes. */
   avgStrokeRate: number | undefined;
+  /** Average watts and beats per minute, undefined if the rower reports none. */
+  avgPower?: number;
+  avgHeartRate?: number;
 }
 
 /** What a ride has got to, to go on from later. */
@@ -22,6 +25,11 @@ export interface Progress {
   strokes: number;
   strokeRateSum: number;
   strokeRateSamples: number;
+  /** Missing in rides saved before power and pulse were shown. */
+  powerSum?: number;
+  powerSamples?: number;
+  heartRateSum?: number;
+  heartRateSamples?: number;
 }
 
 export interface SessionOptions {
@@ -72,6 +80,10 @@ export class Session {
   private lastStrokeCount: number | undefined;
   private strokeRateSum = 0;
   private strokeRateSamples = 0;
+  private powerSum = 0;
+  private powerSamples = 0;
+  private heartRateSum = 0;
+  private heartRateSamples = 0;
 
   /** Accumulated time of finished running periods, ms. */
   private elapsedMs = 0;
@@ -88,6 +100,8 @@ export class Session {
       this.strokes = this.startStrokes = strokes;
       this.strokeRateSum = strokeRateSum;
       this.strokeRateSamples = strokeRateSamples;
+      const { powerSum = 0, powerSamples = 0, heartRateSum = 0, heartRateSamples = 0 } = options.from;
+      Object.assign(this, { powerSum, powerSamples, heartRateSum, heartRateSamples });
     }
   }
 
@@ -131,6 +145,15 @@ export class Session {
     if (this._state === 'rowing' && m.strokeRate !== undefined && m.strokeRate > 0) {
       this.strokeRateSum += m.strokeRate;
       this.strokeRateSamples++;
+    }
+    // Rests count for the power as they do for the pace, but not before the machine has shown any.
+    if (this._state === 'rowing' && m.power !== undefined && (m.power > 0 || this.powerSamples > 0)) {
+      this.powerSum += m.power;
+      this.powerSamples++;
+    }
+    if (this._state === 'rowing' && m.heartRate !== undefined && m.heartRate > 0) {
+      this.heartRateSum += m.heartRate;
+      this.heartRateSamples++;
     }
 
     if (this._distance >= this.routeLength) this.finish();
@@ -183,7 +206,8 @@ export class Session {
   }
 
   progress(): Progress {
-    return { distance: this._distance, elapsed: this.elapsed, strokes: this.strokes, strokeRateSum: this.strokeRateSum, strokeRateSamples: this.strokeRateSamples };
+    const { strokes, strokeRateSum, strokeRateSamples, powerSum, powerSamples, heartRateSum, heartRateSamples } = this;
+    return { distance: this._distance, elapsed: this.elapsed, strokes, strokeRateSum, strokeRateSamples, powerSum, powerSamples, heartRateSum, heartRateSamples };
   }
 
   summary(): SessionSummary {
@@ -196,6 +220,8 @@ export class Session {
       elapsed,
       avgPace: this._distance > 0 && elapsed > 0 ? (elapsed / this._distance) * 500 : undefined,
       avgStrokeRate,
+      avgPower: this.powerSamples > 0 ? this.powerSum / this.powerSamples : undefined,
+      avgHeartRate: this.heartRateSamples > 0 ? this.heartRateSum / this.heartRateSamples : undefined,
     };
   }
 

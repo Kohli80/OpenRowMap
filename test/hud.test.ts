@@ -330,6 +330,30 @@ describe('values while rowing (7.1)', () => {
   });
 });
 
+describe('power and pulse (show-power-and-pulse)', () => {
+  const values = { distance: 100, remaining: 900, elapsed: 60, pace: 130, strokeRate: 24 };
+  const box = (root: HTMLElement, key: string) => q<HTMLElement>(root, `[data-metric=${key}]`);
+
+  it('shows each only when it is there', () => {
+    const { hud, root } = makeHud();
+    hud.update(values);
+    expect([box(root, 'power').hidden, box(root, 'heartRate').hidden]).toEqual([true, true]);
+    hud.update({ ...values, heartRate: 142 });
+    expect([box(root, 'power').hidden, box(root, 'heartRate').hidden]).toEqual([true, false]);
+    expect(box(root, 'heartRate').textContent).toBe('142Puls');
+    hud.update({ ...values, power: 0, heartRate: 0 });
+    expect(box(root, 'power').textContent).toBe('0Watt');
+    expect(box(root, 'heartRate').textContent).toBe('–Puls');
+  });
+
+  it('gives the averages at the finish', () => {
+    const { hud, root } = makeHud();
+    hud.showFinish({ distance: 13488, elapsed: 3010, avgPace: 130, avgStrokeRate: 24, avgPower: 161.6 }, DANUBE, vi.fn());
+    expect(q(root, '[data-summary=avgPower] .value').textContent).toBe('162 Watt');
+    expect(q(root, '[data-summary=avgHeartRate]')).toBeNull();
+  });
+});
+
 describe('finish screen (7.3)', () => {
   it('summarises the session and leads to the start screen', () => {
     const { hud, root } = makeHud();

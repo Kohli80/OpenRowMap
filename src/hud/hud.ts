@@ -8,7 +8,7 @@ import type { BluetoothSupport } from '../rower/bleRower';
 import type { ConnectionState } from '../rower/rowerSource';
 import type { SessionSummary } from '../session/session';
 import { button, el, svg } from './dom';
-import { formatKm, formatMetreNumber, formatMetres, formatPace, formatStrokeRate, formatTime } from './format';
+import { formatKm, formatMetreNumber, formatMetres, formatPace, formatPulse, formatStrokeRate, formatTime } from './format';
 import { RiverCourse } from './riverCourse';
 import { SightName, type Rect } from './sightName';
 import { createSourcesPage } from './sourcesPage';
@@ -19,13 +19,16 @@ export interface HudValues {
   elapsed: number;
   pace: number | undefined;
   strokeRate: number | undefined;
+  /** Watts and beats per minute; shown only when the machine sends them. A pulse of 0 has been lost. */
+  power?: number;
+  heartRate?: number;
   /** The bridge ahead and the metres up to it, when it is near. */
   bridge?: { name: string; distance: number };
 }
 
 export type HudConnection = ConnectionState | 'simulated';
 
-type ValueKey = 'pace' | 'strokeRate' | 'distance' | 'time';
+type ValueKey = 'power' | 'heartRate' | 'pace' | 'strokeRate' | 'distance' | 'time';
 
 export interface Choice {
   /** `hint` is shown below a menu while the option is chosen. */
@@ -209,11 +212,15 @@ export class Hud {
   private readonly remaining = el('span', 'hud-remaining');
   private readonly bridge = el('span', 'hud-bridge');
   private readonly values: Record<ValueKey, HTMLElement> = {
+    power: el('span', 'value'),
+    heartRate: el('span', 'value'),
     pace: el('span', 'value'),
     strokeRate: el('span', 'value'),
     distance: el('span', 'value'),
     time: el('span', 'value'),
   };
+  private readonly power: HTMLElement;
+  private readonly heartRate: HTMLElement;
   private readonly attribution = el('div', 'hud-attribution');
   private readonly overlay = el('div', 'hud-overlay');
   private readonly live = el('div', 'hud-live');
@@ -249,7 +256,17 @@ export class Hud {
     const more = el('div', 'hud-more');
     more.append(value('strokeRate', 'Schläge/min'), value('distance', 'Meter'), value('time', 'Zeit'));
 
-    this.live.append(this.sight.element, this.where, this.pauseButton, value('pace', '/500 m'), more);
+    this.power = value('power', 'Watt');
+    this.power.prepend(svg('svg', { viewBox: '0 0 16 24', 'aria-hidden': 'true' }, svg('path', { d: 'M10 0L0 14H7L5 24L16 9H9Z' })));
+    this.heartRate = value('heartRate', 'Puls');
+    this.heartRate.prepend(svg('svg', { viewBox: '0 0 24 22', 'aria-hidden': 'true' }, svg('path', { d: 'M12 21C5 15 1 11.5 1 6.9C1 3.5 3.6 1 6.8 1C9 1 11 2.2 12 4C13 2.2 15 1 17.2 1C20.4 1 23 3.5 23 6.9C23 11.5 19 15 12 21Z' })));
+    this.power.hidden = this.heartRate.hidden = true;
+    const effort = el('div', 'hud-effort');
+    effort.append(this.power, this.heartRate);
+    const main = el('div', 'hud-main');
+    main.append(effort, value('pace', '/500 m'));
+
+    this.live.append(this.sight.element, this.where, this.pauseButton, main, more);
     this.live.hidden = true;
     this.overlay.hidden = true;
     root.append(this.live, this.attribution, this.overlay);
@@ -287,6 +304,10 @@ export class Hud {
   update(v: HudValues): void {
     this.values.pace.textContent = formatPace(v.pace);
     this.values.pace.classList.toggle('none', !v.pace);
+    this.power.hidden = v.power === undefined;
+    this.values.power.textContent = String(Math.round(v.power ?? 0));
+    this.heartRate.hidden = v.heartRate === undefined;
+    this.values.heartRate.textContent = formatPulse(v.heartRate ?? 0);
     this.values.strokeRate.textContent = formatStrokeRate(v.strokeRate);
     this.values.distance.textContent = formatMetreNumber(v.distance);
     this.values.time.textContent = formatTime(v.elapsed);
@@ -516,6 +537,8 @@ export class Hud {
         { label: 'Strecke', value: formatMetres(summary.distance), key: 'distance' },
         { label: 'Pace im Schnitt', value: `${formatPace(summary.avgPace)} /500 m`, key: 'avgPace' },
         { label: 'Schläge im Schnitt', value: `${formatStrokeRate(summary.avgStrokeRate)} pro Minute`, key: 'avgStrokeRate' },
+        ...(summary.avgPower === undefined ? [] : [{ label: 'Leistung im Schnitt', value: `${Math.round(summary.avgPower)} Watt`, key: 'avgPower' }]),
+        ...(summary.avgHeartRate === undefined ? [] : [{ label: 'Puls im Schnitt', value: `${Math.round(summary.avgHeartRate)} pro Minute`, key: 'avgHeartRate' }]),
       ]),
       actions,
     );

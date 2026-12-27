@@ -13,6 +13,7 @@ import { ConnectionPanel } from './hud/connectionPanel';
 import { BleRowerSource, ConnectAbortedError, ConnectError, PickerCancelledError, checkBluetoothSupport, type BluetoothSupport } from './rower/bleRower';
 import { platformOf } from './rower/platform';
 import { PROTOCOLS, isProtocolChoice, protocolLabel, type ProtocolChoice } from './rower/protocols';
+import { Effort } from './rower/effort';
 import { MetricsStore, type RowerSource } from './rower/rowerSource';
 import { SimRowerSource, stepSimSpeed } from './rower/simRower';
 import { SHORTEST_RIDE, clearRide, loadRide, saveRide } from './session/savedRide';
@@ -326,6 +327,7 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
   const showDebug = params.debug ? createDebugMetrics(debugRoot) : undefined;
 
   const metrics = new MetricsStore();
+  const effort = new Effort();
   const smoother = new DistanceSmoother();
   let source: RowerSource | undefined;
   const ble = new BleRowerSource({ diagnose: params.debug });
@@ -342,6 +344,7 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
     session.setConnected(source?.state === 'connected');
     session.onResume(() => hud.hideOverlay());
     metrics.reset();
+    effort.reset();
     guide.reset();
     placeBoat();
     session.onFinish((summary) => {
@@ -381,9 +384,11 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
     newSession();
     unsubscribe = [
       next.onMetrics((partial) => {
-        session.update(metrics.merge(partial));
+        const now = performance.now();
+        effort.update(partial, now);
+        session.update({ ...metrics.merge(partial), heartRate: effort.heartRate(now) });
         // Only readings with a distance drive the boat; stroke-only packets must not restart the glide.
-        if (partial.totalDistance !== undefined) smoother.push(session.distance, performance.now(), metrics.metrics.strokeRate, clock.scale);
+        if (partial.totalDistance !== undefined) smoother.push(session.distance, now, metrics.metrics.strokeRate, clock.scale);
       }),
       next.onStateChange((state) => {
         // The counts of before are old; the session goes on from the first ones that are reported now.
@@ -609,6 +614,8 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
         elapsed: session.elapsed,
         pace: metrics.metrics.pace,
         strokeRate: metrics.metrics.strokeRate,
+        power: effort.power,
+        heartRate: effort.heartRate(now),
         // Where the boat is in the picture, a few metres behind the distance rowed.
         bridge: nextBridge(bridges, smoother.valueAt(now)),
       });

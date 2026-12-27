@@ -22,6 +22,11 @@ export function formatStrokeRate(spm: number | undefined): string {
   return spm === undefined || !Number.isFinite(spm) ? PLACEHOLDER : String(Math.round(spm));
 }
 
+/** Beats per minute; 0 means the pulse has been lost. */
+export function formatPulse(bpm: number): string {
+  return bpm > 0 ? String(Math.round(bpm)) : PLACEHOLDER;
+}
+
 const km = new Intl.NumberFormat('de-AT', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const metres = new Intl.NumberFormat('de-AT', { maximumFractionDigits: 0 });
 

@@ -18,6 +18,14 @@ describe('saved ride (save-ride-progress)', () => {
     expect(loadRide('b')).toBeDefined();
   });
 
+  it('keeps power and pulse, and reads rides saved without them', () => {
+    const full = ride({ powerSum: 900, powerSamples: 6, heartRateSum: 840, heartRateSamples: 6 });
+    saveRide('a', full);
+    expect(loadRide('a')).toEqual(full);
+    localStorage.setItem('openrowmap.ride.a', JSON.stringify({ ...ride(), powerSum: 'x', powerSamples: 3 }));
+    expect(loadRide('a')).toEqual(ride());
+  });
+
   it('does not bother with the first metres', () => {
     saveRide('a', ride());
     saveRide('a', ride({ distance: 20 }));

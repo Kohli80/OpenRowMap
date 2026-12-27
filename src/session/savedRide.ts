@@ -22,7 +22,12 @@ export function loadRide(route: string): SavedRide | undefined {
     if (!v || (v.kind !== 'ble' && v.kind !== 'sim')) return undefined;
     const { kind, distance, elapsed, strokes, strokeRateSum, strokeRateSamples } = v;
     if (!isCount(distance) || !isCount(elapsed) || !isCount(strokes) || !isCount(strokeRateSum) || !isCount(strokeRateSamples)) return undefined;
-    return distance >= SHORTEST_RIDE ? { kind, distance, elapsed, strokes, strokeRateSum, strokeRateSamples } : undefined;
+    if (distance < SHORTEST_RIDE) return undefined;
+    const ride: SavedRide = { kind, distance, elapsed, strokes, strokeRateSum, strokeRateSamples };
+    const { powerSum, powerSamples, heartRateSum, heartRateSamples } = v;
+    if (isCount(powerSum) && isCount(powerSamples)) Object.assign(ride, { powerSum, powerSamples });
+    if (isCount(heartRateSum) && isCount(heartRateSamples)) Object.assign(ride, { heartRateSum, heartRateSamples });
+    return ride;
   } catch {
     return undefined;
   }

@@ -215,6 +215,21 @@ describe('Session that goes on with an earlier ride (save-ride-progress)', () =>
   });
 });
 
+describe('average power and pulse (show-power-and-pulse)', () => {
+  it('counts rests for the power only, and goes on after a saved ride', () => {
+    const first = new Session({ routeLength: 1000 });
+    first.update({ strokeRate: 24, power: 0, heartRate: 0 });
+    expect(first.summary().avgPower).toBeUndefined();
+    expect(first.summary().avgHeartRate).toBeUndefined();
+    first.update({ strokeRate: 24, power: 200, heartRate: 140 });
+    first.update({ strokeRate: 0, power: 0, heartRate: 0 });
+    const second = new Session({ routeLength: 1000, from: first.progress() });
+    second.update({ strokeRate: 24, power: 160, heartRate: 150 });
+    expect(second.summary().avgPower).toBe(120);
+    expect(second.summary().avgHeartRate).toBe(145);
+  });
+});
+
 describe('Session with the simulated rower', () => {
   it('reaches the end of a 2 km route at a plausible average pace', () => {
     let t = 0;

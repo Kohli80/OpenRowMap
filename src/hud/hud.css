@@ -133,16 +133,40 @@
   font-weight: 600;
   white-space: nowrap;
 }
-.hud-value[data-metric='pace'] {
+.hud-main {
   position: absolute;
   left: calc(max(36 * var(--u), var(--safe-left) + 16px));
   bottom: calc(max(30 * var(--u), 20px));
+}
+/* Exactly as wide as the pace: power at its left edge, pulse at its right edge, one alone at the left. */
+.hud-effort {
+  width: 0;
+  min-width: 100%;
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: calc(22 * var(--u));
+}
+.hud-effort .hud-value {
+  display: flex;
+  align-items: baseline;
+  gap: calc(6 * var(--u));
+}
+.hud-effort .value {
+  font-size: calc(52 * var(--u));
+}
+.hud-effort svg {
+  height: calc(32 * var(--u));
+  fill: currentColor;
+}
+.hud-value[data-metric='pace'] {
   display: flex;
   align-items: baseline;
   gap: calc(12 * var(--u));
 }
 .hud-value[data-metric='pace'] .value {
-  font-size: calc(168 * var(--u));
+  font-size: calc(144 * var(--u));
+  /* As wide as 0:00, so that nothing moves when the boat comes to rest. */
+  min-width: 1.9em;
   line-height: 0.78;
 }
 /* The large dashes of a boat at rest. */
