@@ -8,7 +8,7 @@ A fourth route takes the user to a harbour with two of the best known buildings 
 
 - New route `sydney-harbour`, 4.4 km, in both directions.
 - The city build of London learns what a harbour needs: a given course, a given area, piers with buildings on them, roofs on posts, heights from the Australian laser scan.
-- Own models: Sydney Opera House, Harbour Bridge, Pyrmont Bridge, ferries.
+- Own models: Sydney Opera House, Harbour Bridge, Pyrmont Bridge, ferries, the museum ships HMB Endeavour, HMAS Onslow and HMAS Vampire, the International Towers, Crown Sydney, Sydney Tower, Chifley Tower and Aurora Place.
 - The sun stands in the north. Cars drive on the left without the buses and cabs of London.
 - Ferries, catamarans and motorboats under way; a cruise ship and two ferries at Circular Quay.
 - The menus name the city or country of every route.

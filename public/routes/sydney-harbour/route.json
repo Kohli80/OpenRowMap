@@ -95,11 +95,11 @@
   },
   "buildings": {
     "file": "buildings.bin",
-    "count": 7520
+    "count": 7523
   },
   "parts": {
     "file": "parts.bin",
-    "count": 2004
+    "count": 1974
   },
   "crossings": {
     "file": "crossings.json"
@@ -210,7 +210,10 @@
     }
   ],
   "models": [
-    "operaHouse"
+    "operaHouse",
+    "museumShips",
+    "barangaroo",
+    "skyline"
   ],
   "vehicles": "left",
   "sunAzimuth": 30,

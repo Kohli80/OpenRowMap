@@ -9,6 +9,24 @@ The app SHALL draw the Sydney Opera House, the Sydney Harbour Bridge and Pyrmont
 - **WHEN** the boat leaves Farm Cove
 - **THEN** the shells of the Opera House stand in front of the arch of the Harbour Bridge
 
+### Requirement: Museum ships in Darling Harbour
+
+The app SHALL draw HMB Endeavour, HMAS Onslow and HMAS Vampire as models of their own at their berths, in their real size and with the bow to the south-west.
+
+#### Scenario: Entering Darling Harbour
+
+- **WHEN** the boat passes the maritime museum
+- **THEN** the masts of the Endeavour, the submarine and the destroyer can be told apart
+
+### Requirement: Towers of Sydney
+
+The app SHALL draw the International Towers, Crown Sydney, Sydney Tower, Chifley Tower and Aurora Place as models of their own in their real height.
+
+#### Scenario: Skyline from Farm Cove
+
+- **WHEN** one looks from Farm Cove over the Royal Botanic Garden
+- **THEN** the golden turret of Sydney Tower, the stepped crown of Chifley Tower and the sail of Aurora Place can be told apart
+
 ### Requirement: Position of the sun
 
 A route SHALL be able to set the direction of the sun; without it the sun stands as on the other routes.

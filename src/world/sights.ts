@@ -68,6 +68,8 @@ export const SIGHTS: Record<RouteId, SightOfRoute[]> = {
     { name: 'Walsh Bay', x: -491, y: 17, z: -676, there: [1580, 1680] },
     { name: 'Barangaroo Reserve', x: -690, y: 18, z: -560, there: [1750, 2050] },
     { name: 'Crown Sydney', x: -738, y: 70, z: 4, there: [2560, 2640], back: [500, 850] },
+    { name: 'HMB Endeavour', x: -873, y: 26, z: 707, there: [3560, 3790] },
+    { name: 'HMAS Vampire', x: -850, y: 20, z: 801, there: [3795, 3870] },
     { name: 'International Towers', x: -639, y: 48, z: 208, there: [2950, 3100], back: [20, 450] },
     { name: 'Cape-Bowling-Green-Leuchtturm', x: -898, y: 21, z: 741, there: [3300, 3750] },
     { name: 'Pyrmont Bridge', x: -788, y: 15, z: 952, there: [3880, 4060], back: [10, 170] },

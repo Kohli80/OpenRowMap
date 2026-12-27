@@ -174,10 +174,10 @@ npm run build:city -- london-thames
 
 - **Course:** `course` gives the line of the boat, because a harbour has no centreline in OSM. `ground` is the area of terrain, `dem: "australia"` takes its heights from the 5 m laser scan model of Geoscience Australia (`lib/australianHeights.ts`).
 - **Wharves:** with `pierTop` the build draws the piers of OSM and stands the buildings over water on them. `canopies` draws roofs as roofs on posts, as at the ferry wharves.
-- **Own models:** the Sydney Opera House (`src/world/operaHouse.ts`; as in reality, all shells are cut from one sphere of 75.2 m radius), the Harbour Bridge and Pyrmont Bridge (`src/world/sydneyBridges.ts`) and the ferries (`src/world/sydneyFerry.ts`). `models` in `route.json` names the ones that belong to a route.
+- **Own models:** the Sydney Opera House (`src/world/operaHouse.ts`; as in reality, all shells are cut from one sphere of 75.2 m radius), the Harbour Bridge and Pyrmont Bridge (`src/world/sydneyBridges.ts`), the ferries (`src/world/sydneyFerry.ts`) and the museum ships in Darling Harbour (`src/world/museumShips.ts`: HMB Endeavour, HMAS Onslow and HMAS Vampire at the places of their outlines in OSM, which are left out of the route by `drop`). Likewise the towers of Barangaroo (`src/world/barangaroo.ts`: the three International Towers and Crown Sydney) and those one sees from Farm Cove (`src/world/skyline.ts`: Sydney Tower, Chifley Tower, Aurora Place). `models` in `route.json` names the ones that belong to a route.
 - **Southern hemisphere:** `sunAzimuth` puts the sun in the north. `vehicles: "left"` lets cars drive on the left without the red buses and black cabs of London.
 - **Ships:** ferries, catamarans and motorboats under way, a cruise ship at Circular Quay and two ferries at their wharves (`moored`). `shipMargin` keeps ships under way out of Darling Harbour, which is too narrow for them.
-- **Simplified:** no tide. The museum ships in Darling Harbour are plain hulls with deckhouses. Heights without a tag and facades are guessed as in London.
+- **Simplified:** no tide. Other moored ships of the map are plain hulls with deckhouses. Heights without a tag and facades are guessed as in London.
 
 Data sources:
 

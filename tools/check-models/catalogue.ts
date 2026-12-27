@@ -5,6 +5,9 @@ import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { RoutePath, parseRoute, type LoadedRoute, type RouteFiles } from '../../src/route/route';
 import type { Building, BuildingPart, Crossing, Landmark, RouteMeta } from '../../src/route/routeFormat';
+import { INTERNATIONAL_TOWERS, appendCrownSydney, appendInternationalTower } from '../../src/world/barangaroo';
+import { appendAuroraPlace, appendChifleyTower, appendSydneyTower } from '../../src/world/skyline';
+import { MUSEUM_SHIPS } from '../../src/world/museumShips';
 import { belfastModel, isBelfast } from '../../src/world/belfast';
 import { buildBoat } from '../../src/world/boat';
 import { appendBuilding, emptyArrays, wallPaint } from '../../src/world/buildings';
@@ -137,6 +140,7 @@ function ships(): Entry[] {
     ),
     ship('cruiser for low bridges', () => [shipModel('cruiser', true)], near('cruiser')),
     ship('HMS Belfast', () => [belfastModel()], 40),
+    ...MUSEUM_SHIPS.map((s) => ship(s.name, () => [s.model()], 40)),
     ship('rowing boat', () => solidsOf(buildBoat(decodeRower(bytes('public/models/rower.bin'))).group), 3),
   ];
 }
@@ -243,6 +247,17 @@ function city(): Entry[] {
   const out: Entry[] = PLACES.map(([name, x, z, reach]) => ({ name, family: 'city', build: () => model(name, london, around(london.parts, x, z, reach)) }));
   out.push({ name: 'London Eye', family: 'city', build: () => ({ name: 'London Eye', meshes: solidsOf(buildWheels(london)!), ground: london.meta.wheels![0].ground, from: 60 }) });
   out.push({ name: 'Sydney Opera House', family: 'city', build: () => ({ name: 'Sydney Opera House', meshes: solidsOf(draw(buildParts({ parts: routeFromDisk('sydney-harbour').parts.slice(0, 0), meta: { models: ['operaHouse'] } }))), ground: 3, from: 95 }) });
+  const tower = (name: string, append: (glass: Mesher, plain: Mesher, windows: Mesher) => void, from = 90) =>
+    out.push({ name, family: 'city', build: () => {
+      const [glass, plain, windows] = [new Mesher(), new Mesher(), new Mesher()];
+      append(glass, plain, windows);
+      return { name, meshes: [glass, plain, windows], ground: 3, from };
+    } });
+  for (const t of INTERNATIONAL_TOWERS) tower(t.name, (glass, plain) => appendInternationalTower(t, glass, plain));
+  tower('Crown Sydney', appendCrownSydney);
+  tower('Sydney Tower', (_, plain) => appendSydneyTower(plain), 700);
+  tower('Chifley Tower', (glass, plain, windows) => appendChifleyTower(glass, windows, plain), 500);
+  tower('Aurora Place', appendAuroraPlace, 450);
   // The village at the end of the fjord, house by house.
   const left = new Set(fjord.parts);
   let n = 0;

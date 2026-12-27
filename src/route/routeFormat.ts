@@ -89,7 +89,7 @@ export interface RouteMeta {
   /** Trees and shrubs from laser scan data, one file per chunk (add-realistic-vegetation V5); absent if the route has none. */
   trees?: TreesMeta;
   /** Buildings with a model of their own, which the parts do not contain. */
-  models?: Array<'operaHouse'>;
+  models?: Array<'operaHouse' | 'museumShips' | 'barangaroo' | 'skyline'>;
   /** City traffic on the left; 'left' without the red buses and black cabs of London. */
   vehicles?: 'left';
   /** Compass direction of the sun, degrees, for places south of the equator; default SUN_AZIMUTH_DEG. */

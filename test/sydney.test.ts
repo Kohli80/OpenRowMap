@@ -4,8 +4,11 @@ import { bridgesAlong } from '../src/route/bridgesAhead';
 import { ROUTES, isRouteId } from '../src/route/routes';
 import type { BuildingPart } from '../src/route/routeFormat';
 import { buildBridgeTraffic, lanesOf } from '../src/world/bridgeTraffic';
+import { INTERNATIONAL_TOWERS, appendCrownSydney, appendInternationalTower } from '../src/world/barangaroo';
 import { Mesher } from '../src/world/mesher';
+import { MUSEUM_SHIPS, buildMuseumShips } from '../src/world/museumShips';
 import { appendOperaHouse } from '../src/world/operaHouse';
+import { appendAuroraPlace, appendChifleyTower, appendSydneyTower } from '../src/world/skyline';
 import { sunDirection } from '../src/world/sun';
 import { HARBOUR_TYPES, bridgeDistances, buildShips, laneAt, ownSpans, routeShips, type ShipKind } from '../src/world/traffic';
 import { routeFromDisk } from '../tools/check-models/catalogue';
@@ -25,9 +28,14 @@ const ground = (x: number, z: number) => {
   const t = meta.terrain;
   return route.heights[Math.round((z - t.minZ) / t.cellSize) * t.width + Math.round((x - t.minX) / t.cellSize)];
 };
-/** Everything that stands in the water: piers, wharves, moored ships of the map. */
+/** How far a place is from the middle of a museum ship: along it and across. */
+const aboard = (s: (typeof MUSEUM_SHIPS)[number], x: number, z: number) => [(x - s.x) * s.bowX + (z - s.z) * s.bowZ, (x - s.x) * -s.bowZ + (z - s.z) * s.bowX];
+/** Everything that stands in the water: piers, wharves, moored ships of the map and the museum ships. */
 const low: BuildingPart[] = route.parts.filter((p) => p.bottom < 1);
-const blocked = (x: number, z: number) => ground(x, z) > 0 || low.some((p) => Math.abs(p.rings[0][0] - x) < 400 && Math.abs(p.rings[0][1] - z) < 400 && inRing(x, z, p.rings[0]));
+const blocked = (x: number, z: number) => ground(x, z) > 0 || MUSEUM_SHIPS.some((s) => {
+  const [u, v] = aboard(s, x, z);
+  return Math.abs(u) < s.length / 2 + 9 && Math.abs(v) < s.beam / 2 + 1;
+}) || low.some((p) => Math.abs(p.rings[0][0] - x) < 400 && Math.abs(p.rings[0][1] - z) < 400 && inRing(x, z, p.rings[0]));
 
 describe('the route Sydney Harbour (add-sydney-route)', () => {
   it('is a route of the app and runs from Farm Cove to Darling Harbour', () => {
@@ -110,5 +118,51 @@ describe('the world of Sydney (add-sydney-route)', () => {
     const middle = box.getCenter(new THREE.Vector3());
     expect(route.parts.filter((p) => p.top > 20 && Math.hypot(p.rings[0][0] - middle.x, p.rings[0][1] - middle.z) < 60)).toEqual([]);
     expect(meta.models).toContain('operaHouse');
+  });
+
+  it('has the three museum ships at their berths, in the water, and not a second time from the map', () => {
+    expect(meta.models).toContain('museumShips');
+    const meshes = buildMuseumShips();
+    expect(meshes.map((o) => o.name)).toEqual(['HMB Endeavour', 'HMAS Onslow', 'HMAS Vampire']);
+    MUSEUM_SHIPS.forEach((s, i) => {
+      expect(Math.hypot(s.bowX, s.bowZ), s.name).toBeCloseTo(1, 2);
+      const g = meshes[i].geometry;
+      g.computeBoundingBox();
+      const { min, max } = g.boundingBox!;
+      expect(max.x - min.x, s.name).toBeGreaterThan(s.beam * 0.95);
+      expect(max.z - min.z, s.name).toBeGreaterThan(s.length * 0.98);
+      expect(max.z - min.z, s.name).toBeLessThan(s.length + 14);
+      // The bow is at +z of the model and has to point where the outline of the map has it.
+      const bow = new THREE.Vector3(0, 0, 1).applyAxisAngle(new THREE.Vector3(0, 1, 0), meshes[i].rotation.y);
+      expect(bow.x * s.bowX + bow.z * s.bowZ, s.name).toBeGreaterThan(0.999);
+      for (let u = -0.45; u <= 0.45; u += 0.05) expect(ground(s.x + s.bowX * s.length * u, s.z + s.bowZ * s.length * u), s.name).toBeLessThan(0);
+      const inside = low.filter((p) => {
+        const [u, v] = aboard(s, p.rings[0].filter((_, k) => k % 2 === 0).reduce((a, x) => a + x, 0) / (p.rings[0].length / 2), p.rings[0].filter((_, k) => k % 2 === 1).reduce((a, z) => a + z, 0) / (p.rings[0].length / 2));
+        return Math.abs(u) < s.length / 2 && Math.abs(v) < s.beam / 2;
+      });
+      expect(inside, s.name).toEqual([]);
+    });
+  });
+
+  it('has its best known towers as models of their own, in their real height, and not a second time from the map', () => {
+    expect(meta.models).toEqual(expect.arrayContaining(['barangaroo', 'skyline']));
+    type Build = (glass: Mesher, plain: Mesher, windows: Mesher) => void;
+    const international = INTERNATIONAL_TOWERS.map((t, i): [string, number, number, number, Build] => [t.name, -635, [209, 285, 358][i], t.height, (glass, plain) => appendInternationalTower(t, glass, plain)]);
+    const towers: Array<[name: string, x: number, z: number, height: number, build: Build]> = [
+      ...international,
+      ['Crown Sydney', -737, 6, 271, appendCrownSydney],
+      ['Sydney Tower', -5, 945, 309, (_, plain) => appendSydneyTower(plain)],
+      ['Chifley Tower', 255, 405, 244, (glass, plain, windows) => appendChifleyTower(glass, windows, plain)],
+      ['Aurora Place', 271, 312, 218, appendAuroraPlace],
+    ];
+    for (const [name, x, z, height, build] of towers) {
+      const meshes = [new Mesher(), new Mesher(), new Mesher()] as const;
+      build(...meshes);
+      const box = new THREE.Box3().setFromArray(meshes.flatMap((m) => m.positions));
+      expect(Math.abs(box.max.y - height), name).toBeLessThan(2);
+      expect(box.containsPoint(new THREE.Vector3(x, 50, z)), name).toBe(true);
+      expect(meshes.reduce((n, m) => n + m.indices.length / 3, 0), name).toBeLessThan(12000);
+      expect(route.parts.filter((p) => p.top > 100 && Math.hypot(p.rings[0][0] - x, p.rings[0][1] - z) < 22), name).toEqual([]);
+    }
   });
 });

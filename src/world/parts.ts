@@ -4,12 +4,15 @@ import type { Steps } from '../breathe';
 import { minAreaRect } from '../route/footprint';
 import type { LoadedRoute } from '../route/route';
 import { PART_SURFACES, type BuildingPart, type PartSurface } from '../route/routeFormat';
+import { appendBarangaroo } from './barangaroo';
 import { buildBelfast, isBelfast } from './belfast';
 import { appendBullet, findBullets } from './bullet';
 import { addWallGrid } from './facade';
 import { hiddenIn, type Hidden } from './hiddenParts';
 import { findLofts, loftQuads, orient, roundedNormals, type Loft } from './loft';
 import { Mesher, type Ring, type Vec3 } from './mesher';
+import { appendSkyline } from './skyline';
+import { buildMuseumShips } from './museumShips';
 import { appendOperaHouse } from './operaHouse';
 import { SHADE_LAYER } from './shade';
 import { SURFACE, addSurfaces } from './surfaces';
@@ -340,11 +343,28 @@ export function* buildParts(route: Pick<LoadedRoute, 'parts'> & { meta?: Pick<Lo
     appendOperaHouse(plain, glass);
     yield;
   }
+  if (route.meta?.models?.includes('barangaroo')) {
+    const { plain, glass } = tileNamed('barangaroo');
+    appendBarangaroo(glass, plain);
+    yield;
+  }
+  if (route.meta?.models?.includes('skyline')) {
+    const { plain, glass, windows } = tileNamed('skyline');
+    appendSkyline(glass, windows, plain);
+    yield;
+  }
   let triangles = 0;
   if (route.parts.some(isBelfast)) {
     const ship = buildBelfast();
     group.add(ship);
     triangles += ship.geometry.index!.count / 3;
+  }
+  if (route.meta?.models?.includes('museumShips')) {
+    for (const ship of buildMuseumShips()) {
+      group.add(ship);
+      triangles += ship.geometry.index!.count / 3;
+    }
+    yield;
   }
   for (const [key, t] of tiles) {
     for (const kind of PART_SURFACES) {
