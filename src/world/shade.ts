@@ -19,9 +19,12 @@ const SWEEPS = 8;
 /** The sky is counted in this many strips, one per frame. */
 const STRIPS = 4;
 
-/** Height of the sun over one metre on the ground. */
+/** Height of the sun over one metre on the ground; the same wherever it stands. */
 const SUN_RISE = SUN_DIRECTION.y / Math.hypot(SUN_DIRECTION.x, SUN_DIRECTION.z);
-const across = new THREE.Vector2(SUN_DIRECTION.x, SUN_DIRECTION.z).normalize();
+/** Direction to the sun on the ground, east and south; a route may turn the sun before the world is made. */
+const across = new THREE.Vector2();
+const lookAtSun = () => across.set(SUN_DIRECTION.x, SUN_DIRECTION.z).normalize();
+lookAtSun();
 
 const empty = new THREE.DataTexture(new Uint8Array([0, 255, 0, 0]), 1, 1);
 empty.needsUpdate = true;
@@ -89,6 +92,7 @@ let installed = false;
  * before any material is created.
  */
 export function installShade(): void {
+  lookAtSun();
   if (installed) return;
   installed = true;
   Object.assign(THREE.UniformsLib.fog, shadeUniforms);

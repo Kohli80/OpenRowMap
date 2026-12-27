@@ -102,6 +102,12 @@ export function conditions(mood: LightMood, weather: Weather): Conditions {
 const sun = sunDirection();
 export const SUN_DIRECTION = new THREE.Vector3(sun.x, sun.y, sun.z).normalize();
 
+/** Turns the sun for a route south of the equator (add-sydney-route). Call before anything of the world is made. */
+export function setSunAzimuth(degrees?: number): void {
+  const { x, y, z } = sunDirection(degrees);
+  SUN_DIRECTION.set(x, y, z).normalize();
+}
+
 // Live colours: shaders hold these objects as uniform values, so `setMoodColours` changes them everywhere.
 export const HORIZON_COLOR = new THREE.Color();
 export const ZENITH_COLOR = new THREE.Color();
@@ -139,14 +145,16 @@ const CAMERA_HEIGHT = 5;
  */
 const HAZE_SPREAD = 'vec3( 0.85, 1.0, 1.4 )';
 
-const sunAcross = new THREE.Vector2(SUN_DIRECTION.x, SUN_DIRECTION.z).normalize();
 /** GLSL: `hazeTint(dir)` is the share of the warm sun haze at the horizon in direction dir. Sky and fog share it, so they meet. */
-export const HAZE_TINT_GLSL = /* glsl */ `
+export function hazeTintGlsl(): string {
+  const across = new THREE.Vector2(SUN_DIRECTION.x, SUN_DIRECTION.z).normalize();
+  return /* glsl */ `
 float hazeTint(vec3 dir) {
-  float toSun = max(dot(dir.xz, vec2(${sunAcross.x.toFixed(6)}, ${sunAcross.y.toFixed(6)})) / max(length(dir.xz), 1e-4), 0.0);
+  float toSun = max(dot(dir.xz, vec2(${across.x.toFixed(6)}, ${across.y.toFixed(6)})) / max(length(dir.xz), 1e-4), 0.0);
   return toSun * toSun * toSun * 0.45;
 }
 `;
+}
 
 /** A colour that three.js passes on by reference when it copies the uniforms for each material, linear or as shown on screen. */
 function liveColour(c: THREE.Color, space: THREE.ColorSpace) {
@@ -173,7 +181,7 @@ export function installHaze(): void {
     chunk[name] = chunk[name].replace(from, to);
   };
   // From the camera to the point, in world axes.
-  patch('fog_pars_vertex', 'varying float vFogDepth;', `varying vec3 vFogRay;\n\tvarying float vHazeTint;\n${HAZE_TINT_GLSL}`);
+  patch('fog_pars_vertex', 'varying float vFogDepth;', `varying vec3 vFogRay;\n\tvarying float vHazeTint;\n${hazeTintGlsl()}`);
   patch('fog_vertex', 'vFogDepth = - mvPosition.z;', 'vFogRay = ( vec4( mvPosition.xyz, 0.0 ) * viewMatrix ).xyz;\n\tvHazeTint = hazeTint( vFogRay );');
   patch('fog_pars_fragment', 'varying float vFogDepth;', 'varying vec3 vFogRay;\n\tvarying float vHazeTint;\n\tuniform vec3 hazeSun;\n\tuniform vec3 hazeSunLinear;\n\tuniform float hazeClear;');
   patch(

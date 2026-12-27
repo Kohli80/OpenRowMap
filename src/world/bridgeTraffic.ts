@@ -84,13 +84,16 @@ export function joinPieces(crossings: readonly Crossing[]): Crossing[] {
 }
 
 const PAINT = [0xdfe1e2, 0x1d2024, 0x8d9296, 0x4a4f55, 0xb9bdc0, 0x24446e, 0x8e1f22, 0xf2f2ee, 0x2f5a46, 0x6f6152];
+/** Traffic of a city keeps left; true is London with its red buses and black cabs. */
+export type City = boolean | 'left';
+
 const CLOTHES = [0x2b3444, 0x8f2f2c, 0xd9d6cc, 0x3f6d8c, 0x55604a, 0xc9a24a, 0x1e1f22, 0x7a5a7c];
 
 /**
  * Lanes of a way `length` metres long over a bridge. The same bridge always gets the same traffic. `oneway` is the
  * direction of all traffic, if there is only one.
  */
-export function lanesOf(use: BridgeUse, width: number, length: number, seed: number, city: boolean, oneway?: 1 | -1): Lane[] {
+export function lanesOf(use: BridgeUse, width: number, length: number, seed: number, city: City, oneway?: 1 | -1): Lane[] {
   let s = (Math.abs(Math.round(seed * 1000)) % 2147483646) + 1;
   const random = () => (s = (s * 48271) % 2147483647) / 2147483647;
   const lanes: Lane[] = [];
@@ -101,12 +104,13 @@ export function lanesOf(use: BridgeUse, width: number, length: number, seed: num
       lanes.push({ offset: offset + dir * 0.45, speed: dir * (1.2 + random() * 0.3), loop: length + 25, items });
     }
   };
+  const cityBus: Vehicle = city === true ? 'doubleDecker' : 'bus';
   if (use === 'foot') {
     walkers(0, city ? 6 : 28);
   } else if (use === 'road') {
     // Pavements outside, carriageways between them; the outer lane is the slower one. Cars keep left in Britain.
     const pave = width >= 14 ? 3 : 1;
-    const per = Math.max(1, Math.min(2, Math.floor((width / 2 - pave) / 3.4)));
+    const per = Math.max(1, Math.min(city && width > 45 ? 4 : 2, Math.floor((width / 2 - pave) / 3.4)));
     const single = width < 10;
     for (const side of oneway ? [oneway] : single ? [1] : [-1, 1]) {
       for (let i = 0; i < per; i++) {
@@ -116,8 +120,8 @@ export function lanesOf(use: BridgeUse, width: number, length: number, seed: num
         const items: Lane['items'] = [];
         for (let at = 0; at < loop - 26; ) {
           const r = random();
-          const kind: Vehicle = city ? (outer && r < 0.2 ? 'doubleDecker' : r < 0.42 ? 'van' : r < 0.46 && outer ? 'lorry' : 'car') : outer && r < 0.13 ? 'lorry' : outer && r < 0.2 ? 'bus' : r < 0.32 ? 'van' : 'car';
-          const color = kind === 'doubleDecker' ? 0xc4161c : kind === 'bus' ? 0xe9e4d2 : kind === 'van' ? 0xf0f0ec : city && kind === 'car' && r > 0.82 ? CAB : PAINT[Math.floor(random() * PAINT.length)];
+          const kind: Vehicle = city ? (outer && r < 0.2 ? cityBus : r < 0.42 ? 'van' : r < 0.46 && outer ? 'lorry' : 'car') : outer && r < 0.13 ? 'lorry' : outer && r < 0.2 ? 'bus' : r < 0.32 ? 'van' : 'car';
+          const color = kind === 'doubleDecker' ? 0xc4161c : kind === 'bus' ? 0xe9e4d2 : kind === 'van' ? 0xf0f0ec : city === true && kind === 'car' && r > 0.82 ? CAB : PAINT[Math.floor(random() * PAINT.length)];
           at += VEHICLE_LENGTH[kind] / 2;
           items.push({ at, kind, color });
           at += VEHICLE_LENGTH[kind] / 2 + 7 + random() * random() * 75;
@@ -153,7 +157,7 @@ const STREET_TRAFFIC = {
 } as const;
 
 /** Lanes of a street on the bank: busy main roads with lorries and buses, a car now and then in side streets. */
-export function streetLanes(s: Pick<Street, 'rank' | 'oneway' | 'lanes'>, length: number, seed: number, city: boolean): Lane[] {
+export function streetLanes(s: Pick<Street, 'rank' | 'oneway' | 'lanes'>, length: number, seed: number, city: City): Lane[] {
   let state = (Math.abs(Math.round(seed * 1000)) % 2147483646) + 1;
   const random = () => (state = (state * 48271) % 2147483647) / 2147483647;
   const [gap, speed] = STREET_TRAFFIC[city ? 'city' : 'open'][s.rank];
@@ -170,8 +174,8 @@ export function streetLanes(s: Pick<Street, 'rank' | 'oneway' | 'lanes'>, length
     const items: Lane['items'] = [];
     for (let at = random() * gap; at < loop - 24; ) {
       const r = random();
-      const kind: Vehicle = s.rank === 0 ? (r < 0.15 ? 'van' : 'car') : r < 0.05 ? (city ? 'doubleDecker' : 'bus') : r < 0.12 ? 'lorry' : r < 0.26 ? 'van' : 'car';
-      const color = kind === 'doubleDecker' ? 0xc4161c : kind === 'bus' ? 0xe9e4d2 : kind === 'van' ? 0xf0f0ec : city && kind === 'car' && r > 0.85 ? CAB : PAINT[Math.floor(random() * PAINT.length)];
+      const kind: Vehicle = s.rank === 0 ? (r < 0.15 ? 'van' : 'car') : r < 0.05 ? (city === true ? 'doubleDecker' : 'bus') : r < 0.12 ? 'lorry' : r < 0.26 ? 'van' : 'car';
+      const color = kind === 'doubleDecker' ? 0xc4161c : kind === 'bus' ? 0xe9e4d2 : kind === 'van' ? 0xf0f0ec : city === true && kind === 'car' && r > 0.85 ? CAB : PAINT[Math.floor(random() * PAINT.length)];
       at += VEHICLE_LENGTH[kind] / 2;
       items.push({ at, kind, color });
       // Gaps vary a lot, as on real roads, but never fall below a safe one.
@@ -376,7 +380,7 @@ vShine = distance(color, vec3(${GLASS.r.toFixed(5)}, ${GLASS.g.toFixed(5)}, ${GL
 }
 
 /** `walks` are lines on the ground, such as an embankment, with people strolling along them at height `walkY`. */
-export function buildBridgeTraffic(crossings: readonly Crossing[], city: boolean, walks: Array<Array<[number, number]>> = [], walkY = 0, streets: readonly Street[] = []): BridgeTraffic {
+export function buildBridgeTraffic(crossings: readonly Crossing[], city: City, walks: Array<Array<[number, number]>> = [], walkY = 0, streets: readonly Street[] = []): BridgeTraffic {
   const group = new THREE.Group();
   group.name = 'bridge traffic';
   const roads = joinPieces(crossings).map((c) => {
@@ -387,7 +391,7 @@ export function buildBridgeTraffic(crossings: readonly Crossing[], city: boolean
   });
   for (const points of walks) {
     const line = toLine(points);
-    if (line.length > 15) roads.push({ line, heights: points.map(() => walkY), from: 0, to: line.length, half: 9, lanes: lanesOf('foot', 3, line.length, points[0][0] - points[0][1], true).map((l) => ({ ...l, items: l.items.filter((_, i) => i % 2 === 0) })) });
+    if (line.length > 15) roads.push({ line, heights: points.map(() => walkY), from: 0, to: line.length, half: 9, lanes: lanesOf('foot', 3, line.length, points[0][0] - points[0][1], city || true).map((l) => ({ ...l, items: l.items.filter((_, i) => i % 2 === 0) })) });
   }
   for (const s of streets) {
     const { points, heights } = layStreet(s);
@@ -415,7 +419,7 @@ export function buildBridgeTraffic(crossings: readonly Crossing[], city: boolean
     return { mesh, fade, capacity, count: 0 };
   };
   const far = Object.fromEntries(VEHICLES.map((k) => [k, fleet(k, vehicleModel(k).geometry(), CAPACITY[k], k === 'walker' ? dull : shiny)])) as Record<Vehicle, ReturnType<typeof fleet>>;
-  const near: Partial<Record<Vehicle, Array<ReturnType<typeof fleet>>>> = Object.fromEntries(DETAILED.filter((k) => k !== (city ? 'bus' : 'doubleDecker')).map((k) => [k, detailedModels(k, city).map((m) => fleet(k, m.geometry(), NEAR_CAPACITY))]));
+  const near: Partial<Record<Vehicle, Array<ReturnType<typeof fleet>>>> = Object.fromEntries(DETAILED.filter((k) => k !== (city === true ? 'bus' : 'doubleDecker')).map((k) => [k, detailedModels(k, city === true).map((m) => fleet(k, m.geometry(), NEAR_CAPACITY))]));
   const fleets = [...Object.values(far), ...Object.values(near).flat()];
   /** Close by the detailed model: cabs are cabs, other cars of three makes, always the same for the same car. */
   const fleetOf = (kind: Vehicle, paint: number, seed: number, distance: number) => {

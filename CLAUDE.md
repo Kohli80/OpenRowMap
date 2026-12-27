@@ -33,7 +33,7 @@ Useful addresses (all in `src/appParams.ts`):
 
 | Address | Shows |
 |---|---|
-| `/?route=linz-ottensheim` | start screen; also `london-thames`, `geirangerfjord` |
+| `/?route=linz-ottensheim` | start screen; also `london-thames`, `geirangerfjord`, `sydney-harbour` |
 | `&reverse=1` | the route rowed from its end to its start; `at` then counts from there too |
 | `/?sim=1&speed=8` | simulated ride at once, without the start screen, always from the start of the route |
 | `/?speed=100` | start screen; a simulation started there reaches the end in about 40 s |

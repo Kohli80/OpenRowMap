@@ -10,6 +10,7 @@ import { addWallGrid } from './facade';
 import { hiddenIn, type Hidden } from './hiddenParts';
 import { findLofts, loftQuads, orient, roundedNormals, type Loft } from './loft';
 import { Mesher, type Ring, type Vec3 } from './mesher';
+import { appendOperaHouse } from './operaHouse';
 import { SHADE_LAYER } from './shade';
 import { SURFACE, addSurfaces } from './surfaces';
 import { appendShaft, appendWalkieTalkie, isWalkieTalkie } from './walkieTalkie';
@@ -281,10 +282,10 @@ export interface Parts {
 }
 
 /** Builds the detailed buildings as merged meshes, one per surface and tile. */
-export function* buildParts(route: Pick<LoadedRoute, 'parts'>): Steps<Parts> {
+export function* buildParts(route: Pick<LoadedRoute, 'parts'> & { meta?: Pick<LoadedRoute['meta'], 'models'> }): Steps<Parts> {
   const group = new THREE.Group();
   group.name = 'parts';
-  if (route.parts.length === 0) return { group, triangles: 0 };
+  if (route.parts.length === 0 && !route.meta?.models) return { group, triangles: 0 };
   const materials = {} as Record<PartSurface, THREE.Material>;
   for (const kind of PART_SURFACES) {
     const m = kind === 'glass' ? new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 80, specular: 0x8899aa }) : new THREE.MeshLambertMaterial({ vertexColors: true });
@@ -293,11 +294,12 @@ export function* buildParts(route: Pick<LoadedRoute, 'parts'>): Steps<Parts> {
     materials[kind] = m;
   }
   const tiles = new Map<string, Record<PartSurface, Mesher>>();
-  const tileOf = (p: BuildingPart, key = `${Math.floor(p.rings[0][0] / TILE)}_${Math.floor(p.rings[0][1] / TILE)}`) => {
+  const tileNamed = (key: string) => {
     let t = tiles.get(key);
     if (!t) tiles.set(key, (t = { plain: new Mesher(), glass: new Mesher(), windows: new Mesher(), gothic: new Mesher(), classic: new Mesher(), palace: new Mesher(), strata: new Mesher() }));
     return t;
   };
+  const tileOf = (p: BuildingPart, key = `${Math.floor(p.rings[0][0] / TILE)}_${Math.floor(p.rings[0][1] / TILE)}`) => tileNamed(key);
   const tower = route.parts.filter(isWalkieTalkie);
   const parts = route.parts.filter((p) => !isBelfast(p) && !isWalkieTalkie(p));
   yield;
@@ -331,6 +333,11 @@ export function* buildParts(route: Pick<LoadedRoute, 'parts'>): Steps<Parts> {
     mesh.matrixAutoUpdate = false;
     mesh.layers.set(SHADE_LAYER);
     group.add(mesh);
+    yield;
+  }
+  if (route.meta?.models?.includes('operaHouse')) {
+    const { plain, glass } = tileNamed('opera house');
+    appendOperaHouse(plain, glass);
     yield;
   }
   let triangles = 0;

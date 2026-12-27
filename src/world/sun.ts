@@ -8,8 +8,8 @@ export const SUN_AZIMUTH_DEG = 150;
 export const SUN_ELEVATION_DEG = 50;
 
 /** Unit vector pointing towards the sun. */
-export function sunDirection(): { x: number; y: number; z: number } {
-  const az = (SUN_AZIMUTH_DEG * Math.PI) / 180;
+export function sunDirection(azimuth = SUN_AZIMUTH_DEG): { x: number; y: number; z: number } {
+  const az = (azimuth * Math.PI) / 180;
   const el = (SUN_ELEVATION_DEG * Math.PI) / 180;
   return { x: Math.sin(az) * Math.cos(el), y: Math.sin(el), z: -Math.cos(az) * Math.cos(el) };
 }

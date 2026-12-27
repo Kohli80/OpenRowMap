@@ -15,7 +15,7 @@ const LAMP = new THREE.Color(0x2e3634);
 /** Thickness of the deck slab, which crossings.ts draws. */
 const SLAB = 1.6;
 
-interface Axis {
+export interface Axis {
   length: number;
   half: number;
   water: number;
@@ -31,7 +31,7 @@ interface Axis {
   uz: number;
 }
 
-function axisOf(c: Crossing): Axis {
+export function axisOf(c: Crossing): Axis {
   const [ax, az] = c.points[0];
   const [bx, bz] = c.points[c.points.length - 1];
   const length = Math.hypot(bx - ax, bz - az);
@@ -59,12 +59,12 @@ function axisOf(c: Crossing): Axis {
 
 const side = (a: Axis, s: number): Vec3 => [-a.uz * s, 0, a.ux * s];
 /** A box with t along the bridge and v across it. */
-const block = (m: Mesher, a: Axis, t: number, v: number, along: number, across: number, y0: number, y1: number, color: THREE.Color) => {
+export const block = (m: Mesher, a: Axis, t: number, v: number, along: number, across: number, y0: number, y1: number, color: THREE.Color) => {
   const [x, , z] = a.at(t, v, 0);
   m.box(x, z, a.ux, a.uz, along, across, y0, y1, color);
 };
 /** A round column, closed at both ends. */
-const column = (m: Mesher, a: Axis, t: number, v: number, r: number, y0: number, y1: number, color: THREE.Color, segments = 12) => {
+export const column = (m: Mesher, a: Axis, t: number, v: number, r: number, y0: number, y1: number, color: THREE.Color, segments = 12) => {
   const [x, , z] = a.at(t, v, 0);
   m.lathe(x, z, y0, [[0, 0], [0, r], [y1 - y0, r], [y1 - y0, 0]], segments, color);
 };
@@ -100,7 +100,7 @@ function lamps(m: Mesher, a: Axis, step: number): void {
 }
 
 /** Parapets along both edges over the whole bridge, hiding the slab; closed all round. */
-function parapet(m: Mesher, a: Axis, below: number, above: number, color: THREE.Color, t0 = 0, t1 = a.length, offset = 0.15): void {
+export function parapet(m: Mesher, a: Axis, below: number, above: number, color: THREE.Color, t0 = 0, t1 = a.length, offset = 0.15): void {
   const ts = a.stations(t0, t1);
   for (const s of [-1, 1]) {
     const v = s * (a.half + offset);
@@ -122,7 +122,7 @@ function parapet(m: Mesher, a: Axis, below: number, above: number, color: THREE.
 }
 
 /** Closed stone blocks under the approaches over land, up into the slab; their sides stand `offset` beyond its edge. */
-function approaches(m: Mesher, a: Axis, color: THREE.Color, offset = -0.05): void {
+export function approaches(m: Mesher, a: Axis, color: THREE.Color, offset = -0.05): void {
   const half = a.half + offset;
   const foot = a.water - 4;
   // The outer ends stay a little inside the end of the slab.
@@ -447,7 +447,7 @@ function columns(m: Mesher, a: Axis, p: Record<string, number>): void {
   }
 }
 
-/** Draws a crossing with one of the CITY_BRIDGE_STYLES. */
+/** Draws a crossing with one of the CITY_BRIDGE_STYLES, but for those in sydneyBridges.ts. */
 export function appendCityBridge(m: Mesher, c: Crossing): void {
   const a = axisOf(c);
   const p = c.params ?? {};

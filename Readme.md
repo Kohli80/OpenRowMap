@@ -1,6 +1,6 @@
 # OpenRowMap
 
-Row on a Bluetooth rowing machine (made for a JOROTO MR380) and travel through a stylised 3D world of a real river: the Danube from Linz upstream to Ottensheim, the Thames through London from Westminster Bridge to Tower Bridge, or the Geirangerfjord in Norway. Runs in Chrome on an Android tablet via Web Bluetooth.
+Row on a Bluetooth rowing machine (made for a JOROTO MR380) and travel through a stylised 3D world of a real river: the Danube from Linz upstream to Ottensheim, the Thames through London from Westminster Bridge to Tower Bridge, the Geirangerfjord in Norway, or Sydney Harbour from Farm Cove to Darling Harbour. Runs in Chrome on an Android tablet via Web Bluetooth.
 
 The plan lives in the OpenSpec change [`add-danube-rowing-mvp`](openspec/changes/add-danube-rowing-mvp/).
 
@@ -168,6 +168,17 @@ npm run build:city -- london-thames
 - **Ground:** a picture drawn from OSM (roads, parks, squares, roofs), not a photo. Embankment walls replace stones and reeds.
 - **Simplified:** the tidal Thames has one fixed level (2.2 m above sea level). Its bridges have the published clearances, with mean high water taken as 4.0 m above sea level. Building heights without a tag are guessed from the building type. Facades are generic windows, not the real ones.
 
+### City route: Sydney Harbour
+
+`sydney-harbour` runs 4.4 km from Farm Cove round the Opera House, under the Harbour Bridge, past Walsh Bay and Barangaroo and under Pyrmont Bridge into Darling Harbour. It uses the build of London, `npm run build:city -- sydney-harbour`, with [its own definition](tools/build-route/routes/sydney-harbour.city.json). What is different from London:
+
+- **Course:** `course` gives the line of the boat, because a harbour has no centreline in OSM. `ground` is the area of terrain, `dem: "australia"` takes its heights from the 5 m laser scan model of Geoscience Australia (`lib/australianHeights.ts`).
+- **Wharves:** with `pierTop` the build draws the piers of OSM and stands the buildings over water on them. `canopies` draws roofs as roofs on posts, as at the ferry wharves.
+- **Own models:** the Sydney Opera House (`src/world/operaHouse.ts`; as in reality, all shells are cut from one sphere of 75.2 m radius), the Harbour Bridge and Pyrmont Bridge (`src/world/sydneyBridges.ts`) and the ferries (`src/world/sydneyFerry.ts`). `models` in `route.json` names the ones that belong to a route.
+- **Southern hemisphere:** `sunAzimuth` puts the sun in the north. `vehicles: "left"` lets cars drive on the left without the red buses and black cabs of London.
+- **Ships:** ferries, catamarans and motorboats under way, a cruise ship at Circular Quay and two ferries at their wharves (`moored`). `shipMargin` keeps ships under way out of Darling Harbour, which is too narrow for them.
+- **Simplified:** no tide. The museum ships in Darling Harbour are plain hulls with deckhouses. Heights without a tag and facades are guessed as in London.
+
 Data sources:
 
 | Data | Source | Licence |
@@ -180,6 +191,8 @@ Data sources:
 | Geirangerfjord: coast, streams, houses, roads | OpenStreetMap via the Overpass API | © OpenStreetMap contributors, ODbL |
 | London: buildings, river, roads, trees, parks | OpenStreetMap via the Overpass API | © OpenStreetMap contributors, ODbL |
 | London: elevation | [Terrain Tiles on AWS](https://registry.opendata.aws/terrain-tiles/) (Mapzen), Terrarium tiles at zoom 14 | © Environment Agency copyright and/or database right 2015. All rights reserved. Open Government Licence v3.0 |
+| Sydney: coast, piers, buildings, roads, trees, parks | OpenStreetMap via the Overpass API | © OpenStreetMap contributors, ODbL |
+| Sydney: elevation | Digital Elevation Model 5 Metre Grid of Australia derived from LiDAR, WCS of [Geoscience Australia](https://www.ga.gov.au/) | © Commonwealth of Australia (Geoscience Australia) 2015, CC BY 4.0 |
 | Elevation | [Terrain Tiles on AWS](https://registry.opendata.aws/terrain-tiles/) (Mapzen), Terrarium tiles at zoom 13. In Austria they are based on the DGM Österreich (10 m). | © offene Daten Österreichs – Digitales Geländemodell (DGM) Österreich, CC BY 3.0 AT |
 | Surfaces of walls, bridges and ships | [Poly Haven](https://polyhaven.com) | CC0 1.0 |
 
@@ -205,11 +218,11 @@ So that a new route is right and fast from the beginning:
 
 1. **Definition and build** like one of the three routes: `build:route` (countryside), `build:city` (quay walls) or `build:fjord` (mountains). Use a 10 m grid and 1,280 m chunks; ground whose width and depth are multiples of 1,280 m is best, because narrower chunks at the edge cannot use the lighter ground mesh.
 2. **Bridges, streets:** `build:bridges` and `build:roads`. Tags and heights are corrected in the definition, not in the output.
-3. **`npm run build:seen -- <id>`** as the last step, and again after every change to path, ground, water or buildings. It takes half a minute (London) to seven minutes (fjord). Without `seen.bin` the route works but draws much ground and many houses for nothing; `test/optimised.test.ts` fails when it is missing or out of date.
+3. **`npm run build:seen -- <id>`** as the last step, and again after every change to path, ground, water or buildings. It takes half a minute (London, Sydney) to seven minutes (fjord). Without `seen.bin` the route works but draws much ground and many houses for nothing; `test/optimised.test.ts` fails when it is missing or out of date.
 4. **Register** the route in `src/route/routes.ts`, its course in `src/route/courses.ts` and its sights in `src/world/sights.ts`.
 5. **Mountains or city?** `banks.kind` in `route.json` decides: `rock` draws the 10 m ground further out, looks 16 km far and never cuts the view short in mist; `quay` opens the ground along the walls.
 6. **Models of your own** (sights, ships): merge them into few meshes with one material, put small parts on their own with `fineDetail`, let nothing hang below the ground or inside other bodies, and leave out faces that nobody can see. Corners of equal faces are shared. **Every new or changed model goes through the check of the next section.**
-7. **Check** with `?debug=1&quality=medium` at several places, both ways. The three routes need on average, for all passes together, 490,000 (fjord), 620,000 (London) and 640,000 (Linz) triangles in 160 to 220 draw calls. A route far above that has something that is drawn without being seen. Look for holes in the ground with the camera moved as far aside and up as it goes, and compare rain, mist and the mirror in the water.
+7. **Check** with `?debug=1&quality=medium` at several places, both ways. The four routes need on average, for all passes together, 490,000 (fjord), 610,000 (Sydney), 620,000 (London) and 640,000 (Linz) triangles in 160 to 220 draw calls. A route far above that has something that is drawn without being seen. Look for holes in the ground with the camera moved as far aside and up as it goes, and compare rain, mist and the mirror in the water.
 
 What brought how much, measured on a laptop at medium (graphics card time of a frame, before to after): London 11.0 to 8.3 ms, Linz 8.4 to 6.1 ms, fjord 9.9 to 6.2 ms (at high 15.4 to 10.0 ms). The mirror holds about half as many triangles as the main picture, so what is left out counts there again.
 
@@ -315,7 +328,7 @@ Keyboard:
 | `?reverse=1` | Row the route from its end to its start; `?reverse=0` the usual way |
 | `&speed=N` | Simulation N times faster (1-100) |
 | `?at=3500` | Show the world standing at 3500 m along the route, without a rower, to check views |
-| `?route=london-thames` | Route for this visit: `linz-ottensheim`, `london-thames` or `geirangerfjord`; without it the one chosen last, at first the Danube |
+| `?route=london-thames` | Route for this visit: `linz-ottensheim`, `london-thames`, `geirangerfjord` or `sydney-harbour`; without it the one chosen last, at first the Danube |
 | `?light=morning` | Light mood for this visit: `morning`, `noon` or `evening` |
 | `?weather=rain` | Weather for this visit: `clear`, `mist` or `rain` |
 | `?debug=1` | Overlay with frames per second, resolution (pixels drawn, share of the quality level's full resolution), screen size and pixel ratio, quality level, detail textures held, draw calls and triangles of the whole frame and of each pass (shade from above, mirror with the ships' shadows, main picture), trees, session state and raw rower data; panel **Bluetooth-Diagnose** with every step of the connection |

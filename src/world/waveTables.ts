@@ -42,8 +42,8 @@ export const HULLS: readonly Hull[] = [
 /** Table of each ship kind, after those of the rowing boat. */
 export const SHIP_TABLES = {
   barge: SCULL_SPEEDS, cruiser: SCULL_SPEEDS + 1, motorboat: SCULL_SPEEDS + 2,
-  // The ships of the fjord use the table of the hull that is most like theirs.
-  liner: SCULL_SPEEDS, coaster: SCULL_SPEEDS, ferry: SCULL_SPEEDS, catamaran: SCULL_SPEEDS + 1, rib: SCULL_SPEEDS + 2,
+  // The ships of the fjord and the harbour use the table of the hull that is most like theirs.
+  liner: SCULL_SPEEDS, coaster: SCULL_SPEEDS, ferry: SCULL_SPEEDS, catamaran: SCULL_SPEEDS + 1, rib: SCULL_SPEEDS + 2, harbourFerry: SCULL_SPEEDS + 1,
 } as const;
 export const RING_TABLE = HULLS.length;
 export const TABLE_COUNT = HULLS.length + 1;

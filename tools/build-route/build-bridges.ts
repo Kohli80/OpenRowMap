@@ -142,6 +142,8 @@ export async function buildBridges(id: string): Promise<void> {
     delete c.before;
     delete c.after;
     delete c.traffic;
+    const given = city && (def.bridges as Array<{ name: string; traffic?: BridgeUse }>).find((b) => b.name === c.name)?.traffic;
+    if (given) c.traffic = given;
     const [p0, p1] = ends(c);
     if (!city) {
       if (ways.tram.some(fits)) c.traffic = 'tram';
@@ -181,6 +183,9 @@ export async function buildBridges(id: string): Promise<void> {
       const len = dist(end, next);
       const dir = { x: (end.x - next.x) / len, z: (end.z - next.z) / len };
       const lead = leadOn(end, dir, ways[use], city ? REACH.city : REACH.open, city ? 30 : 2);
+      // The end of the bridge may lie beside the middle of the road: no step sideways, but on ahead to it.
+      const ahead = (q: Vec2) => ((q.x - end.x) * dir.x + (q.z - end.z) * dir.z) / (dist(q, end) || 1);
+      if (def.course) while (lead.length > 1 && dist(lead[0], end) < 30 && ahead(lead[0]) < 0.5) lead.shift();
       // Never back over the river on another bridge.
       const wetEnd = ground(end) < c.waterLevel - 0.3;
       const wet = city || wetEnd ? -1 : lead.findIndex((p, i) => densify([i ? lead[i - 1] : end, p]).some((q) => ground(q) < c.waterLevel - 0.3));
@@ -216,7 +221,7 @@ export async function buildBridges(id: string): Promise<void> {
   const streetWays: StreetWay[] = [];
   for (const w of found) {
     const rank = rankOf(w.tags?.highway);
-    if (rank === undefined || w.tags?.access === 'no' || w.tags?.access === 'private') continue;
+    if (rank === undefined || w.tags?.access === 'no' || w.tags?.access === 'private' || def.dropStreets?.includes(`w${w.id}`)) continue;
     const [way] = toRoadWays([w], proj.toLocal);
     if (!way || way.tunnel || way.raised) continue;
     const lanes = Number(w.tags?.lanes);

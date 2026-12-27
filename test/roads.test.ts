@@ -7,7 +7,7 @@ import { buildBridgeTraffic } from '../src/world/bridgeTraffic';
 import { layStreet } from '../src/world/streets';
 import { evenCourse, evenRoads, limitSlope, resample, smoothHeights } from '../tools/build-route/lib/roads';
 
-const IDS = ['linz-ottensheim', 'london-thames', 'geirangerfjord'];
+const IDS = ['linz-ottensheim', 'london-thames', 'geirangerfjord', 'sydney-harbour'];
 const json = <T>(id: string, file: string): T => JSON.parse(readFileSync(`public/routes/${id}/${file}.json`, 'utf8'));
 const bytes = (id: string, file: string) => {
   const b = readFileSync(`public/routes/${id}/${file}`);

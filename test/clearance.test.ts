@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { RoutePath, type LoadedRoute } from '../src/route/route';
 import type { Crossing, RouteMeta } from '../src/route/routeFormat';
 import { buildCrossings } from '../src/world/crossings';
-import { SHIP_KINDS, bridgeDistances, laneAt, ownSpans, routeShips, shipModel } from '../src/world/traffic';
+import { HARBOUR_KINDS, SHIP_KINDS, bridgeDistances, laneAt, ownSpans, routeShips, shipModel } from '../src/world/traffic';
 
 // Ships and bridges as drawn must not touch (raise-bridges).
 
@@ -25,10 +25,10 @@ const load = (id: string) => {
   return { meta, crossings, path, ground };
 };
 
-describe.each(['linz-ottensheim', 'london-thames'])('ships under the bridges of %s', (id) => {
+describe.each(['linz-ottensheim', 'london-thames', 'sydney-harbour'])('ships under the bridges of %s', (id) => {
   const { meta, crossings, path, ground } = load(id);
   const route = { meta, crossings, path } as unknown as LoadedRoute;
-  const bridges = bridgeDistances(route);
+  const bridges = bridgeDistances(route).filter((b) => b < path.length - (meta.shipMargin ?? 0));
   const types = routeShips(meta.ships);
   const spans = ownSpans(route, bridges);
   // Points on all faces of the bridges, 0.8 m apart, in a grid of 20 m cells.
@@ -69,9 +69,9 @@ describe.each(['linz-ottensheim', 'london-thames'])('ships under the bridges of 
     }
   });
 
-  it('knows the bridges', () => expect(bridges.length).toBeGreaterThan(5));
+  it('knows the bridges', () => expect(bridges.length).toBeGreaterThan(id === 'sydney-harbour' ? 0 : 5));
 
-  it.each(SHIP_KINDS.filter((k) => types[k]))('%s passes without touching', { timeout: 60_000 }, (kind) => {
+  it.each([...SHIP_KINDS, ...HARBOUR_KINDS, 'catamaran' as const].filter((k) => types[k]))('%s passes without touching', { timeout: 60_000 }, (kind) => {
     // Greatest height of the ship at each half metre from its middle outwards.
     const { positions } = shipModel(kind, types[kind]!.low);
     const profile = new Float32Array(20);

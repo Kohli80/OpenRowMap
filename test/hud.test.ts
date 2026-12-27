@@ -50,7 +50,7 @@ describe('start screen: routes (new-hud-and-menus)', () => {
     const calls = { onSelect: vi.fn(), onReverse: vi.fn(), onRide: vi.fn() };
     hud.showRoutes({
       selected: 'linz-ottensheim',
-      trips: { 'linz-ottensheim': { back: false }, 'london-thames': { back: false }, geirangerfjord: { back: false } },
+      trips: { 'linz-ottensheim': { back: false }, 'london-thames': { back: false }, geirangerfjord: { back: false }, 'sydney-harbour': { back: false } },
       ...calls,
       ...more,
     });
@@ -63,7 +63,8 @@ describe('start screen: routes (new-hud-and-menus)', () => {
     expect(root.querySelectorAll('[data-route] .river')).toHaveLength(ROUTES.length);
     const chosen = q(root, '[data-route=linz-ottensheim]');
     expect(chosen.getAttribute('aria-current')).toBe('true');
-    expect(chosen.textContent).toBe('Linz bis Ottensheim13,5 kmetwa 1 Stunde');
+    expect(chosen.textContent!.replaceAll('\u00a0', ' ')).toBe('LinzLinz bis Ottensheim13,5 km · etwa 1 Stunde');
+    expect([...root.querySelectorAll('[data-route] .place')].map((e) => e.textContent)).toEqual(['Linz', 'London', 'Norwegen', 'Sydney']);
     q(root, '[data-route=london-thames]').click();
     expect(onSelect).toHaveBeenCalledWith('london-thames');
     q(root, '[data-ride=start]').click();
@@ -72,7 +73,7 @@ describe('start screen: routes (new-hud-and-menus)', () => {
 
   it('asks for an unfinished ride whether to go on (save-ride-progress)', () => {
     const { hud, root } = makeHud();
-    const { onRide } = show(hud, { trips: { 'linz-ottensheim': { back: false, saved: 4210 }, 'london-thames': { back: false }, geirangerfjord: { back: false } } });
+    const { onRide } = show(hud, { trips: { 'linz-ottensheim': { back: false, saved: 4210 }, 'london-thames': { back: false }, geirangerfjord: { back: false }, 'sydney-harbour': { back: false } } });
     expect(q(root, '[data-ride=resume]').textContent).toBe('Weiterrudern ab 4,2 km');
     expect(root.querySelector('[data-ride=start]')).toBeNull();
     q(root, '[data-ride=resume]').click();
@@ -83,11 +84,20 @@ describe('start screen: routes (new-hud-and-menus)', () => {
 
   it('offers the other direction and names routes in the direction they are rowed in', () => {
     const { hud, root } = makeHud();
-    const { onReverse } = show(hud, { trips: { 'linz-ottensheim': { back: false }, 'london-thames': { back: true }, geirangerfjord: { back: false } } });
+    const { onReverse } = show(hud, { trips: { 'linz-ottensheim': { back: false }, 'london-thames': { back: true }, geirangerfjord: { back: false }, 'sydney-harbour': { back: false } } });
     expect(q(root, '[data-action=reverse]').textContent).toBe('Umgekehrt fahren: Ottensheim bis Linz');
     expect(q(root, '[data-route=london-thames] .title').textContent).toBe('Tower Bridge bis Westminster');
     q(root, '[data-action=reverse]').click();
     expect(onReverse).toHaveBeenCalledOnce();
+  });
+
+  it('draws no course much higher than a wide one, or it would cover the picture (add-sydney-route)', () => {
+    for (const { id } of ROUTES) {
+      const { hud, root } = makeHud();
+      hud.setRoute({ route: id, back: false });
+      const [, , , height] = root.querySelector('.river')!.getAttribute('viewBox')!.split(' ').map(Number);
+      expect(height, id).toBeLessThan(120);
+    }
   });
 
   it('offers the sources only where the app can open them', () => {

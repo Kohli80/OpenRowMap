@@ -43,7 +43,7 @@ describe('animal models (add-animals)', () => {
   });
 });
 
-describe.each(['linz-ottensheim', 'london-thames'])('animals of %s', (id) => {
+describe.each(['linz-ottensheim', 'london-thames', 'sydney-harbour'])('animals of %s', (id) => {
   const route = load(id);
   const free = shipFree(route);
   const segments = shoreSegments(route.water.positions, route.water.indices);

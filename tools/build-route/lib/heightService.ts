@@ -26,7 +26,7 @@ export interface HeightWindow {
 }
 
 /** Reads an uncompressed float32 TIFF with tiles. */
-async function readTiff(bytes: Uint8Array): Promise<{ width: number; height: number; data: Float32Array }> {
+export async function readTiff(bytes: Uint8Array): Promise<{ width: number; height: number; data: Float32Array }> {
   const info = await readCogInfo(async (a, b) => bytes.subarray(a, Math.min(b, bytes.length)));
   if (info.compression !== 1) throw new Error(`unexpected TIFF compression ${info.compression}`);
   const { width, height, tileWidth: tw, tileHeight: th } = info;

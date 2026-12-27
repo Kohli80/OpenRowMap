@@ -2,7 +2,7 @@ import '@fontsource/barlow-semi-condensed/latin-500.css';
 import '@fontsource/barlow-semi-condensed/latin-600.css';
 import '@fontsource/barlow-semi-condensed/latin-700.css';
 import './hud.css';
-import { COURSES, usualTime } from '../route/courses';
+import { COURSES, coursePoints, usualTime } from '../route/courses';
 import { ROUTES, tripText, type RouteId, type Trip } from '../route/routes';
 import type { BluetoothSupport } from '../rower/bleRower';
 import type { ConnectionState } from '../rower/rowerSource';
@@ -103,7 +103,12 @@ const LIST_RIVER = 240;
 const BOARD_RIVER = 434;
 const LIVE_RIVER = 200;
 const WIDEST = Math.max(...Object.values(COURSES).map((c) => c.width));
-const river = ({ route, back }: Trip, width: number, distance?: number) => new RiverCourse(COURSES[route], width, distance, back);
+/** Greatest height of a drawing, as a share of its width: a course that turns back would else cover the picture. */
+const RIVER_HEIGHT = 0.48;
+function river({ route, back }: Trip, width: number, distance?: number): RiverCourse {
+  const height = Math.max(...coursePoints(COURSES[route], 1).map(([, y]) => y));
+  return new RiverCourse(COURSES[route], width * Math.min(1, RIVER_HEIGHT / height), distance, back);
+}
 const listRiver = (trip: Trip, distance?: number) => river(trip, (LIST_RIVER * COURSES[trip.route].width) / WIDEST, distance).element;
 
 /** A row of buttons of which one is chosen; each carries its id as `data-<key>`. */
@@ -362,12 +367,12 @@ export class Hud {
     const board = el('main', 'hud-board');
     board.dataset.screen = 'start';
     const list = el('div', 'routes');
-    for (const { id } of ROUTES) {
+    for (const { id, place } of ROUTES) {
       const { length } = COURSES[id];
       const { back, saved } = o.trips[id];
       const { title } = tripText({ route: id, back });
       const text = el('span', 'text');
-      text.append(el('span', 'title', title), el('span', 'fact', formatKm(length)), el('span', 'fact', usualTime(length)));
+      text.append(el('span', 'place', place), el('span', 'title', title), el('span', 'fact', `${formatKm(length)} · ${usualTime(length).replaceAll(' ', '\u00a0')}`));
       const chosen = id === o.selected;
       const head = chosen ? el('div', 'head') : button('', () => o.onSelect(id), 'head');
       head.dataset.route = id;
@@ -426,6 +431,7 @@ export class Hud {
     const text = el('span', 'text');
     if (o.from === undefined) text.append(el('span', 'fact', formatKm(length)), el('span', 'fact', usualTime(length)));
     else text.append(el('span', 'fact', `weiter ab ${formatKm(o.from)}`), el('span', 'fact', `noch ${formatKm(length - o.from)}`));
+    text.prepend(el('span', 'place', ROUTES.find((r) => r.id === o.trip.route)!.place));
     line.append(text, listRiver(o.trip, o.from));
     header.append(back, el('h1', undefined, tripText(o.trip).title), line);
 

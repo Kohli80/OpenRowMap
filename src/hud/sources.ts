@@ -57,7 +57,7 @@ export const SOURCE_GROUPS: SourceGroup[] = [
         name: 'OpenStreetMap',
         url: 'https://www.openstreetmap.org/copyright',
         by: 'OpenStreetMap-Mitwirkende',
-        use: 'Alle Strecken: Fluss und Ufer, Gebäude, Brücken, Straßen, Wege, Bäche und Wald, in London auch das Bodenbild und einzelne Bäume. Die daraus abgeleiteten Kartendaten der App stehen ebenfalls unter der ODbL.',
+        use: 'Alle Strecken: Fluss und Ufer, Gebäude, Brücken, Straßen, Wege, Bäche und Wald, in London und Sydney auch das Bodenbild und einzelne Bäume. Die daraus abgeleiteten Kartendaten der App stehen ebenfalls unter der ODbL.',
         licence: { label: 'ODbL 1.0', url: 'https://opendatacommons.org/licenses/odbl/1-0/' },
         credits: ['© OpenStreetMap contributors (ODbL)'],
       },
@@ -117,6 +117,14 @@ export const SOURCE_GROUPS: SourceGroup[] = [
         use: 'Geirangerfjord: Gelände, Höhen von Bäumen und Häusern',
         licence: CC_BY,
         credits: ['Height data: © Kartverket (CC BY 4.0)'],
+      },
+      {
+        name: 'Digital Elevation Model (DEM) 5 Metre Grid of Australia derived from LiDAR',
+        url: 'https://www.ga.gov.au/',
+        by: 'Geoscience Australia (australische Behörde für Geowissenschaften)',
+        use: 'Sydney: Höhen des Geländes',
+        licence: CC_BY,
+        credits: ['Elevation: © Commonwealth of Australia (Geoscience Australia) 2015, Digital Elevation Model (DEM) 5 Metre Grid of Australia derived from LiDAR (CC BY 4.0)'],
       },
       {
         name: 'Copernicus Sentinel-2',

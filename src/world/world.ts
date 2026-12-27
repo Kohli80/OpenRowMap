@@ -23,7 +23,7 @@ import { decodeRower, type RowerModel } from './rowerFormat';
 import { StrokeAnimator } from './strokeAnimator';
 import { OrthoStreamer, loadImageTexture } from './orthoStreamer';
 import { QUALITY_SETTINGS, type QualityLevel } from './quality';
-import { BASE_FOG, HAZE_CLEAR, HORIZON_COLOR, SUN_DIRECTION, conditions, installHaze, setMoodColours, type LightMood, type Weather } from './atmosphere';
+import { BASE_FOG, HAZE_CLEAR, HORIZON_COLOR, SUN_DIRECTION, conditions, installHaze, setMoodColours, setSunAzimuth, type LightMood, type Weather } from './atmosphere';
 import { buildAnimals } from './animals';
 import { buildBirds } from './birds';
 import { loadSurfaces, setSurfaceWater } from './surfaces';
@@ -135,6 +135,7 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
 
   const scene = new THREE.Scene();
   scene.background = HORIZON_COLOR;
+  setSunAzimuth(route.meta.sunAzimuth);
   installHaze();
   installShade();
   const fog = new THREE.FogExp2(HORIZON_COLOR, BASE_FOG);
@@ -234,7 +235,7 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
   if (walls) scene.add(walls);
   if (quay) scene.add(buildPromenade(promenades(route.water, 0.3), quay.top));
   await breathe();
-  const traffic = buildBridgeTraffic(route.crossings, !!quay, quay ? promenades(route.water, 3) : [], quay?.top, route.streets);
+  const traffic = buildBridgeTraffic(route.crossings, quay ? (route.meta.vehicles ?? true) : false, quay ? promenades(route.water, 3) : [], quay?.top, route.streets);
   await breathe();
   scene.add(buildStreets(route.streets, terrain.heightAt, bridgeRoads(route.crossings)));
   scene.add(traffic.group);

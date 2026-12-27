@@ -62,6 +62,18 @@ export const SIGHTS: Record<RouteId, SightOfRoute[]> = {
     { name: 'Friaren', x: 7511.6, y: 119.4, z: 4767.9, there: [11250, 12200] },
     { name: 'Gjerdefossen', x: 9903.9, y: 118.4, z: 2127.2, there: [14700, 15850], back: [1400, 2300] },
   ],
+  'sydney-harbour': [
+    { name: 'Sydney Opera House', x: 588, y: 50, z: -590, there: [80, 400], back: [2870, 3300] },
+    { name: 'Sydney Harbour Bridge', x: 209, y: 105, z: -1190, there: [600, 900], back: [2000, 2650] },
+    { name: 'Walsh Bay', x: -491, y: 17, z: -676, there: [1580, 1680] },
+    { name: 'Barangaroo Reserve', x: -690, y: 18, z: -560, there: [1750, 2050] },
+    { name: 'Crown Sydney', x: -738, y: 70, z: 4, there: [2560, 2640], back: [500, 850] },
+    { name: 'International Towers', x: -639, y: 48, z: 208, there: [2950, 3100], back: [20, 450] },
+    { name: 'Cape-Bowling-Green-Leuchtturm', x: -898, y: 21, z: 741, there: [3300, 3750] },
+    { name: 'Pyrmont Bridge', x: -788, y: 15, z: 952, there: [3880, 4060], back: [10, 170] },
+    { name: 'Fort Denison', x: 1562, y: 14, z: -806, back: [2950, 3500] },
+    { name: 'Royal Botanic Garden', x: 867, y: 14, z: 320, back: [3700, 4250] },
+  ],
 };
 
 export const sightsOf = ({ route, back }: Trip): Sight[] =>

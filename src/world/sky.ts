@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CLOUD_COVER, CLOUD_LIT_COLOR, CLOUD_SHADE_COLOR, HAZE_TINT_GLSL, HORIZON_COLOR, SUN_COLOR, SUN_DIRECTION, SUN_HAZE_COLOR, ZENITH_COLOR } from './atmosphere';
+import { CLOUD_COVER, CLOUD_LIT_COLOR, CLOUD_SHADE_COLOR, HORIZON_COLOR, SUN_COLOR, SUN_DIRECTION, SUN_HAZE_COLOR, ZENITH_COLOR, hazeTintGlsl } from './atmosphere';
 
 const RADIUS = 8000;
 /** Cloud layer (G7): height above the camera, metres, and how fast it drifts, m/s. */
@@ -60,7 +60,7 @@ export function buildSky(): THREE.Mesh {
       uniform vec2 cloudOffset;
       uniform float closed; // 0: fine day, 1: no gap in the clouds
       varying vec3 vDir;
-      ${HAZE_TINT_GLSL}
+      ${hazeTintGlsl()}
       // The noise texture with rounded instead of linear steps between its texels, one per unit of p.
       vec2 smoothNoise2(vec2 p) {
         vec2 i = floor(p);

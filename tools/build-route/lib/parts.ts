@@ -131,11 +131,12 @@ export function makePart(tags: Record<string, string>, rings: Vec2[][], c: PartC
 }
 
 const SHIPS = new Set(['ship', 'boat', 'houseboat']);
+export const afloat = (tags: Record<string, string>): boolean => SHIPS.has(tags.building) || tags.man_made === 'ship';
 
 /** Moored ships and pontoons, which are mapped as bare outlines: a hull with a deckhouse, or a low pier with a roof. */
 export function floating(tags: Record<string, string>, rings: Vec2[][], water: number): BuildingPart[] {
   const r = minAreaRect(rings[0].flatMap((p) => [p.x, p.z]));
-  const ship = SHIPS.has(tags.building) || tags.man_made === 'ship';
+  const ship = afloat(tags);
   const scale = Math.min(1, r.halfLength / 30);
   const shrunk = (along: number, across: number): Vec2[][] => [
     rings[0].map((p) => {

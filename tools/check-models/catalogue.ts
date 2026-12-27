@@ -19,7 +19,7 @@ import { SHADE_LAYER } from '../../src/world/shade';
 import { STERN_FLAG } from '../../src/world/shipModels';
 import { buildFlag } from '../../src/world/shipFlag';
 import { SIGHTS } from '../../src/world/sights';
-import { FJORD_KINDS, FJORD_TYPES, SHIP_KINDS, SHIP_TYPES, shipModel, type ShipKind } from '../../src/world/traffic';
+import { FJORD_KINDS, FJORD_TYPES, HARBOUR_KINDS, HARBOUR_TYPES, SHIP_KINDS, SHIP_TYPES, shipModel, type ShipKind } from '../../src/world/traffic';
 import { detailedModels } from '../../src/world/vehicleModels';
 import { isWalkieTalkie } from '../../src/world/walkieTalkie';
 import { appendWallDetails } from '../../src/world/wallDetails';
@@ -119,12 +119,12 @@ function ships(): Entry[] {
   // As close as the lanes bring them.
   const near = (kind: ShipKind | 'explorer') => {
     if (kind === 'explorer') return 150;
-    const t = { ...SHIP_TYPES, ...FJORD_TYPES }[kind];
+    const t = { ...SHIP_TYPES, ...FJORD_TYPES, ...HARBOUR_TYPES }[kind];
     return Math.min(Math.abs(t.lane), Math.abs(t.bridgeLane)) - t.beam / 2 - 1;
   };
   const ship = (name: string, meshes: () => Solid[], from: number): Entry => ({ name, family: 'ship', build: () => ({ name, meshes: meshes(), ground: 0, from, level: true }) });
   return [
-    ...[...SHIP_KINDS, ...FJORD_KINDS, 'explorer' as const].map((kind) =>
+    ...[...SHIP_KINDS, ...FJORD_KINDS, ...HARBOUR_KINDS, 'explorer' as const].map((kind) =>
       ship(kind, () => {
         const m: Solid[] = [shipModel(kind)];
         if (kind === 'barge' || kind === 'cruiser') {
@@ -242,6 +242,7 @@ function city(): Entry[] {
   });
   const out: Entry[] = PLACES.map(([name, x, z, reach]) => ({ name, family: 'city', build: () => model(name, london, around(london.parts, x, z, reach)) }));
   out.push({ name: 'London Eye', family: 'city', build: () => ({ name: 'London Eye', meshes: solidsOf(buildWheels(london)!), ground: london.meta.wheels![0].ground, from: 60 }) });
+  out.push({ name: 'Sydney Opera House', family: 'city', build: () => ({ name: 'Sydney Opera House', meshes: solidsOf(draw(buildParts({ parts: routeFromDisk('sydney-harbour').parts.slice(0, 0), meta: { models: ['operaHouse'] } }))), ground: 3, from: 95 }) });
   // The village at the end of the fjord, house by house.
   const left = new Set(fjord.parts);
   let n = 0;
@@ -353,5 +354,5 @@ function vehicles(): Entry[] {
 }
 
 export function catalogue(): Entry[] {
-  return [...ships(), ...landmarks('linz-ottensheim'), ...city(), ...signs(), ...partShapes(), ...houses(), ...bridges('linz-ottensheim'), ...bridges('london-thames'), ...spareBridges(), ...vehicles()];
+  return [...ships(), ...landmarks('linz-ottensheim'), ...city(), ...signs(), ...partShapes(), ...houses(), ...bridges('linz-ottensheim'), ...bridges('london-thames'), ...bridges('sydney-harbour'), ...spareBridges(), ...vehicles()];
 }

@@ -7,6 +7,7 @@ import { CURRENT } from './ripples';
 import { SURFACE, addSurfaces } from './surfaces';
 import { LINER_LOOKS, appendCatamaran, appendCoaster, appendFerry, appendLiner, appendRib } from './fjordShips';
 import { buildFlag, type Flag } from './shipFlag';
+import { appendHarbourFerry } from './sydneyFerry';
 import { STERN_FLAG, appendBarge, appendCruiser, appendMotorboat } from './shipModels';
 
 // Ships on the river (improve-water-sky-and-life). Each kind keeps its own lane beside the rowing path, so
@@ -16,9 +17,13 @@ import { STERN_FLAG, appendBarge, appendCruiser, appendMotorboat } from './shipM
 export type RiverShip = 'barge' | 'cruiser' | 'motorboat';
 /** Kinds that only sail where the route asks for them (add-geirangerfjord-route). */
 export type FjordShip = 'liner' | 'coaster' | 'ferry' | 'catamaran' | 'rib';
-export type ShipKind = RiverShip | FjordShip;
+/** The green and cream ferry of Sydney, likewise (add-sydney-route). */
+export type HarbourShip = 'harbourFerry';
+export type ShipKind = RiverShip | FjordShip | HarbourShip;
 export const SHIP_KINDS: readonly RiverShip[] = ['barge', 'cruiser', 'motorboat'];
 export const FJORD_KINDS: readonly FjordShip[] = ['ferry', 'liner', 'catamaran', 'rib', 'coaster'];
+export const HARBOUR_KINDS: readonly HarbourShip[] = ['harbourFerry'];
+const NAMED_KINDS: ReadonlyArray<FjordShip | HarbourShip> = [...FJORD_KINDS, ...HARBOUR_KINDS];
 /** Ships whose waves and shadows the water shows at the same time; more would make its shader slow to compile. */
 export const SHIP_COUNT = 3;
 
@@ -46,6 +51,10 @@ export const FJORD_TYPES: Record<FjordShip, ShipType> = {
   catamaran: { length: 46, beam: 12, speed: 8, dir: 1, lane: 62, bridgeLane: 62, pause: [90, 240], sight: 1.6 },
   rib: { length: 9, beam: 3.1, speed: 14, dir: 1, lane: 38, bridgeLane: 38, pause: [50, 160] },
   coaster: { length: 124, beam: 22, speed: 5.6, dir: 1, lane: 110, bridgeLane: 110, pause: [260, 480], sight: 2.2 },
+};
+
+export const HARBOUR_TYPES: Record<HarbourShip, ShipType> = {
+  harbourFerry: { length: 26, beam: 9.6, speed: 5.6, dir: -1, lane: 44, bridgeLane: 44, pause: [40, 120] },
 };
 
 export const SHIP_TYPES: Record<RiverShip, ShipType> = {
@@ -167,13 +176,13 @@ export function laneAt(kind: ShipKind, s: number, bridges: readonly number[], ty
   return bridgeLane + (lane - bridgeLane) * t * t * (3 - 2 * t);
 }
 
-const isFjordShip = (kind: ShipKind): kind is FjordShip => kind in FJORD_TYPES;
-const defaultType = (kind: ShipKind): ShipType => (isFjordShip(kind) ? FJORD_TYPES[kind] : SHIP_TYPES[kind]);
+const ALL_TYPES: Record<ShipKind, ShipType> = { ...FJORD_TYPES, ...HARBOUR_TYPES, ...SHIP_TYPES };
+const defaultType = (kind: ShipKind): ShipType => ALL_TYPES[kind];
 
-/** The ship types of a route: the river ships with the route's own lanes, without those set to null, and the fjord ships it names. */
+/** The ship types of a route: the river ships with the route's own lanes, without those set to null, and the others it names. */
 export function routeShips(lanes: RouteMeta['ships']): Partial<Record<ShipKind, ShipType>> {
   const out: Partial<Record<ShipKind, ShipType>> = {};
-  for (const kind of FJORD_KINDS) if (lanes?.[kind]) out[kind] = { ...FJORD_TYPES[kind], ...lanes[kind] };
+  for (const kind of NAMED_KINDS) if (lanes?.[kind]) out[kind] = { ...ALL_TYPES[kind], ...lanes[kind] };
   for (const kind of SHIP_KINDS) {
     const own = lanes?.[kind];
     if (own !== null) out[kind] = { ...SHIP_TYPES[kind], ...own };
@@ -192,12 +201,13 @@ export class Traffic {
     private readonly random: () => number = Math.random,
     private readonly types: Partial<Record<ShipKind, ShipType>> = SHIP_TYPES,
     private readonly spans: ReadonlyArray<number | undefined> = [],
+    private readonly margin = END_MARGIN,
   ) {
-    this.slots = [...FJORD_KINDS, ...SHIP_KINDS].filter((kind) => types[kind]).map((kind) => ({ kind, s: undefined, wait: 0, speed: 0 }));
+    this.slots = [...NAMED_KINDS, ...SHIP_KINDS].filter((kind) => types[kind]).map((kind) => ({ kind, s: undefined, wait: 0, speed: 0 }));
   }
 
   private get end(): number {
-    return this.route.path.length - END_MARGIN;
+    return this.route.path.length - this.margin;
   }
 
   /** `way`: 1 while the boat follows the route from its start, -1 while it rows it the other way round. */
@@ -263,15 +273,15 @@ export function shipModel(kind: ShipKind | 'explorer', low = false): Mesher {
   }
   const { length, beam } = defaultType(kind);
   if (kind === 'cruiser') appendCruiser(m, length, beam, low);
-  else ({ barge: appendBarge, motorboat: appendMotorboat, liner: appendLiner, coaster: appendCoaster, ferry: appendFerry, catamaran: appendCatamaran, rib: appendRib })[kind](m, length, beam);
+  else ({ barge: appendBarge, motorboat: appendMotorboat, liner: appendLiner, coaster: appendCoaster, ferry: appendFerry, catamaran: appendCatamaran, rib: appendRib, harbourFerry: appendHarbourFerry })[kind](m, length, beam);
   return m;
 }
 
 /** How rusty and dented each kind is, 0 to 1. */
-const WEAR: Record<ShipKind, number> = { barge: 1, cruiser: 0.25, motorboat: 0, liner: 0.12, coaster: 0.15, ferry: 0.25, catamaran: 0, rib: 0 };
+const WEAR: Record<ShipKind, number> = { barge: 1, cruiser: 0.25, motorboat: 0, liner: 0.12, coaster: 0.15, ferry: 0.25, catamaran: 0, rib: 0, harbourFerry: 0.1 };
 
 /** Ships at anchor or at a pier: length and beam. */
-const MOORED: Record<MooredShip['kind'], { length: number; beam: number }> = { liner: FJORD_TYPES.liner, coaster: FJORD_TYPES.coaster, ferry: FJORD_TYPES.ferry, catamaran: FJORD_TYPES.catamaran, rib: FJORD_TYPES.rib, motorboat: SHIP_TYPES.motorboat, explorer: { length: 262, beam: 32 } };
+const MOORED: Record<MooredShip['kind'], { length: number; beam: number }> = { liner: FJORD_TYPES.liner, coaster: FJORD_TYPES.coaster, ferry: FJORD_TYPES.ferry, catamaran: FJORD_TYPES.catamaran, rib: FJORD_TYPES.rib, harbourFerry: HARBOUR_TYPES.harbourFerry, motorboat: SHIP_TYPES.motorboat, explorer: { length: 262, beam: 32 } };
 /** The water shows moored ships' shadows and hulls up to this distance, metres. */
 const MOORED_RANGE = 900;
 
@@ -307,7 +317,7 @@ export function buildShips(route: LoadedRoute): Ships {
     group.add(mesh);
     return mesh;
   };
-  for (const kind of [...FJORD_KINDS, ...SHIP_KINDS]) {
+  for (const kind of [...NAMED_KINDS, ...SHIP_KINDS]) {
     if (!types[kind]) continue;
     const mesh = build(kind);
     mesh.visible = false;
@@ -326,7 +336,7 @@ export function buildShips(route: LoadedRoute): Ships {
     return { kind: s.kind === 'explorer' ? 'liner' : s.kind, x: s.x, z: s.z, y, dirX: Math.sin(heading), dirZ: Math.cos(heading), heading, ...MOORED[s.kind], speed: 0, waterSpeed: 0 };
   });
   const bridges = bridgeDistances(route);
-  const traffic = new Traffic(route, bridges, Math.random, types, ownSpans(route, bridges));
+  const traffic = new Traffic(route, bridges, Math.random, types, ownSpans(route, bridges), route.meta.shipMargin);
   return {
     group,
     update(dt, boat, time, way) {

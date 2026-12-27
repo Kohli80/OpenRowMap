@@ -28,13 +28,14 @@ import {
 } from '../../src/route/routeFormat.ts';
 import { checkBudget, formatMB, type AssetFile } from './lib/budget.ts';
 import { buildingKind, chooseRoof, parseMetres, storeyCount } from './lib/buildings.ts';
+import { loadAustralianHeights } from './lib/australianHeights.ts';
 import { drawGround, type GroundShape } from './lib/cityGround.ts';
 import { fetchCyclePaths, selectPaths } from './lib/cyclePaths.ts';
 import { loadTerrarium } from './lib/dem.ts';
 import { dist, makeProjection, pointInRing, type LonLat, type Vec2 } from './lib/geo.ts';
 import { chunksNear, encodeAvif } from './lib/ortho.ts';
 import { assembleRings, overpass, toPolygons, type BBox, type OsmRelation, type OsmWay } from './lib/osm.ts';
-import { cityColour, floating, makePart, movePlates, taggedHeight, type Plates } from './lib/parts.ts';
+import { afloat, cityColour, floating, makePart, movePlates, taggedHeight, type Plates } from './lib/parts.ts';
 import { resample } from './lib/path.ts';
 import { clipRing, openRing, rasterise, subdivide, triangulate, type LocalPolygon } from './lib/water.ts';
 
@@ -52,6 +53,8 @@ interface CityBridge {
   gates?: string[];
   /** Ground height for the OSM buildings on and beside the bridge. */
   ground?: number;
+  /** What runs over it, where its width and name do not tell. */
+  traffic?: Crossing['traffic'];
 }
 
 /** A side of a building's smallest rectangle: u along it, v across. */
@@ -80,31 +83,59 @@ interface CityDefinition {
   start: string;
   end: string;
   origin: LonLat;
-  margin: number;
+  margin?: number;
   cellSize: number;
-  demZoom: number;
+  demZoom?: number;
   /** The river is tidal: one fixed level for the whole route, metres above sea level. */
   waterLevel: number;
   quayTop: number;
   /** OSM relations that make up the river surface; edges they share are dropped. */
   thames: number[];
   expectedLength: [number, number];
-  startBefore: number;
-  endAfter: number;
+  startBefore?: number;
+  endAfter?: number;
   /** In rowing order. The path runs through the middle of every bridge. */
   bridges: CityBridge[];
   /** Extra path points after a bridge. */
-  waypoints: Record<string, Array<[number, number]>>;
+  waypoints?: Record<string, Array<[number, number]>>;
+  /**
+   * The whole path as points on the local plane, metres, for a harbour, where it does not follow a river from bridge to
+   * bridge. `startBefore`, `endAfter` and `waypoints` are not used then.
+   */
+  course?: Array<[x: number, z: number]>;
+  /** Edges of the ground on the local plane, instead of `margin` around the path. */
+  ground?: { minX: number; maxX: number; minZ: number; maxZ: number };
+  /** Terrain model: elevation tiles (default), or the laser scans of Geoscience Australia. */
+  dem?: 'tiles' | 'australia';
+  /** Terrain this near to the water is levelled to the quay, metres; less where rock stands at the shore. */
+  shoreBand?: number;
+  /** Draws the mapped piers with their deck at this height above sea level; buildings over the water stand on them. */
+  pierTop?: number;
+  /** Wall colours of plain houses, instead of London's. */
+  palette?: string[];
+  /** Whole buildings that a model of the app replaces. */
+  models?: RouteMeta['models'];
+  /** Compass direction of the sun, for places where it does not stand in the south. */
+  sunAzimuth?: number;
+  vehicles?: RouteMeta['vehicles'];
+  moored?: RouteMeta['moored'];
+  attribution?: string[];
+  /** What the checks at the end expect, where it differs from London. */
+  expected?: { parts?: number; highest?: number; clear?: number };
   /** Look of whole buildings; 'windows' only makes sure that a building is drawn in detail. */
   surfaces: { gothic: string[]; plain: string[]; classic: string[]; palace?: string[]; strata?: string[]; windows?: string[] };
   /** Ground height for buildings that do not stand on the terrain. */
   grounds: Record<string, number>;
   /** OSM elements to leave out. */
   drop: string[];
+  /** OSM ways of streets that are left out (build-bridges.ts). */
+  dropStreets?: string[];
   /** Tags that replace the mapped ones, by OSM element. */
   tags?: Record<string, Record<string, string>>;
   /** Tags that replace those of all parts of a building, by the building. */
   partTags?: Record<string, Record<string, string>>;
+  /** Draw buildings tagged as a roof as one on posts instead of a closed block. */
+  canopies?: boolean;
   /** Mapped colours that are far from the real ones, and what to use instead. */
   colours?: Record<string, string>;
   /** Domes, turrets, chimneys and roofs that are not mapped. */
@@ -120,6 +151,7 @@ interface CityDefinition {
   /** Water colours, deep and shallow. */
   waterColors?: [number, number];
   ships?: RouteMeta['ships'];
+  shipMargin?: number;
 }
 
 const ATTRIBUTION = [
@@ -127,6 +159,8 @@ const ATTRIBUTION = [
   'Elevation: © Environment Agency copyright and/or database right 2015. All rights reserved. (Open Government Licence v3.0), via Terrain Tiles on AWS (Mapzen)',
 ];
 const CHUNK_SIZE = 1280;
+/** Roofs on posts are drawn as such up to this distance from the path, m. */
+const CANOPY_RANGE = 200;
 const CORRIDOR = 1500;
 /** Buildings at least this high are kept anywhere on the map, for the skyline. */
 const SKYLINE_HEIGHT = 55;
@@ -227,11 +261,11 @@ async function main(): Promise<void> {
     const passage = ends.length > 2 && b.style !== 'ribbon' ? spans.reduce((m, t) => (Math.abs(t - centre) < Math.abs(m - centre) ? t : m)) : centre;
     return { ...b, length, at, along, pierAt, w0: best[0], w1: best[1], middle: at(passage) };
   });
-  const guides: Vec2[] = [];
-  for (const b of bridges) {
+  const guides: Vec2[] = (def.course ?? []).map(([x, z]) => ({ x, z }));
+  for (const b of def.course ? [] : bridges) {
     // The columns stand beside Blackfriars Bridge; its middle is close enough.
     if (b.style !== 'columns') guides.push(b.middle);
-    guides.push(...(def.waypoints[b.name] ?? []).map(local));
+    guides.push(...(def.waypoints?.[b.name] ?? []).map(local));
   }
   const beyond = (b: (typeof bridges)[number], metres: number, towards: Vec2): Vec2 => {
     const u = b.at(1);
@@ -240,31 +274,40 @@ async function main(): Promise<void> {
     if ((towards.x - b.middle.x) * n.x + (towards.z - b.middle.z) * n.z < 0) n = { x: -n.x, z: -n.z };
     return { x: b.middle.x - n.x * metres, z: b.middle.z - n.z * metres };
   };
-  guides.unshift(beyond(bridges[0], def.startBefore, guides[1]));
-  guides.push(beyond(bridges[bridges.length - 1], def.endAfter, guides[guides.length - 2]));
+  const [startBefore, endAfter] = [def.startBefore ?? 0, def.endAfter ?? 0];
+  if (!def.course) {
+    guides.unshift(beyond(bridges[0], startBefore, guides[1]));
+    guides.push(beyond(bridges[bridges.length - 1], endAfter, guides[guides.length - 2]));
+  }
   const { samples, spacing } = resample(spline(guides), 5);
   const length = samples[samples.length - 1].d;
   const coarse = samples.filter((_, i) => i % 5 === 0);
+  // A given course crosses each bridge where it likes.
+  if (def.course) for (const b of bridges) b.middle = samples.reduce((m, s) => (dist(s, b.at(b.along(s))) < dist(m, b.at(b.along(m))) && b.along(s) > 0 && b.along(s) < b.length ? s : m));
   const distanceToPath = (p: Vec2) => coarse.reduce((m, s) => Math.min(m, dist(s, p)), Infinity);
 
   // 3. Terrain grid.
   const snap = (v: number, f: (n: number) => number) => f(v / def.cellSize) * def.cellSize;
-  const minX = snap(Math.min(...samples.map((s) => s.x)) - def.margin, Math.floor);
-  const maxX = snap(Math.max(...samples.map((s) => s.x)) + def.margin, Math.ceil);
-  const minZ = snap(Math.min(...samples.map((s) => s.z)) - def.margin, Math.floor);
-  const maxZ = snap(Math.max(...samples.map((s) => s.z)) + def.margin, Math.ceil);
+  const margin = def.margin ?? 0;
+  const minX = def.ground?.minX ?? snap(Math.min(...samples.map((s) => s.x)) - margin, Math.floor);
+  const maxX = def.ground?.maxX ?? snap(Math.max(...samples.map((s) => s.x)) + margin, Math.ceil);
+  const minZ = def.ground?.minZ ?? snap(Math.min(...samples.map((s) => s.z)) - margin, Math.floor);
+  const maxZ = def.ground?.maxZ ?? snap(Math.max(...samples.map((s) => s.z)) + margin, Math.ceil);
   const grid = { width: Math.round((maxX - minX) / def.cellSize) + 1, height: Math.round((maxZ - minZ) / def.cellSize) + 1, minX, minZ, cellSize: def.cellSize };
   const nw = proj.toLonLat({ x: minX, z: minZ });
   const se = proj.toLonLat({ x: maxX, z: maxZ });
   const mapBox: BBox = [se.lat, nw.lon, nw.lat, se.lon].map((v) => round(v, 4)) as BBox;
-  const dem = await loadTerrarium(join(cache, 'dem'), def.demZoom, { west: nw.lon, north: nw.lat, east: se.lon, south: se.lat });
+  const bounds = { west: nw.lon, north: nw.lat, east: se.lon, south: se.lat };
+  const dem = def.dem === 'australia' ? await loadAustralianHeights(join(cache, 'dem'), bounds) : await loadTerrarium(join(cache, 'dem'), def.demZoom ?? 14, bounds);
+  // The laser scans also show pits of building sites, deep below the sea.
+  const lowest = def.dem === 'australia' ? def.quayTop - 0.2 : def.waterLevel + 0.5;
   const rect = { minX, minZ, maxX, maxZ };
   const clipped = river
     .map((p) => ({ outer: clipRing(p.outer, rect), holes: p.holes.map((h) => clipRing(h, rect)).filter((h) => h.length >= 3) }))
     .filter((p) => p.outer.length >= 3);
   const wet = rasterise(clipped.flatMap((p) => [p.outer, ...p.holes]), grid);
   const heights = new Float32Array(grid.width * grid.height);
-  const band = Math.round(SHORE_BAND / def.cellSize);
+  const band = Math.round((def.shoreBand ?? SHORE_BAND) / def.cellSize);
   for (let r = 0; r < grid.height; r++) {
     for (let c = 0; c < grid.width; c++) {
       const i = r * grid.width + c;
@@ -272,7 +315,7 @@ async function main(): Promise<void> {
         heights[i] = def.waterLevel - RIVERBED;
         continue;
       }
-      let h = Math.max(dem.height(proj.toLonLat({ x: minX + c * def.cellSize, z: minZ + r * def.cellSize })), def.waterLevel + 0.5);
+      let h = Math.max(dem.height(proj.toLonLat({ x: minX + c * def.cellSize, z: minZ + r * def.cellSize })), lowest);
       let near = false;
       for (let dr = -band; dr <= band && !near; dr++) {
         for (let dc = -band; dc <= band && !near; dc++) near = wet[(r + dr) * grid.width + c + dc] === 1 && c + dc >= 0 && c + dc < grid.width;
@@ -340,7 +383,7 @@ async function main(): Promise<void> {
       const t = (middle.x - o.x) * (e.x - o.x) + (middle.z - o.z) * (e.z - o.z);
       if (t > -25 && t < b.length + 25 && dist(middle, b.at(t)) < b.width / 2 + 20) return b.ground;
     }
-    if (inRiver(middle)) return def.waterLevel + 0.4;
+    if (inRiver(middle)) return def.pierTop ?? def.waterLevel + 0.4;
     const hs = s.rings[0].map(terrainAt).filter((h) => h > def.waterLevel);
     return hs.length ? Math.min(...hs) : def.quayTop;
   };
@@ -350,14 +393,41 @@ async function main(): Promise<void> {
   };
   const outParts: BuildingPart[] = [];
   const outBuildings: Building[] = [];
+  const piersOut: Vec2[][] = [];
+  if (def.pierTop !== undefined) {
+    const top = def.pierTop;
+    const mapped = await overpass(osm, `[out:json][timeout:180];(way["man_made"="pier"](${nearBox.join(',')});relation["man_made"="pier"](${nearBox.join(',')}););out body geom;`);
+    (mapped as Element[]).filter((e) => !def.drop.includes(`${e.type === 'way' ? 'w' : 'r'}${e.id}`)).forEach((e, i) => {
+      // Overlapping decks lie a little below each other, or they would flicker.
+      const part = (rings: Vec2[][], down: number) => {
+        if (!rings[0].some(inRiver) || !rings[0].every((p) => p.x > minX && p.x < maxX && p.z > minZ && p.z < maxZ)) return;
+        const p = makePart({ height: '1', 'building:colour': '#8d8577', 'roof:colour': '#a39a89', window: 'no' }, rings, { parent: {}, ground: top - 1 - down, footing: def.waterLevel - RIVERBED, look: 'plain' });
+        if (p) outParts.push(p), piersOut.push(rings[0]);
+      };
+      if (e.type === 'way' && (e.nodes[0] !== e.nodes[e.nodes.length - 1] || e.tags?.area === 'no')) {
+        const half = (parseMetres(e.tags?.width) ?? 3) / 2;
+        const line = e.geometry.map(proj.toLocal);
+        line.slice(1).forEach((b, k) => {
+          const a = line[k];
+          const l = dist(a, b);
+          if (l < 0.5) return;
+          const [vx, vz] = [(-(b.z - a.z) / l) * half, ((b.x - a.x) / l) * half];
+          part([[{ x: a.x + vx, z: a.z + vz }, { x: b.x + vx, z: b.z + vz }, { x: b.x - vx, z: b.z - vz }, { x: a.x - vx, z: a.z - vz }]], 0.12 + 0.03 * ((i + k) % 4));
+        });
+      } else for (const p of toPolygons([e], inside)) part([p.outer, ...p.holes].map((r) => clean(openRing(r.map(proj.toLocal)))), 0.03 * (i % 4));
+    });
+    console.log(`  ${piersOut.length} pieces of piers`);
+  }
   const roofs: GroundShape[] = [];
+  const palette = def.palette?.map((c) => parseInt(c.slice(1), 16)) ?? PALETTE;
   let modelled = 0;
   for (const b of outlines) {
     const own = partsOf.get(b) ?? [];
     // Things in the river stand on its bed.
-    const footing = inRiver(centroid(b.rings[0])) ? def.waterLevel - RIVERBED : undefined;
+    const onPier = piersOut.some((p) => pointInRing(centroid(b.rings[0]), p));
+    const footing = inRiver(centroid(b.rings[0])) && !onPier ? def.waterLevel - RIVERBED : undefined;
     const ground = groundOf(b);
-    if (inRiver(centroid(b.rings[0])) && own.length === 0 && def.grounds[b.osm] === undefined) {
+    if (inRiver(centroid(b.rings[0])) && own.length === 0 && def.grounds[b.osm] === undefined && (def.pierTop === undefined || afloat(b.tags))) {
       if (keep(b, 0)) outParts.push(...floating(b.tags, b.rings, def.waterLevel));
       continue;
     }
@@ -375,6 +445,10 @@ async function main(): Promise<void> {
     // The outline itself: a detailed part for towers, glass and tagged roofs, else a plain house.
     const area = ringArea(flat(b.rings[0]));
     const height = taggedHeight(b.tags) ?? guessHeight(b, area);
+    if (def.canopies && b.tags.building === 'roof' && distanceToPath(b.rings[0][0]) < CANOPY_RANGE) {
+      outParts.push(...canopy(b, ground, Math.max(4, height)));
+      continue;
+    }
     const material = b.tags['building:material'];
     const office = ['office', 'commercial'].includes(b.tags.building);
     if (height >= 40 || material === 'glass' || inRiver(centroid(b.rings[0])) || detailed(b.osm)) {
@@ -393,7 +467,7 @@ async function main(): Promise<void> {
       levels: storeyCount(b.tags, choice.height - choice.roofHeight),
       roof: choice.roof,
       roofHeight: round(choice.roofHeight, 1),
-      color: cityColour(b.tags['building:colour']) ?? (material === 'brick' ? 0x887269 : PALETTE[Math.floor(hash(b.id) * PALETTE.length)]),
+      color: cityColour(b.tags['building:colour']) ?? (material === 'brick' ? 0x887269 : palette[Math.floor(hash(b.id) * palette.length)]),
       rings: b.rings.map((r) => new Float32Array(r.flatMap((p) => [round(p.x, 2), round(p.z, 2)]))),
     });
     roofs.push({ rings: b.rings, color: choice.roof === 'flat' ? ['#8d8b86', '#7b7a78', '#a19d94', '#6e7276'][Math.floor(hash(b.id, 1) * 4)] : ['#5b6066', '#6b5a50', '#7d5747'][Math.floor(hash(b.id, 2) * 3)], layer: 9 });
@@ -614,14 +688,19 @@ async function main(): Promise<void> {
     ...(signs.length ? { signs } : {}),
     ...(def.waterColors ? { waterColors: def.waterColors } : {}),
     ...(def.ships ? { ships: def.ships } : {}),
-    attribution: ATTRIBUTION,
+    ...(def.shipMargin ? { shipMargin: def.shipMargin } : {}),
+    ...(def.moored ? { moored: def.moored } : {}),
+    ...(def.models ? { models: def.models } : {}),
+    ...(def.vehicles ? { vehicles: def.vehicles } : {}),
+    ...(def.sunAzimuth !== undefined ? { sunAzimuth: def.sunAzimuth } : {}),
+    attribution: def.attribution ?? ATTRIBUTION,
   };
   writeFileSync(join(outDir, 'route.json'), JSON.stringify(meta, null, 2) + '\n');
   await buildBridges(def.id);
 
   // 9. Checks.
   const obstacles = outlines.filter((b) => !(b.osm in def.grounds) && inRiver(centroid(b.rings[0])));
-  const closest = obstacles.reduce((m, b) => Math.min(m, ...b.rings[0].map(distanceToPath)), Infinity);
+  const closest = [...obstacles.map((b) => b.rings[0]), ...piersOut].reduce((m, r) => Math.min(m, ...r.map(distanceToPath)), Infinity);
   for (const b of obstacles) {
     const d = Math.min(...b.rings[0].map(distanceToPath));
     if (d < 40) console.log(`    in the river ${d.toFixed(0)} m from the path: ${b.osm} ${b.tags.name ?? b.tags.building}`);
@@ -632,14 +711,14 @@ async function main(): Promise<void> {
   const last = bridges.length - 1;
   const checks: Array<[string, boolean, string]> = [
     ['route length', length >= def.expectedLength[0] && length <= def.expectedLength[1], `${(length / 1000).toFixed(2)} km`],
-    ['starts before bridge 1', Math.abs(bridgeAt[0] - def.startBefore) < 8, `${bridgeAt[0].toFixed(0)} m`],
-    ['ends after last bridge', Math.abs(length - bridgeAt[last] - def.endAfter) < 8, `${(length - bridgeAt[last]).toFixed(0)} m`],
+    ['starts before bridge 1', def.course ? bridgeAt[0] > 0 : Math.abs(bridgeAt[0] - startBefore) < 8, `${bridgeAt[0].toFixed(0)} m`],
+    ['ends after last bridge', def.course ? length > bridgeAt[last] : Math.abs(length - bridgeAt[last] - endAfter) < 8, `${(length - bridgeAt[last]).toFixed(0)} m`],
     ['bridges in order', bridgeAt.every((d, i) => i === 0 || d > bridgeAt[i - 1] - 1), `${bridges.length} bridges`],
     ['path on water', samples.every(inRiver), `${samples.filter(inRiver).length} of ${samples.length} samples`],
-    ['clear of moored things', closest > 30, `${closest.toFixed(0)} m to the nearest pier or ship`],
-    ['landmarks modelled', outParts.length > 3000, `${outParts.length} parts`],
+    ['clear of moored things', closest > (def.expected?.clear ?? 30), `${closest.toFixed(0)} m to the nearest pier or ship`],
+    ['landmarks modelled', outParts.length > (def.expected?.parts ?? 3000), `${outParts.length} parts`],
     ['trees', trees.length > 1000, `${trees.length}`],
-    ['heights plausible', minH > -5 && maxH < 80, `${minH.toFixed(1)} .. ${maxH.toFixed(1)} m`],
+    ['heights plausible', minH > -5 && maxH < (def.expected?.highest ?? 80), `${minH.toFixed(1)} .. ${maxH.toFixed(1)} m`],
     ['startup size', budget.startupOk, formatMB(budget.startup)],
     ['total size', budget.totalOk, formatMB(budget.total)],
   ];
@@ -655,6 +734,31 @@ const centroid = (r: Vec2[]): Vec2 => ({ x: r.reduce((s, p) => s + p.x, 0) / r.l
 /** Drops repeated points. */
 function clean(r: Vec2[]): Vec2[] {
   return r.filter((p, i) => dist(p, r[(i + 1) % r.length]) > 0.02);
+}
+
+/** A roof on posts, open at the sides, such as those of ferry wharves. */
+function canopy(b: Shape, ground: number, height: number): BuildingPart[] {
+  const context = { parent: {}, ground, look: 'plain' as const };
+  const white = { 'building:colour': '#dcdcd8', 'roof:colour': '#e4e4e0', window: 'no' };
+  const ring = b.rings[0];
+  const c = { x: ring.reduce((s, p) => s + p.x, 0) / ring.length, z: ring.reduce((s, p) => s + p.z, 0) / ring.length };
+  const posts: Vec2[] = [];
+  ring.forEach((p, i) => {
+    const q = ring[(i + 1) % ring.length];
+    const n = Math.max(1, Math.ceil(dist(p, q) / 9));
+    for (let k = 0; k < n; k++) {
+      const [x, z] = [p.x + ((q.x - p.x) * k) / n, p.z + ((q.z - p.z) * k) / n];
+      // A little inside the edge of the roof.
+      const l = Math.hypot(c.x - x, c.z - z) || 1;
+      const at = { x: x + ((c.x - x) / l) * 1.2, z: z + ((c.z - z) / l) * 1.2 };
+      if (pointInRing(at, ring) && posts.every((o) => dist(o, at) > 4)) posts.push(at);
+    }
+  });
+  const square = ({ x, z }: Vec2): Vec2[] => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) => ({ x: x + u * 0.18, z: z + v * 0.18 }));
+  return [
+    makePart({ height: String(height), min_height: String(height - 0.5), ...white }, b.rings, context),
+    ...posts.map((p) => makePart({ height: String(height - 0.4), ...white }, [square(p)], context)),
+  ].filter((p) => p !== undefined);
 }
 
 /** Height of a building without height or levels: sheds stay low, blocks get the four to six storeys usual here. */

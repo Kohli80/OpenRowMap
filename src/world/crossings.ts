@@ -9,6 +9,7 @@ import { appendBuilding, emptyArrays } from './buildings';
 import { fineDetail } from './fineDetail';
 import { Mesher, type Vec3 } from './mesher';
 import { SURFACE, addSurfaces } from './surfaces';
+import { SYDNEY_STYLES, appendSydneyBridge } from './sydneyBridges';
 
 const isCity = (c: Crossing) => (CITY_BRIDGE_STYLES as readonly (string | undefined)[]).includes(c.style);
 
@@ -342,7 +343,7 @@ export function buildCrossings(route: LoadedRoute, groundAt: (x: number, z: numb
   const details: Mesher[] = [];
   for (const c of route.crossings) {
     const city = isCity(c);
-    if (city) appendCityBridge(cities, c);
+    if (city) (SYDNEY_STYLES.includes(c.style) ? appendSydneyBridge : appendCityBridge)(cities, c);
     if (c.style === 'columns') continue;
     const detail = new Mesher();
     details.push(detail);

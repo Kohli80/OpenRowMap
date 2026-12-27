@@ -78,14 +78,22 @@ export interface RouteMeta {
   moored?: MooredShip[];
   /** Colours of the deep and the shallow water, replacing the defaults. */
   waterColors?: [deep: number, shallow: number];
-  /** Lanes of the ships, replacing the defaults; null leaves a kind out. The last five kinds sail only where they are named. */
-  ships?: Partial<Record<'barge' | 'cruiser' | 'motorboat' | 'liner' | 'coaster' | 'ferry' | 'catamaran' | 'rib', { lane: number; bridgeLane: number; dir?: 1 | -1; low?: boolean } | null>>;
+  /** Lanes of the ships, replacing the defaults; null leaves a kind out. The last six kinds sail only where they are named. */
+  ships?: Partial<Record<'barge' | 'cruiser' | 'motorboat' | 'liner' | 'coaster' | 'ferry' | 'catamaran' | 'rib' | 'harbourFerry', { lane: number; bridgeLane: number; dir?: 1 | -1; low?: boolean } | null>>;
+  /** Ships turn back this far before the end of the route, metres, instead of the usual 450. */
+  shipMargin?: number;
   /** Cycle paths near the river as lines of [x, z] points; absent if the route has none. */
   cyclePaths?: { file: string; count: number };
   /** Streets along both banks (add-riverside-streets); absent if the route has none. */
   streets?: { file: string; count: number };
   /** Trees and shrubs from laser scan data, one file per chunk (add-realistic-vegetation V5); absent if the route has none. */
   trees?: TreesMeta;
+  /** Buildings with a model of their own, which the parts do not contain. */
+  models?: Array<'operaHouse'>;
+  /** City traffic on the left; 'left' without the red buses and black cabs of London. */
+  vehicles?: 'left';
+  /** Compass direction of the sun, degrees, for places south of the equator; default SUN_AZIMUTH_DEG. */
+  sunAzimuth?: number;
   attribution: string[];
 }
 
@@ -99,7 +107,7 @@ export interface Fall {
 
 export interface MooredShip {
   /** 'explorer' is a second cruise ship in other colours. */
-  kind: 'liner' | 'explorer' | 'coaster' | 'ferry' | 'catamaran' | 'rib' | 'motorboat';
+  kind: 'liner' | 'explorer' | 'coaster' | 'ferry' | 'catamaran' | 'rib' | 'motorboat' | 'harbourFerry';
   x: number;
   z: number;
   /** Compass direction of the bow. */
@@ -480,7 +488,7 @@ export interface Crossing {
 /** Styles for the hand-written landmark list. */
 export const BRIDGE_STYLES = ['girder', 'arch', 'cableStayed', 'suspension', 'weir'] as const;
 /** Styles of city routes (add-london-test-route), see cityBridges.ts; they need the parameters of the city build. */
-export const CITY_BRIDGE_STYLES = ['deckArch', 'beam', 'truss', 'ribbon', 'bascule', 'columns'] as const;
+export const CITY_BRIDGE_STYLES = ['deckArch', 'beam', 'truss', 'ribbon', 'bascule', 'columns', 'harbourArch', 'swing'] as const;
 export type BridgeStyle = (typeof BRIDGE_STYLES)[number] | (typeof CITY_BRIDGE_STYLES)[number];
 
 export const LANDMARK_KINDS = ['church', 'lentos', 'aec', 'bruckner', 'rathaus', 'stone', 'bands'] as const;

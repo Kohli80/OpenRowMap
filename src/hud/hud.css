@@ -393,6 +393,16 @@
   display: flex;
   flex-direction: column;
 }
+.hud-board .place {
+  font-size: max(15px, 19 * var(--s));
+  line-height: 1.2;
+  font-weight: 700;
+  color: var(--petrol);
+}
+.hud-board header .place,
+.hud-board .chosen .place {
+  color: #fff;
+}
 .hud-board .title {
   margin-bottom: 2px;
   font-size: calc(25 * var(--s));
