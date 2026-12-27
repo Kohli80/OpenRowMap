@@ -123,7 +123,49 @@
   outline-offset: 3px;
 }
 
+/* Left what the next stroke changes, right what the ride has come to; pulse and power each in a corner above. */
+.hud-values {
+  position: absolute;
+  bottom: calc(max(24 * var(--u), 18px));
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: calc(20 * var(--u)) calc(44 * var(--u));
+}
+.hud-values.left {
+  left: calc(max(36 * var(--u), var(--safe-left) + 16px));
+  justify-items: start;
+}
+.hud-values.right {
+  right: calc(max(36 * var(--u), var(--safe-right) + 16px));
+  justify-items: end;
+}
+.hud-value {
+  display: flex;
+  flex-direction: column;
+  gap: calc(4 * var(--u));
+}
+.left .hud-value {
+  align-items: flex-start;
+}
+.right .hud-value {
+  align-items: flex-end;
+}
+/* A row of its own. */
+.hud-value[data-metric='heartRate'],
+.hud-value[data-metric='power'] {
+  grid-column: 1 / -1;
+}
+.hud-value .number {
+  display: flex;
+  align-items: center;
+  gap: calc(8 * var(--u));
+}
+.hud-value svg {
+  height: calc(44 * var(--u));
+  fill: currentColor;
+}
 .hud-value .value {
+  font-size: calc(72 * var(--u));
   line-height: 0.9;
   font-weight: 700;
   white-space: nowrap;
@@ -133,65 +175,13 @@
   font-weight: 600;
   white-space: nowrap;
 }
-.hud-main {
-  position: absolute;
-  left: calc(max(36 * var(--u), var(--safe-left) + 16px));
-  bottom: calc(max(30 * var(--u), 20px));
-}
-/* Exactly as wide as the pace: power at its left edge, pulse at its right edge, one alone at the left. */
-.hud-effort {
-  width: 0;
-  min-width: 100%;
-  display: flex;
-  justify-content: space-between;
-  margin-bottom: calc(22 * var(--u));
-}
-.hud-effort .hud-value {
-  display: flex;
-  align-items: baseline;
-  gap: calc(6 * var(--u));
-}
-.hud-effort .value {
-  font-size: calc(52 * var(--u));
-}
-.hud-effort svg {
-  height: calc(32 * var(--u));
-  fill: currentColor;
-}
-.hud-value[data-metric='pace'] {
-  display: flex;
-  align-items: baseline;
-  gap: calc(12 * var(--u));
-}
+/* As wide as 0:00, so that nothing moves when the boat comes to rest. */
 .hud-value[data-metric='pace'] .value {
-  font-size: calc(144 * var(--u));
-  /* As wide as 0:00, so that nothing moves when the boat comes to rest. */
   min-width: 1.9em;
-  line-height: 0.78;
 }
-/* The large dashes of a boat at rest. */
+/* The dashes of a boat at rest. */
 .hud-value[data-metric='pace'] .value.none {
   opacity: 0.4;
-}
-.hud-value[data-metric='pace'] .unit {
-  font-size: max(17px, 27 * var(--u));
-}
-.hud-more {
-  position: absolute;
-  right: calc(max(36 * var(--u), var(--safe-right) + 16px));
-  bottom: calc(max(24 * var(--u), 18px));
-  display: flex;
-  align-items: flex-end;
-  gap: calc(44 * var(--u));
-}
-.hud-more .hud-value {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: calc(4 * var(--u));
-}
-.hud-more .value {
-  font-size: calc(64 * var(--u));
 }
 
 /* A sight's name: no plate, so that little of the landscape is covered. */

@@ -247,26 +247,25 @@ export class Hud {
     this.pauseButton.setAttribute('aria-label', 'Pause');
     this.pauseButton.append(svg('svg', { viewBox: '0 0 22 24', 'aria-hidden': 'true' }, svg('path', { d: 'M5 2V22M17 2V22' })));
 
-    const value = (key: ValueKey, unit: string) => {
+    const value = (key: ValueKey, unit: string, icon?: SVGElement) => {
       const box = el('div', 'hud-value');
       box.dataset.metric = key;
-      box.append(this.values[key], el('span', 'unit', unit));
+      const number = el('span', 'number');
+      if (icon) number.append(icon);
+      number.append(this.values[key]);
+      box.append(number, el('span', 'unit', unit));
       return box;
     };
-    const more = el('div', 'hud-more');
-    more.append(value('strokeRate', 'Schläge/min'), value('distance', 'Meter'), value('time', 'Zeit'));
-
-    this.power = value('power', 'Watt');
-    this.power.prepend(svg('svg', { viewBox: '0 0 16 24', 'aria-hidden': 'true' }, svg('path', { d: 'M10 0L0 14H7L5 24L16 9H9Z' })));
-    this.heartRate = value('heartRate', 'Puls');
-    this.heartRate.prepend(svg('svg', { viewBox: '0 0 24 22', 'aria-hidden': 'true' }, svg('path', { d: 'M12 21C5 15 1 11.5 1 6.9C1 3.5 3.6 1 6.8 1C9 1 11 2.2 12 4C13 2.2 15 1 17.2 1C20.4 1 23 3.5 23 6.9C23 11.5 19 15 12 21Z' })));
+    const icon = (viewBox: string, d: string) => svg('svg', { viewBox, 'aria-hidden': 'true' }, svg('path', { d }));
+    this.heartRate = value('heartRate', 'Puls', icon('0 0 24 22', 'M12 21C5 15 1 11.5 1 6.9C1 3.5 3.6 1 6.8 1C9 1 11 2.2 12 4C13 2.2 15 1 17.2 1C20.4 1 23 3.5 23 6.9C23 11.5 19 15 12 21Z'));
+    this.power = value('power', 'Watt', icon('0 0 16 24', 'M10 0L0 14H7L5 24L16 9H9Z'));
     this.power.hidden = this.heartRate.hidden = true;
-    const effort = el('div', 'hud-effort');
-    effort.append(this.power, this.heartRate);
-    const main = el('div', 'hud-main');
-    main.append(effort, value('pace', '/500 m'));
+    const left = el('div', 'hud-values left');
+    left.append(this.heartRate, value('pace', '/500 m'), value('strokeRate', 'Schläge/min'));
+    const right = el('div', 'hud-values right');
+    right.append(this.power, value('distance', 'Meter'), value('time', 'Zeit'));
 
-    this.live.append(this.sight.element, this.where, this.pauseButton, main, more);
+    this.live.append(this.sight.element, this.where, this.pauseButton, left, right);
     this.live.hidden = true;
     this.overlay.hidden = true;
     root.append(this.live, this.attribution, this.overlay);

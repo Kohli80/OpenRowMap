@@ -6,7 +6,8 @@ Many rowing machines send watts, and the pulse when a strap is worn. The app rea
 
 ## What Changes
 
-- Power and pulse stand above the pace: power at its left edge, pulse at its right edge, one alone at the left. The pace is a little smaller.
+- All values have one size and form, the unit below the figure. Bottom left pace and stroke rate, bottom right distance and time.
+- The pulse stands above the pace, the power above the time, each with an icon and in a corner of its own.
 - Each appears only once the machine has sent a value above zero. A lost pulse becomes a dash.
 - The finish shows the averages, also after a ride in several parts.
 

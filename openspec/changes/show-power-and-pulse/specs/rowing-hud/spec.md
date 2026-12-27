@@ -2,12 +2,12 @@
 
 ### Requirement: Power and pulse
 
-The HUD SHALL show power in watts and the pulse above the pace, each only when the rowing machine sends it.
+The HUD SHALL show power in watts above the time and the pulse above the pace, each only when the rowing machine sends it.
 
 #### Scenario: Only one of the two
 
 - **WHEN** the machine sends watts but no pulse
-- **THEN** the watts stand at the left edge of the pace, and nothing stands for the pulse
+- **THEN** the watts stand above the time, nothing stands for the pulse, and no other value moves
 
 #### Scenario: Pulse lost
 
