@@ -2,7 +2,7 @@ import earcut from 'earcut';
 import * as THREE from 'three';
 import type { Steps } from '../breathe';
 import type { LoadedRoute } from '../route/route';
-import { minAreaRect } from '../route/footprint';
+import { minAreaRect, ringArea, type Rect } from '../route/footprint';
 import { BUILDING_KINDS, type Building } from '../route/routeFormat';
 import { createFacadeMaterial } from './facade';
 import { fineDetail } from './fineDetail';
@@ -204,10 +204,32 @@ function pushFace(positions: number[], normals: number[], indices: number[], pts
   }
 }
 
+/** True where the outline leaves so much of its rectangle open that one looks up into the roof there. */
+export function roofStandsOut(b: Building, r: Rect): boolean {
+  return 4 * r.halfLength * r.halfWidth - ringArea(b.rings[0]) > 1;
+}
+
+/** Plaster under a roof that stands out over wings and corners of the walls; it closes the attic from below. */
+function appendCeiling(b: Building, r: Rect, y: number, halfLength: number, halfWidth: number, color: THREE.Color, out: BuildingArrays): void {
+  const f = facadeOf(b);
+  const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) => [u * halfLength, v * halfWidth]);
+  pushFace(out.wallPositions, [], out.wallIndices, corners.map(([u, v]) => [r.cx + u * r.ux - v * r.uz, y, r.cz + u * r.uz + v * r.ux]), [0, -1, 0]);
+  for (const [u, v] of corners) {
+    // The facade shader takes the direction along the wall from the normal, so it must not be exactly upright.
+    out.wallNormals.push(-r.uz * 0.05, -0.9987, r.ux * 0.05);
+    out.wallColors.push(color.r, color.g, color.b);
+    // A short wall above the eaves: no windows.
+    out.wallFacade.push(f.storey, f.kindSeed, 1, f.wallHeight);
+    out.wallCorner.push(0, 0);
+    out.wallUV.push(u + halfLength, f.wallHeight + 1 + v + halfWidth);
+  }
+}
+
 /**
  * Gabled or hipped roof over the footprint's minimum-area rectangle (D3). The slopes reach the
  * eave height at the rectangle's long sides and run on past them by the overhang; the ridge
- * lies along the long side at the building top. Gable ends get triangular walls.
+ * lies along the long side at the building top. Gable ends get triangular walls. The underside of the
+ * overhang is in roofDetails.ts, as it shows only from nearby.
  */
 export function appendPitchedRoof(b: Building, color: THREE.Color, out: BuildingArrays): void {
   const r = minAreaRect(b.rings[0]);
@@ -239,6 +261,7 @@ export function appendPitchedRoof(b: Building, color: THREE.Color, out: Building
       }
       out.wallUV.push(0, eave - f.ground, 2 * hw, eave - f.ground, hw, b.top - f.ground);
     }
+    if (roofStandsOut(b, r)) appendCeiling(b, r, eave, r.halfLength, hw, color, out);
     return;
   }
   // Hipped: the ridge is shorter by the half width at each end; hips at 45° in plan.
@@ -247,6 +270,7 @@ export function appendPitchedRoof(b: Building, color: THREE.Color, out: Building
     pushFace(pos, nor, idx, [P(-ol, low, s * ow), P(ol, low, s * ow), P(ridge, b.top, 0), P(-ridge, b.top, 0)], across(s));
     pushFace(pos, nor, idx, [P(s * ol, low, -ow), P(s * ol, low, ow), P(s * ridge, b.top, 0)], along(s));
   }
+  if (roofStandsOut(b, r)) appendCeiling(b, r, low, ol, ow, color, out);
 }
 
 /** Roofs get parapets, chimneys and dormers up to this distance from the rowing path, metres. */

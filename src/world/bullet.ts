@@ -13,6 +13,8 @@ const ROW = 8.3;
 const WELL_EVERY = 3;
 /** Shares of the height where the dark collar begins and ends. */
 const COLLAR = [0.8, 0.88];
+/** Distance of the middle of the frame from the panes, metres; closer it would flicker from the river. */
+const PROUD = 0.4;
 const CLEAR = new THREE.Color(0x9fb4b6);
 const DARK = new THREE.Color(0x22282c);
 const FRAME = new THREE.Color(0xd3dad8);
@@ -90,8 +92,8 @@ export function appendBullet(b: Bullet, glass: Mesher, plain: Mesher): void {
       // Strip i lies between two neighbouring diagonals; the other diagonals cut it into triangles.
       pane([[i, k], [i + 1, k], [i, k + 1]], dark ? DARK : CLEAR);
       if (!last) pane([[i + 1, k], [i + 1, k + 1], [i, k + 1]], dark ? DARK : CLEAR);
-      plain.beam(at(i, k, 0.1), at(i, k + 1, 0.1), 0.55, FRAME);
-      plain.beam(at(i + 1, k, 0.1), at(i, k + 1, 0.1), 0.55, FRAME);
+      plain.beam(at(i, k, PROUD), at(i, k + 1, PROUD), 0.55, FRAME, last);
+      plain.beam(at(i + 1, k, PROUD), at(i, k + 1, PROUD), 0.55, FRAME, last);
     }
   }
 }

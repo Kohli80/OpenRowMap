@@ -34,7 +34,7 @@ import { loadTerrarium } from './lib/dem.ts';
 import { dist, makeProjection, pointInRing, type LonLat, type Vec2 } from './lib/geo.ts';
 import { chunksNear, encodeAvif } from './lib/ortho.ts';
 import { assembleRings, overpass, toPolygons, type BBox, type OsmRelation, type OsmWay } from './lib/osm.ts';
-import { cityColour, floating, makePart, taggedHeight } from './lib/parts.ts';
+import { cityColour, floating, makePart, movePlates, taggedHeight, type Plates } from './lib/parts.ts';
 import { resample } from './lib/path.ts';
 import { clipRing, openRing, rasterise, subdivide, triangulate, type LocalPolygon } from './lib/water.ts';
 
@@ -109,6 +109,8 @@ interface CityDefinition {
   colours?: Record<string, string>;
   /** Domes, turrets, chimneys and roofs that are not mapped. */
   pieces?: Array<{ on: string; parts: Piece[] }>;
+  /** Thin parts on the walls of towers that are mapped in nearly one plane and would flicker. */
+  plates?: Plates[];
   /** Clocks and letters in the middle of one side of a building or part, `y` metres above its ground. */
   signs?: Array<{ on: string; sides: Side[]; shift?: number; y: number; radius: number; kind: Sign['kind'] }>;
   /** Id ranges of OSM ways to leave out, both ends included. */
@@ -439,6 +441,7 @@ async function main(): Promise<void> {
       return { kind, x: round(r.cx + nx * out - nz * shift, 2), y: round(groundOf(b) + y, 2), z: round(r.cz + nz * out + nx * shift, 2), nx: round(nx, 5), nz: round(nz, 5), radius };
     });
   });
+  for (const plates of def.plates ?? []) movePlates(outParts, plates);
   let loose = 0;
   for (const p of orphans) {
     if (!keep(p, taggedHeight(p.tags) ?? 0)) continue;

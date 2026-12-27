@@ -116,7 +116,9 @@ function loft(from: number, to: number, stations: number, section: (t: number) =
   for (let s = 0; s < stations; s++) {
     for (let i = 0; i < k - 1; i++) {
       const a = s * k + i;
-      index.push(a, a + k, a + 1, a + 1, a + k, a + k + 1);
+      // Both halves of a section are cut the same way, so that the normals along the middle are even.
+      if (i < (k - 1) / 2) index.push(a, a + k, a + 1, a + 1, a + k, a + k + 1);
+      else index.push(a, a + k, a + k + 1, a, a + k + 1, a + 1);
     }
   }
   const g = new THREE.BufferGeometry();
@@ -156,7 +158,7 @@ function hullGeometry(): THREE.BufferGeometry {
   // Cockpit: floor and a raised edge all around.
   const length = COCKPIT[1] - COCKPIT[0];
   const middle = (COCKPIT[0] + COCKPIT[1]) / 2;
-  parts.push(tinted(new THREE.PlaneGeometry(HULL_HALF_WIDTH * 1.5, length).rotateX(-Math.PI / 2).translate(0, 0.05, middle), COLORS.inside));
+  parts.push(tinted(loft(c0, c1, 8, (t) => [[0.018 - halfWidth(t), 0.05], [halfWidth(t) - 0.018, 0.05]]), COLORS.inside));
   for (const s of [1, -1]) {
     // Sides that follow the hull and are highest beside the rower.
     const rise = (t: number) => 0.02 + 0.075 * Math.sin((Math.PI * (t - c0)) / (c1 - c0)) ** 0.6;
@@ -168,7 +170,12 @@ function hullGeometry(): THREE.BufferGeometry {
     parts.push(tinted(loft(c0, c1, 20, board), COLORS.deck));
     parts.push(tinted(new THREE.BoxGeometry(0.02, 0.02, length * 0.75).translate(s * 0.09, 0.16, middle + 0.12), COLORS.metal));
   }
-  for (const z of COCKPIT) parts.push(tinted(new THREE.BoxGeometry(halfWidth(z / (HULL_LENGTH / 2)) * 2, 0.1, 0.012).translate(0, GUNWALE - 0.02, z), COLORS.deck));
+  // Its ends reach from the floor up to the crown of the decks.
+  for (const [z, t] of [[COCKPIT[0], c0], [COCKPIT[1], c1]]) {
+    const low = halfWidth(t) - 0.018;
+    const wall = new THREE.Shape([[-low, 0.05], ...deck(t), [low, 0.05]].map(([x, y]) => new THREE.Vector2(x, y)));
+    parts.push(tinted(new THREE.ShapeGeometry(wall).translate(0, 0, z), COLORS.deck));
+  }
   // Splash guard behind the rower's back: a low V that throws waves off the deck.
   for (const s of [1, -1]) parts.push(tinted(new THREE.BoxGeometry(0.012, 0.09, 0.42).rotateY(-s * 0.42).translate(s * 0.085, GUNWALE + 0.09, COCKPIT[1] + 0.2), COLORS.deck));
   // Foot plate and shoes, tilted like the rower's feet.

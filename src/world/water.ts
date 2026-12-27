@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { LoadedRoute } from '../route/route';
-import { RIPPLE_COUNT, type RippleSource } from './ripples';
+import { RIPPLE_COUNT, RIPPLE_LIFE, SPLASH_LIFE, type RippleSource } from './ripples';
 import { HORIZON_COLOR, SUN_COLOR, SUN_DIRECTION, ZENITH_COLOR } from './atmosphere';
 import { shadeUniforms } from './shade';
 import type { ReflectionSettings } from './quality';
@@ -84,6 +84,7 @@ const fragmentShader = /* glsl */ `
   uniform float boatSway;   // metres ahead of its mean place within the stroke
   uniform float wakeWaveSpeed; // boatSpeed averaged over some strokes, for the length of the wake waves
   uniform vec2 flowOffset;  // how far the water has flowed, metres
+  uniform float boatTrail; // how much foam the boat still draws along, 0 to 1; fades slowly when it stops
   uniform vec4 ripples[RIPPLES];      // centre x, z, age, strength
   uniform vec4 rippleShapes[RIPPLES]; // shaft x, z, seed, 0 for a splash (catch), 1 for a puddle (finish), 2 for a drip
   uniform int rippleCount;
@@ -148,12 +149,13 @@ const fragmentShader = /* glsl */ `
 
   // Share of the water covered by foam, in the pattern of floating bubbles; amount 0 to 1. Pattern repeats after size metres.
   float foamCover(vec2 at, float amount, float size, float pixel) {
-    if (amount < 0.02) return 0.0;
+    if (amount < 0.004) return 0.0;
     float lod = log2(max(pixel * 256.0 / size, 1.0));
     float need = 1.0 - textureLod(foamMap, at / size, lod).r;
     // Far away the pattern averages to a half: there the amount itself is right.
     float soft = 0.1 + 0.12 * lod;
-    return smoothstep(-soft, soft, amount - need);
+    // The last bubbles grow pale instead of going all at once.
+    return smoothstep(-soft, soft, amount - need) * smoothstep(0.0, 0.14, amount);
   }
 
   // Rings of rain drops: in every cell one after the other, each at a new place. Returns their slope.
@@ -262,7 +264,7 @@ const fragmentShader = /* glsl */ `
       float u = BOAT_BOW - dot(rel, dir); // metres behind the bow
       float across = dot(rel, perp);
       float power = smoothstep(0.3, 2.0, boatSpeed);
-      if (u > 0.0 && power > 0.0) {
+      if (u > 0.0 && max(power, boatTrail) > 0.01) {
         // Two tables of nearby speeds, each scaled to the present one.
         float step = clamp(log(wakeWaveSpeed / SCULL_SLOWEST) / LOG_STEP, 0.0, float(SCULL_SPEEDS - 1));
         int low = min(int(step), SCULL_SPEEDS - 2);
@@ -276,23 +278,23 @@ const fragmentShader = /* glsl */ `
         float us = u - 8.2;
         if (us > -0.3 && abs(across) < 2.5) {
           float w = 0.012 + 0.009 * max(us, 0.0);
-          float lane = exp(-across * across / w) * exp(-max(us, 0.0) / 25.0) * smoothstep(-0.3, 0.3, us) * power;
+          float lane = exp(-across * across / w) * exp(-max(us, 0.0) / 25.0) * smoothstep(-0.3, 0.3, us) * boatTrail;
           slick = 0.75 * lane;
           made += (noised(q * 4.0 + 7.0).yz * 0.03 + noised(q * 9.0).yz * 0.02) * lane;
-          foam += 0.55 * foamCover(q, 0.2 * lane * (0.4 + noised(q * 0.8).x) * exp(-max(us, 0.0) / 3.0), 0.7, pixel);
+          foam += 0.55 * foamCover(q, 0.28 * lane * (0.4 + noised(q * 0.8).x) * exp(-max(us, 0.0) / 16.0), 0.7, pixel);
         }
       }
       // Rings and puddles of the oars, only near the boat.
       for (int i = 0; i < RIPPLES; i++) {
-        if (i >= rippleCount || boatDist2 > 35.0 * 35.0) break;
+        if (i >= rippleCount || boatDist2 > 45.0 * 45.0) break;
         vec4 rp = ripples[i];
         vec4 sh = rippleShapes[i];
         float age = rp.z;
-        float strength = rp.w;
+        float strength = rp.w * (1.0 - smoothstep(33.0, 45.0, sqrt(boatDist2)));
         vec2 d = p - rp.xy;
         // Drips are the same rings on a smaller scale: lengths by 1/3, times by the root of it.
         float drip = sh.w > 1.5 ? 1.0 : 0.0;
-        float reach = drip > 0.5 ? 0.35 + 0.65 * age : 1.0 + 1.1 * age;
+        float reach = drip > 0.5 ? 0.35 + 0.65 * age : age < RING_TIME ? 1.0 + 1.1 * age : 2.6; // later only foam is left
         if (dot(d, d) > reach * reach) continue;
         float puddle = sh.w - 2.0 * drip;
         // The blade leaves a line, not a point.
@@ -315,7 +317,8 @@ const fragmentShader = /* glsl */ `
         float r2 = dot(dl, dl);
         if (drip < 0.5 && r2 < 6.0 * spread) {
           float core = exp(-r2 / spread);
-          float fresh = exp(-age / mix(0.7, 2.6, puddle));
+          // Foam thins out over many seconds and is gone before its source is.
+          float fresh = exp(-age / mix(2.2, 5.0, puddle)) * (1.0 - smoothstep(0.55, 1.0, age / mix(SPLASH_LIFE, RIPPLE_LIFE, puddle)));
           vec2 seedAt = sh.zz * vec2(13.0, 29.0);
           vec2 swirled = d;
           if (puddle > 0.5) {
@@ -364,6 +367,7 @@ const fragmentShader = /* glsl */ `
       vec2 dir = ships[i].zw;
       vec2 perp = vec2(-dir.y, dir.x);
       float u = 0.5 * shape.x - dot(sr, dir); // metres behind the bow
+      float ending = 1.0 - smoothstep(0.6, 1.0, length(sr) / reach);
       if (u < -1.0) continue;
       float v = dot(sr, perp);
       float av = abs(v);
@@ -385,12 +389,13 @@ const fragmentShader = /* glsl */ `
         // The turbulent wake widens ever more slowly and stays smooth and pale long after the foam is gone.
         float half_ = 0.42 * shape.y * pow(1.0 + us / shape.y, 0.25);
         float across = av / half_;
-        float band = (1.0 - smoothstep(0.65, 1.15, across + 0.35 * (ragged - 0.5))) * power;
-        float along = us / (6.0 * shape.y);
+        float band = (1.0 - smoothstep(0.65, 1.15, across + 0.35 * (ragged - 0.5))) * power * ending;
+        // Foam lasts for a time, so fast boats draw it out longer.
+        float along = us / max(6.0 * shape.y, 6.0 * shape.z);
         slick = max(slick, 0.8 * band * exp(-0.25 * along));
         aerated = max(aerated, band * exp(-0.8 * along));
         // Two strands of foam along the borders last longest.
-        white += band * (0.65 * exp(-1.6 * along) + 0.35 * exp(-0.5 * along) * smoothstep(0.35, 0.85, across));
+        white += band * (0.65 * exp(-1.0 * along) + 0.4 * exp(-0.35 * along) * smoothstep(0.35, 0.85, across));
         made += (noised(q * 0.9).yz * 0.05 + noised(q * 2.6).yz * 0.04) * (band * exp(-0.7 * along));
       }
       white *= 0.65 + 0.7 * ragged;
@@ -547,6 +552,7 @@ export function buildWater(route: LoadedRoute, reflectionSettings: ReflectionSet
         boat: { value: new THREE.Vector4(0, 0, 0, 1) },
         boatSpeed: { value: 0 },
         wakeWaveSpeed: { value: 4.5 },
+        boatTrail: { value: 0 },
         boatSway: { value: 0 },
         flowOffset: { value: new THREE.Vector2() },
         ripples: { value: [] },
@@ -569,7 +575,7 @@ export function buildWater(route: LoadedRoute, reflectionSettings: ReflectionSet
       TABLES: TABLE_COUNT, RINGS: RING_TABLE, TABLE_W: TABLE_WIDTH, SCULL_SPEEDS, WAKE_SPREAD, SCULL_SLOWEST,
       LOG_STEP: Math.log(SPEED_STEP), RING_RADIUS: RING_RADIUS.toFixed(1), RING_TIME: RING_TIME.toFixed(1),
       BEND: '0.5', OPEN_WATER: route.meta.banks?.kind === 'rock' ? '3.0' : '1.0', BOAT_BOW: '4.1', SCULL_WAVES: '3.0', SHIP_WAVES: '0.65',
-      NOISE_SIZE, RIPPLES: RIPPLE_COUNT, SHIPS: SHIP_COUNT, SHORE_TINT: SHORE_TINT.toFixed(1), SHORE_CALM: SHORE_CALM.toFixed(1),
+      NOISE_SIZE, RIPPLES: RIPPLE_COUNT, SPLASH_LIFE: SPLASH_LIFE.toFixed(1), RIPPLE_LIFE: RIPPLE_LIFE.toFixed(1), SHIPS: SHIP_COUNT, SHORE_TINT: SHORE_TINT.toFixed(1), SHORE_CALM: SHORE_CALM.toFixed(1),
     },
     vertexShader,
     fragmentShader,
@@ -630,7 +636,8 @@ export function buildWater(route: LoadedRoute, reflectionSettings: ReflectionSet
     setShips(list) {
       // The nearest ones, measured from the side.
       const boat = material.uniforms.boat.value as THREE.Vector4;
-      const away = (s: ShipPose) => Math.hypot(s.x - boat.x, s.z - boat.y) - s.length / 2;
+      // Moored ships give way: else the foam of a passing one would vanish at once.
+      const away = (s: ShipPose) => Math.hypot(s.x - boat.x, s.z - boat.y) - s.length / 2 - (s.waterSpeed > 0 ? 200 : 0);
       const near = list.length > SHIP_COUNT ? [...list].sort((a, b) => away(a) - away(b)) : list;
       const n = Math.min(near.length, SHIP_COUNT);
       for (let i = 0; i < n; i++) {
@@ -666,6 +673,8 @@ export function buildWater(route: LoadedRoute, reflectionSettings: ReflectionSet
       const dt = Math.min(0.1, Math.max(0, time - lastTime));
       lastTime = time;
       const u = material.uniforms;
+      const moving = THREE.MathUtils.smoothstep(u.boatSpeed.value, 0.3, 2);
+      u.boatTrail.value += (moving - u.boatTrail.value) * (1 - Math.exp(-dt / (moving > u.boatTrail.value ? 0.6 : 5)));
       if (u.boatSpeed.value > 1) u.wakeWaveSpeed.value += (u.boatSpeed.value - u.wakeWaveSpeed.value) * (1 - Math.exp(-dt / 8));
 
       material.uniforms.useReflection.value = reflection ? 1 : 0;

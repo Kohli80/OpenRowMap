@@ -320,7 +320,8 @@ export function buildShips(route: LoadedRoute): Ships {
     const y = route.path.poseAt(route.path.length).y;
     mesh.position.set(s.x, y, s.z);
     mesh.rotation.y = heading;
-    mesh.updateMatrixWorld();
+    // Copies of a moored ship come with its fixed matrix, so work it out here.
+    mesh.updateMatrix();
     mesh.matrixAutoUpdate = false;
     return { kind: s.kind === 'explorer' ? 'liner' : s.kind, x: s.x, z: s.z, y, dirX: Math.sin(heading), dirZ: Math.cos(heading), heading, ...MOORED[s.kind], speed: 0, waterSpeed: 0 };
   });

@@ -114,6 +114,8 @@ export interface WorldOptions {
   reversed?: boolean;
   /** Debug: fixed camera at the boat position plus (x, y, z), looking at the boat plus (tx, ty, tz). */
   view?: [number, number, number, number, number, number];
+  /** Double tap or double click on the picture. */
+  onDoubleTap?(): void;
 }
 
 export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute, options: WorldOptions): Promise<World> {
@@ -309,7 +311,7 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
   await Promise.all([surfaces, treePictures]);
 
   const chase = new ChaseCamera(camera, terrain.heightAt);
-  if (!options.view) attachCameraControls(canvas, chase);
+  if (!options.view) attachCameraControls(canvas, chase, options.onDoubleTap);
   const strokes = new StrokeAnimator();
 
   /** Pixels that a menu covers at the left edge: where the picture is on its way to, and now. */

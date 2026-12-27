@@ -23,6 +23,7 @@ The plan lives in the OpenSpec change [`add-danube-rowing-mvp`](openspec/changes
 | `npm run build:bridges -- <id>` | Renew bridge heights, roads beyond the bridges and streets of a route |
 | `npm run build:roads -- <id>` | Smooth the heights of the roads again and fit the ground to them |
 | `npm test` | Run unit tests once (Vitest) |
+| `npm run check:models -- "<name>"` | Look for holes, loose parts and flicker in the 3D models and write pictures of them ([more](#check-of-the-3d-models)) |
 | `npm run test:watch` | Run unit tests in watch mode |
 
 [CLAUDE.md](CLAUDE.md) describes how to run all tests quickly on Windows, how to serve the built app and how to check it in a browser without a window.
@@ -206,10 +207,36 @@ So that a new route is right and fast from the beginning:
 3. **`npm run build:seen -- <id>`** as the last step, and again after every change to path, ground, water or buildings. It takes half a minute (London) to seven minutes (fjord). Without `seen.bin` the route works but draws much ground and many houses for nothing; `test/optimised.test.ts` fails when it is missing or out of date.
 4. **Register** the route in `src/route/routes.ts`, its course in `src/route/courses.ts` and its sights in `src/world/sights.ts`.
 5. **Mountains or city?** `banks.kind` in `route.json` decides: `rock` draws the 10 m ground further out, looks 16 km far and never cuts the view short in mist; `quay` opens the ground along the walls.
-6. **Models of your own** (sights, ships): merge them into few meshes with one material, put small parts on their own with `fineDetail`, let nothing hang below the ground or inside other bodies, and leave out faces that nobody can see. Corners of equal faces are shared.
+6. **Models of your own** (sights, ships): merge them into few meshes with one material, put small parts on their own with `fineDetail`, let nothing hang below the ground or inside other bodies, and leave out faces that nobody can see. Corners of equal faces are shared. **Every new or changed model goes through the check of the next section.**
 7. **Check** with `?debug=1&quality=medium` at several places, both ways. The three routes need on average, for all passes together, 490,000 (fjord), 620,000 (London) and 640,000 (Linz) triangles in 160 to 220 draw calls. A route far above that has something that is drawn without being seen. Look for holes in the ground with the camera moved as far aside and up as it goes, and compare rain, mist and the mirror in the water.
 
 What brought how much, measured on a laptop at medium (graphics card time of a frame, before to after): London 11.0 to 8.3 ms, Linz 8.4 to 6.1 ms, fjord 9.9 to 6.2 ms (at high 15.4 to 10.0 ms). The mirror holds about half as many triangles as the main picture, so what is left out counts there again.
+
+### Check of the 3D models
+
+Ships, buildings, bridges and vehicles are made in code, from faces that show from one side only. A missing or turned face is a hole one looks through. So every model is checked by itself, as part of `npm test` (`test/models/`), and a faulty one fails the test:
+
+| Finding | Meaning |
+|---|---|
+| `hole` | From some side one looks at the back of a face: something is open, or a face is turned the wrong way. |
+| `loose` | A part touches nothing that stands on the ground or in the water: it hangs in the air. |
+| `flicker` | Two colours lie so close behind each other that they flicker at the distance of the boat. |
+| `broken` | A corner is not a number, or the light falls on the wrong side of a face. |
+
+Only what the rower can see counts: each model has the closest distance from which it is seen, and is looked at from 12 sides at 5 heights (in the test 6 sides).
+
+For a **new model**:
+
+1. Add it to `tools/check-models/catalogue.ts` with its ground and its closest distance. This cannot be forgotten: `test/models/catalogue.test.ts` fails for every function that draws with a `Mesher` and is not reached from there.
+2. Run `npm run check:models -- "<name>"`. It lists the findings with their place and writes a sheet with eight views to `node_modules/.cache/models` (`--out=<folder>` for another place): holes are magenta, loose parts cyan, flickering faces yellow.
+3. Correct the cause, until it says `sound`, and **look at the sheet**: the check does not know whether a mast stands in the right place or a window beside its wall.
+4. `tools/check-models/accepted.ts` is for findings that nobody can see, each with its reason. It is not for faults that are hard to correct.
+
+What usually goes wrong: a tower, funnel or box without lid or floor; panes and portholes set at a fixed distance from the middle although the hull narrows; masts that end above the roof; a sloping roof without an underside, seen from the river; strips and clocks less than a few centimetres in front of a wall far away. The gap two faces need grows with the square of the distance: 1 mm at 30 m, 10 cm at 300 m (`depthStep`).
+
+Faults that come from the map are corrected in `tools/build-route/routes/<id>.city.json`: `tags` for heights (a roof that floats above a tower mapped too low), `plates` for thin parts that lie in nearly one plane (the clocks of Big Ben).
+
+Not checked: ground, trees, people, animals and quay walls. Every building of London named in `src/world/sights.ts` is checked. Of the other houses and building parts from the map only some of every shape are checked.
 
 ### Using the app
 
@@ -218,7 +245,7 @@ All menus are a white board at the left edge; the river stays in sight beside it
 - **Start screen:** all routes with the course of their river (all drawn to the same scale), length and usual time (at 2:10 /500 m). The chosen route has the button **Diese Strecke rudern**. Choosing another one loads the page again with it, and the device remembers it. The start screen comes at once and the route loads behind it, in small pieces, so that the page answers taps meanwhile (`src/breathe.ts`).
 - **Umgekehrt fahren** turns the chosen route round, for example Ottensheim to Linz, on the Danube then with the current. The direction is remembered for each route. Only the boat goes the other way: ships keep their directions, and distance counts from the other end (`backwards` in `src/route/route.ts`).
 - **Second menu:** light (**Morgen**, **Mittag**, **Abend**), weather (**Klar**, **Nebel**, **Regen**), the switch **Namen im Bild zeigen**, then **Rudergerät verbinden** (Web Bluetooth) or **Simulation starten**. All choices are remembered. With another light only colours, haze and brightness change; the sun direction stays, because the shadows in the orthophoto fit only that one.
-- **While rowing:** pace /500 m in large figures, stroke rate, distance and time at the bottom; at the top left the river with the boat on it, the way still to go and the next bridge from 1 km on. Starting a ride switches to fullscreen and landscape and keeps the screen awake, where the browser allows it.
+- **While rowing:** pace /500 m in large figures, stroke rate, distance and time at the bottom; at the top left the river with the boat on it, the way still to go and the next bridge from 1 km on. Starting a ride switches to fullscreen and landscape and keeps the screen awake, where the browser allows it. The screen also stays on in fullscreen without a ride (`src/tabletMode.ts`).
 - **Names in the picture:** sights are named one at a time for 6 seconds, each once in a ride, in white without a plate, with a thin line to the place (`src/world/sights.ts` lists them with the stretch on which they can be seen, for each direction; `src/hud/sightName.ts` finds the place for the name).
 - **Pause:** the button at the top right stops distance and time. On a rowing machine the next stroke goes on, in the simulation the button **Weiterrudern**.
 - **Lost connection:** the ride stands still and the board offers **Neu verbinden**.
@@ -256,7 +283,7 @@ Under **Protokoll** the second menu offers **Automatisch** or one of these. None
 
 With `?debug=1` the panel **Bluetooth-Diagnose** shows the way to the connection: browser, picker, radio link (3 tries), services and characteristics with their rights, protocols tried, commands sent, the first packets in hex with the values read from them, and at which step it failed with a hint. **Kopieren** puts everything on the clipboard, with the end of the attempt before. If the device speaks no known protocol or sends no rowing data, the diagnosis listens to all its characteristics. The browser shows only services the app has asked for, so a service that is missing there may still exist.
 
-If the browser cannot use Bluetooth (no Web Bluetooth, not HTTPS/localhost, Bluetooth off), the connect button is disabled with an explanation, and the simulation is still available.
+If the browser cannot use Bluetooth (no Web Bluetooth, not HTTPS/localhost, Bluetooth off), a window says so when the app starts, once per visit: what is missing on this browser and system, what to do about it, and the system requirements (`src/rower/platform.ts`, `src/hud/bluetoothDialog.ts`). Whether Bluetooth works is tested, not guessed from the name of the browser; the name only chooses the words. In the second menu the connect button is then disabled, with a link to the same window. The simulation is still available.
 
 Camera, with the mouse or on a touch screen:
 
@@ -264,7 +291,7 @@ Camera, with the mouse or on a touch screen:
 |---|---|
 | Drag, one finger | Turns the view around the boat and moves it up or down; it stays there while the boat goes on |
 | Mouse wheel, two fingers | Nearer or further away |
-| Double click, double tap | Back to the usual place behind the boat |
+| Double click, double tap | Back to the usual place behind the boat, and in or out of fullscreen |
 
 The way back of the browser (button or gesture on a tablet) leads from a ride, the second menu, the finish or the sources to the start screen, and only from there away from the page (`src/backButton.ts`). In fullscreen the first step back may only leave fullscreen.
 

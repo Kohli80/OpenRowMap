@@ -56,6 +56,8 @@ export interface ConnectOptions {
   bluetooth: BluetoothSupport | undefined;
   onBack(): void;
   onBluetooth(): void;
+  /** Tells what a connection takes; offered where there can be none. */
+  onRequirements?(): void;
   onSimulation(): void;
   /** Connect with a picker that shows every Bluetooth device; the button appears only when given. */
   onAllDevices?(): void;
@@ -429,6 +431,11 @@ export class Hud {
       const p = el('p', 'warn', BLUETOOTH_PROBLEM[o.bluetooth.reason]);
       p.dataset.notice = 'unsupported';
       actions.append(p);
+      if (o.onRequirements) {
+        const more = button('Systemvoraussetzungen', o.onRequirements, 'link');
+        more.dataset.action = 'requirements';
+        actions.append(more);
+      }
     }
     const bt = button('Rudergerät verbinden', o.onBluetooth, 'primary');
     bt.dataset.action = 'bluetooth';

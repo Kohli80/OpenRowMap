@@ -283,7 +283,9 @@
   gap: calc(12 * var(--s));
 }
 .hud-board .primary,
-.hud-board .secondary {
+.hud-dialog .primary,
+.hud-board .secondary,
+.hud-dialog .secondary {
   box-sizing: border-box;
   min-height: max(46px, 58 * var(--s));
   padding: 4px 16px;
@@ -295,7 +297,8 @@
   line-height: 1.1;
   font-weight: 700;
 }
-.hud-board .secondary {
+.hud-board .secondary,
+.hud-dialog .secondary {
   border-color: currentColor;
   background: transparent;
   color: var(--petrol);
@@ -617,4 +620,78 @@
   .hud-board .knob::before {
     transition: none;
   }
+}
+
+/* ---- Window in front of everything: no Bluetooth here ---- */
+
+.hud-dialog {
+  box-sizing: border-box;
+  width: min(calc(100vw - 32px), calc(600 * var(--s)));
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+  padding: calc(32 * var(--s));
+  border: 0;
+  border-radius: 4px;
+  background: var(--board);
+  color: var(--ink);
+  font-size: max(16px, 20 * var(--s));
+  line-height: 1.35;
+  pointer-events: auto;
+}
+.hud-dialog::backdrop {
+  background: rgba(6, 28, 33, 0.72);
+}
+.hud-dialog h2,
+.hud-dialog h3,
+.hud-dialog p,
+.hud-dialog dl {
+  margin: 0;
+}
+.hud-dialog h2 {
+  font-size: max(24px, 34 * var(--s));
+  line-height: 1.1;
+  font-weight: 700;
+  color: var(--petrol);
+}
+.hud-dialog h2:focus {
+  outline: none;
+}
+.hud-dialog h3 {
+  margin-top: calc(24 * var(--s));
+  font-size: max(18px, 22 * var(--s));
+  font-weight: 700;
+}
+.hud-dialog p {
+  margin-top: calc(12 * var(--s));
+}
+.hud-dialog .lead {
+  font-weight: 600;
+}
+.hud-dialog .note {
+  color: var(--muted);
+}
+.hud-dialog .warn {
+  color: var(--warn);
+  font-weight: 600;
+}
+.hud-dialog .warn:empty {
+  display: none;
+}
+.hud-dialog dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: calc(6 * var(--s)) calc(20 * var(--s));
+  margin-top: calc(8 * var(--s));
+}
+.hud-dialog dt {
+  font-weight: 700;
+}
+.hud-dialog dd {
+  margin: 0;
+}
+.hud-dialog .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(12 * var(--s));
+  margin-top: calc(24 * var(--s));
 }

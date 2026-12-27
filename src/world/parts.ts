@@ -7,6 +7,7 @@ import { PART_SURFACES, type BuildingPart, type PartSurface } from '../route/rou
 import { buildBelfast, isBelfast } from './belfast';
 import { appendBullet, findBullets } from './bullet';
 import { addWallGrid } from './facade';
+import { hiddenIn, type Hidden } from './hiddenParts';
 import { findLofts, loftQuads, orient, roundedNormals, type Loft } from './loft';
 import { Mesher, type Ring, type Vec3 } from './mesher';
 import { SHADE_LAYER } from './shade';
@@ -88,8 +89,10 @@ function winged(rings: Ring[]): boolean {
   return area < WINGED * 4 * r.halfLength * r.halfWidth;
 }
 
-/** Appends one part. `walls` takes the walls, `plain` the roof and the underside. */
-export function appendPart(p: BuildingPart, walls: Mesher, plain: Mesher): void {
+/** Appends one part. `walls` takes the walls, `plain` the roof and the underside; `hidden`: what others cover. */
+export function appendPart(part: BuildingPart, walls: Mesher, plain: Mesher, hidden?: Hidden): void {
+  if (hidden?.twice) return;
+  const p = hidden?.lift ? { ...part, top: part.top + hidden.lift } : part;
   const rings = p.rings.map(toRing);
   const outer = rings[0];
   const wall = new THREE.Color(p.wallColor);
@@ -140,6 +143,13 @@ export function appendPart(p: BuildingPart, walls: Mesher, plain: Mesher): void 
   rings.forEach((input, ri) => {
     const round = ri === 0 && input.length >= ROUND_POINTS;
     const ring = round ? orient(input) : input;
+    /** Stretches of the wall along an edge that start at different heights. */
+    const pieces = (i: number): Array<{ to: number; start: number }> => {
+      if (!hidden) return [{ to: 1, start: p.bottom }];
+      if (ring === input) return hidden.walls[ri][i];
+      const back = hidden.walls[ri][(2 * ring.length - 2 - i) % ring.length];
+      return back.map((_, k) => ({ to: k === back.length - 1 ? 1 : 1 - back[back.length - 2 - k].to, start: back[back.length - 1 - k].start }));
+    };
     const flip = clockwise(ring) === (ri === 0);
     // Round walls: shaded without edges, with the pattern running around them.
     const rounded = round
@@ -154,11 +164,12 @@ export function appendPart(p: BuildingPart, walls: Mesher, plain: Mesher): void 
       const [ax, az] = ring[i];
       const [bx, bz] = ring[(i + 1) % ring.length];
       const len = Math.hypot(bx - ax, bz - az);
-      const start = run;
+      const before = run;
       run += len;
       if (len < 1e-3) continue;
       const out: Vec3 = flip ? [(bz - az) / len, 0, -(bx - ax) / len] : [-(bz - az) / len, 0, (bx - ax) / len];
-      const cuts = [0, 1];
+      const along = pieces(i);
+      const cuts = [0, ...along.map((q) => q.to)];
       if (profile && profile.length > 2) {
         const da = ax * nx + az * nz;
         const db = bx * nx + bz * nz;
@@ -166,20 +177,22 @@ export function appendPart(p: BuildingPart, walls: Mesher, plain: Mesher): void 
           const t = (d - da) / (db - da || 1e-9);
           if (t > 1e-4 && t < 1 - 1e-4) cuts.push(t);
         }
-        cuts.sort((a, b) => a - b);
       }
+      cuts.sort((a, b) => a - b);
       for (let k = 1; k < cuts.length; k++) {
         const P = (t: number): [number, number] => [ax + (bx - ax) * t, az + (bz - az) * t];
         const [x0, z0] = P(cuts[k - 1]);
         const [x1, z1] = P(cuts[k]);
         const [h0, h1] = [heightAt(x0, z0), heightAt(x1, z1)];
-        if (Math.max(h0, h1) - p.bottom < 0.02) continue;
-        const pts: Vec3[] = [[x0, p.bottom, z0], [x1, p.bottom, z1]];
-        if (h1 > p.bottom + 1e-3) pts.push([x1, h1, z1]);
-        if (h0 > p.bottom + 1e-3) pts.push([x0, h0, z0]);
+        const { start } = along.find((q) => q.to >= cuts[k] - 1e-9)!;
+        if (Math.max(h0, h1) - start < 0.002) continue;
+        const from = Math.min(h0, h1) < start ? p.bottom : start;
+        const pts: Vec3[] = [[x0, from, z0], [x1, from, z1]];
+        if (h1 > from + 1e-3) pts.push([x1, h1, z1]);
+        if (h0 > from + 1e-3) pts.push([x0, h0, z0]);
         if (pts.length < 3) continue;
         const share = (q: Vec3) => Math.hypot(q[0] - ax, q[2] - az) / len;
-        const grid = pts.map((q): [number, number] => [rounded ? start + share(q) * len : -out[2] * q[0] + out[0] * q[2], q[1] - foot]);
+        const grid = pts.map((q): [number, number] => [rounded ? before + share(q) * len : -out[2] * q[0] + out[0] * q[2], q[1] - foot]);
         walls.face(pts, out, wall, rounded && pts.map((q) => rounded[i][share(q) < 0.5 ? 0 : 1]), grid);
       }
     }
@@ -196,9 +209,10 @@ export function appendPart(p: BuildingPart, walls: Mesher, plain: Mesher): void 
   const skirt = (f0: number, y0: number, f1: number, y1: number) => {
     const a = scaled(f0);
     const b = scaled(f1);
+    const side = clockwise(outer) ? 1 : -1;
     for (let i = 0; i < a.length; i++) {
       const j = (i + 1) % a.length;
-      const facing: Vec3 = [(a[i][0] + a[j][0]) / 2 - cx, 0.2 + Math.hypot(a[i][0] - cx, a[i][1] - cz) * 0.2, (a[i][1] + a[j][1]) / 2 - cz];
+      const facing: Vec3 = [side * (a[j][1] - a[i][1]), 0, -side * (a[j][0] - a[i][0])];
       const pts: Vec3[] = [[a[i][0], y0, a[i][1]], [a[j][0], y0, a[j][1]]];
       if (f1 < 1e-3) pts.push([cx, y1, cz]);
       else pts.push([b[j][0], y1, b[j][1]], [b[i][0], y1, b[i][1]]);
@@ -249,7 +263,8 @@ export function appendPart(p: BuildingPart, walls: Mesher, plain: Mesher): void 
     const f = Math.max(p.roof === 'mansard' ? 0.8 : 0.45, 1 - (rise * 1.1) / Math.max(1, minAreaRect(p.rings[0]).halfWidth));
     skirt(1, eave, f, p.top);
     plain.cap([scaled(f)], p.top, roof);
-  } else plain.cap(rings, eave, roof);
+  } else if (!hidden?.top) plain.cap(rings, eave, roof);
+  if (hidden?.underside) plain.cap(rings, p.bottom, wall, false);
 }
 
 /** Appends a pile of slices as one smooth skin with a lid. */
@@ -300,8 +315,11 @@ export function* buildParts(route: Pick<LoadedRoute, 'parts'>): Steps<Parts> {
     appendLoft(l, tileOf(l.parts[0])[l.parts[0].surface], tileOf(l.parts[0]).plain);
     yield;
   }
-  for (const p of parts) {
-    if (!joined.has(p)) appendPart(p, tileOf(p)[p.surface], tileOf(p).plain);
+  const single = parts.filter((p) => !joined.has(p));
+  const hidden = hiddenIn(single);
+  yield;
+  for (const p of single) {
+    appendPart(p, tileOf(p)[p.surface], tileOf(p).plain, hidden(p));
     yield;
   }
   if (tower.length) {

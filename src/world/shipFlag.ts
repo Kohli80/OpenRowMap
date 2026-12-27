@@ -25,8 +25,6 @@ const BOTTOM = TOP - HIGH / Math.hypot(2.6, 0.6);
 /** Strips from the staff to the free end, and rows: two for each of the three stripes. */
 const STRIPS = 16;
 const ROWS = 6;
-/** Half the distance between the two sides of the cloth, metres. */
-const THICK = 0.008;
 
 /** The cloth at a time in seconds: points [strip][row] from the staff outwards and from the top down, in the ship's coordinates. */
 export function flagCloth(staff: FlagStaff, time: number): Point[][] {
@@ -101,7 +99,7 @@ export function buildFlag(staff: FlagStaff, material: THREE.Material): Flag {
       // Towards the front of the triangles of side 0, and the other way for side 1.
       for (const [at, s] of [[v, 1], [count + v, -1]]) {
         normal.setXYZ(at, s * n.x, s * n.y, s * n.z);
-        position.setXYZ(at, x + s * n.x * THICK, y + s * n.y * THICK, z + s * n.z * THICK);
+        position.setXYZ(at, x, y, z);
       }
     });
     position.needsUpdate = normal.needsUpdate = true;

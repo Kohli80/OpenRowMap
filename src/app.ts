@@ -5,11 +5,13 @@ import { stopWork } from './breathe';
 import { createDebugMetrics } from './hud/debugMetrics';
 import { formatKm } from './hud/format';
 import { Hud } from './hud/hud';
+import { showBluetoothDialog } from './hud/bluetoothDialog';
 import { bridgesAlong, nextBridge } from './route/bridgesAhead';
 import { backwards, loadRoute, routeDir, type LoadedRoute } from './route/route';
 import { DEFAULT_ROUTE, ROUTES, isRouteId, tripKey, type RouteId, type Trip } from './route/routes';
 import { ConnectionPanel } from './hud/connectionPanel';
 import { BleRowerSource, ConnectAbortedError, ConnectError, PickerCancelledError, checkBluetoothSupport, type BluetoothSupport } from './rower/bleRower';
+import { platformOf } from './rower/platform';
 import { PROTOCOLS, isProtocolChoice, protocolLabel, type ProtocolChoice } from './rower/protocols';
 import { MetricsStore, type RowerSource } from './rower/rowerSource';
 import { SimRowerSource, stepSimSpeed } from './rower/simRower';
@@ -36,6 +38,8 @@ const ROUTE_KEY = 'openrowmap.route';
 const BACK_KEY = 'openrowmap.back.';
 const PROTOCOL_KEY = 'openrowmap.protocol';
 const NAMES_KEY = 'openrowmap.names';
+/** For this visit: the window about missing Bluetooth was shown; choosing a route loads the page again. */
+const TOLD_KEY = 'openrowmap.bluetoothTold';
 const AUTO_HINT = 'Erkennt am Gerät, welches Protokoll es spricht';
 const LIGHT_LABELS: Record<LightMood, string> = { morning: 'Morgen', noon: 'Mittag', evening: 'Abend' };
 const WEATHER_LABELS: Record<Weather, string> = { clear: 'Klar', mist: 'Nebel', rain: 'Regen' };
@@ -84,6 +88,17 @@ function store(key: string, v: string): void {
     localStorage.setItem(key, v);
   } catch {
     // Not remembered; the choice still applies now.
+  }
+}
+
+/** Whether the window about missing Bluetooth was shown in this visit already; from now on it was. */
+function told(): boolean {
+  try {
+    const before = sessionStorage.getItem(TOLD_KEY) !== null;
+    sessionStorage.setItem(TOLD_KEY, '1');
+    return before;
+  } catch {
+    return false;
   }
 }
 
@@ -143,6 +158,8 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
     store(WEATHER_KEY, next);
   };
 
+  const tablet = new TabletMode();
+
   // The check can take a while; the menu shows before and comes again with the result.
   let bluetooth: BluetoothSupport | undefined;
   let connectMessage: string | undefined;
@@ -150,7 +167,21 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
   void bluetoothCheck.then((support) => {
     bluetooth = support;
     if (screen === 'connect') showConnect(connectMessage);
+    if (support.ok || !inMenu() || told()) return;
+    showRequirements();
   });
+  const showRequirements = () => {
+    if (!bluetooth || bluetooth.ok) return;
+    showBluetoothDialog(hudRoot, {
+      problem: bluetooth,
+      platform: platformOf(navigator),
+      onCheck: async () => {
+        bluetooth = await checkBluetoothSupport();
+        if (screen === 'connect') showConnect(connectMessage);
+        return bluetooth;
+      },
+    });
+  };
   /** The way back of the browser: from a ride, the second menu or the sources to the start screen. */
   const backButton = new BackButton(() => backToStart());
   /** The two menus before a ride, the sources, or the ride itself. */
@@ -228,6 +259,7 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
       },
       onBack: () => backToStart(),
       onBluetooth: () => connectRower(false),
+      onRequirements: showRequirements,
       onAllDevices: offerAllDevices || params.debug ? () => connectRower(true) : undefined,
       onSimulation: () => startSimulation(true),
     });
@@ -256,7 +288,7 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
     primeWorld();
     route = await loadRoute(routeId, (meta) => primeAsset(routeDir(routeId) + meta.ortho.base.file));
     const [startLight, startWeather] = [light, weather];
-    world = await createWorld(canvas, route, { dir: routeDir(routeId), quality: startQuality, mood: light, weather, reversed: back, view: params.view });
+    world = await createWorld(canvas, route, { dir: routeDir(routeId), quality: startQuality, mood: light, weather, reversed: back, view: params.view, onDoubleTap: () => void tablet.toggleFullscreen() });
     world.setInset(hud.boardWidth, true);
     hud.onBoard = (width) => world.setInset(width);
     applyMood = () => world.setMood(light, weather);
@@ -295,7 +327,6 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
 
   const metrics = new MetricsStore();
   const smoother = new DistanceSmoother();
-  const tablet = new TabletMode();
   let source: RowerSource | undefined;
   const ble = new BleRowerSource({ diagnose: params.debug });
   if (params.debug) new ConnectionPanel(debugRoot, ble.log);
@@ -317,7 +348,7 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
       if (source) clearRide(tripKey(trip), source.kind);
       hud.showLive(false);
       hud.showFinish(summary, trip, () => backToStart());
-      void tablet.exit();
+      tablet.exit();
     });
   };
 
@@ -460,7 +491,7 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
     resume = true;
     newSession();
     hud.setConnection('disconnected');
-    void tablet.exit();
+    tablet.exit();
   };
 
   /** Esc, the way back of the browser and the buttons: to the start screen (K3). */
@@ -489,6 +520,7 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
 
   const connectRower = (allDevices: boolean) => {
     silentShown = false;
+    const filled = !!document.fullscreenElement;
     // requestDevice must run first, synchronously inside the tap, to get the user gesture.
     const connecting = ble.connect({ choice: protocol, pick: true, allDevices });
     void tablet.enter();
@@ -496,8 +528,9 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
     connecting.catch((err: unknown) => {
       // The user has gone back to the start screen, or on to the simulation, in the meantime.
       if (err instanceof ConnectAbortedError || source !== ble) return;
-      void tablet.exit();
-      if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+      tablet.exit();
+      // Fullscreen that came with this attempt goes with it.
+      if (document.fullscreenElement && !filled) void document.exitFullscreen().catch(() => undefined);
       offerAllDevices = true;
       const message = err instanceof PickerCancelledError ? undefined : `Verbindung fehlgeschlagen. ${errorText(err)}${params.debug ? '' : ' Einzelheiten zeigt die App mit ?debug=1 in der Adresse.'}`;
       // On with the same choices, from the second menu.

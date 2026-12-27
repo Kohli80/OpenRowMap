@@ -119,8 +119,8 @@ function blade(v: number, y: number, plain: Mesher): void {
   }
 }
 
-/** A fin up the west side, over the roof and down the east side. */
-function fin(v: number, width: number, depth: number, plain: Mesher): void {
+/** A fin up the west side, over the roof and down the east side; `back` where it reaches past the corner of the tower. */
+function fin(v: number, width: number, depth: number, plain: Mesher, back: boolean): void {
   const { base, northX, northZ } = WALKIE_TALKIE;
   const edge = roofAt(1, v);
   const rows = 16;
@@ -139,6 +139,7 @@ function fin(v: number, width: number, depth: number, plain: Mesher): void {
     const side = (p: Vec3, s: number) => plus(p, north, (s * width) / 2);
     const out = plus([0, 0, 0], outer[i], flip);
     plain.face([side(rim[i], -1), side(rim[i], 1), side(rim[i + 1], 1), side(rim[i + 1], -1)], out, FIN);
+    if (back) plain.face([side(line[i], -1), side(line[i], 1), side(line[i + 1], 1), side(line[i + 1], -1)], [-out[0], -out[1], -out[2]], FIN);
     for (const s of [-1, 1]) plain.face([side(line[i], s), side(line[i + 1], s), side(rim[i + 1], s), side(rim[i], s)], [north[0] * s, 0, north[2] * s], FIN);
   }
 }
@@ -167,7 +168,7 @@ export function appendWalkieTalkie(glass: Mesher, plain: Mesher): void {
   // The fins at both ends are broad and frame the south and north faces.
   for (let k = 0; k < FINS; k++) {
     const end = k === 0 || k === FINS - 1;
-    fin(k / (FINS - 1), end ? 1.1 : 0.4, end ? 1.1 : 0.8, plain);
+    fin(k / (FINS - 1), end ? 1.1 : 0.4, end ? 1.1 : 0.8, plain, end);
   }
 }
 

@@ -48,20 +48,31 @@ export function halfBeam(h: Hull, t: number): number {
 /** Stations along the hull, closer together at the ends, where it curves. */
 const STATION_LIST = [0, 0.01, 0.025, 0.05, 0.08, 0.12, 0.18, 0.3, 0.5, 0.7, 0.78, 0.84, 0.88, 0.91, 0.94, 0.96, 0.975, 0.988, 0.996, 1];
 
+/** Point of the side of a hull; `up` runs from 0 at 0.6 m below the water to 1 at the deck. */
+export function hullPoint(h: Hull, side: number, t: number, up: number): Vec3 {
+  const bow = Math.max(0, (t - 1 + h.bow) / h.bow);
+  const half = halfBeam(h, t) * (1 - h.flare * bow * (1 - up) ** 1.4) * (up < 0.2 ? 0.985 : 1);
+  return [side * half, -0.6 + (h.deck(t) + 0.6) * up, (t - 0.5) * h.length - (t > 0.9 ? ((t - 0.9) / 0.1) * h.length * 0.022 * h.flare * (1 - up) : 0)];
+}
+
+/** The same by the height above the water instead of the share, `out` metres outside the hull. */
+export function hullAt(h: Hull, side: number, t: number, y: number, out = 0): Vec3 {
+  const p = hullPoint(h, side, t, (y + 0.6) / (h.deck(t) + 0.6));
+  return [p[0] + side * out, p[1], p[2]];
+}
+
+/** Which way the side of a hull faces. */
+export function hullNormal(h: Hull, side: number, t: number, up: number): Vec3 {
+  const [a, b] = [hullPoint(h, side, Math.max(0, t - 0.004), up), hullPoint(h, side, Math.min(1, t + 0.004), up)];
+  const [c, d] = [hullPoint(h, side, t, Math.max(0, up - 0.05)), hullPoint(h, side, t, Math.min(1, up + 0.05))];
+  const n = new THREE.Vector3(...b).sub(new THREE.Vector3(...a)).cross(new THREE.Vector3(...d).sub(new THREE.Vector3(...c))).normalize();
+  if (n.x * side < 0) n.negate();
+  return [n.x, n.y, n.z];
+}
+
 export function appendHull(m: Mesher, h: Hull, deckColor: THREE.Color, STATIONS: readonly number[] = STATION_LIST): void {
-  const z = (t: number, up: number) => (t - 0.5) * h.length - (t > 0.9 ? ((t - 0.9) / 0.1) * h.length * 0.022 * h.flare * (1 - up) : 0);
-  const point = (side: number, t: number, up: number): Vec3 => {
-    const bow = Math.max(0, (t - 1 + h.bow) / h.bow);
-    const half = halfBeam(h, t) * (1 - h.flare * bow * (1 - up) ** 1.4) * (up < 0.2 ? 0.985 : 1);
-    return [side * half, -0.6 + (h.deck(t) + 0.6) * up, z(t, up)];
-  };
-  const normal = (side: number, t: number, up: number): Vec3 => {
-    const [a, b] = [point(side, Math.max(0, t - 0.004), up), point(side, Math.min(1, t + 0.004), up)];
-    const [c, d] = [point(side, t, Math.max(0, up - 0.05)), point(side, t, Math.min(1, up + 0.05))];
-    const n = new THREE.Vector3(...b).sub(new THREE.Vector3(...a)).cross(new THREE.Vector3(...d).sub(new THREE.Vector3(...c))).normalize();
-    if (n.x * side < 0) n.negate();
-    return [n.x, n.y, n.z];
-  };
+  const point = (side: number, t: number, up: number) => hullPoint(h, side, t, up);
+  const normal = (side: number, t: number, up: number) => hullNormal(h, side, t, up);
   for (const side of [-1, 1]) {
     for (let i = 0; i + 1 < STATIONS.length; i++) {
       const [t0, t1] = [STATIONS[i], STATIONS[i + 1]];
@@ -110,8 +121,11 @@ export class Fitter {
   box(z: number, length: number, width: number, y0: number, y1: number, color: THREE.Color, x = 0): void {
     this.m.box(x, z, 0, 1, length, width, y0, y1, color);
   }
-  /** A cabin with rounded corners and slightly leaning ends: `rake` metres at the front and back. */
-  cabin(z: number, length: number, width: number, y0: number, y1: number, color: THREE.Color, roof: THREE.Color, front = 0, back = 0): void {
+  /**
+   * A cabin with rounded corners and slightly leaning ends: `rake` metres at the front and back. Thin ones are roofs
+   * and decks that reach over what is below them, so they get an `underside`.
+   */
+  cabin(z: number, length: number, width: number, y0: number, y1: number, color: THREE.Color, roof: THREE.Color, front = 0, back = 0, underside = y1 - y0 < 0.6): void {
     const ring = (f: number, b: number): Ring => {
       const [w, r] = [width / 2, Math.min(0.5, width * 0.12)];
       const [zb, zf] = [z - length / 2 + b, z + length / 2 - f];
@@ -124,6 +138,7 @@ export class Fitter {
       this.m.face([[low[i][0], y0, low[i][1]], [low[j][0], y0, low[j][1]], [high[j][0], y1, high[j][1]], [high[i][0], y1, high[i][1]]], out, color);
     }
     this.m.cap([high], y1, roof);
+    if (underside) this.m.cap([low], y0, color, false);
   }
   /** Rows of panes on both sides of a cabin `width` wide. */
   panes(z0: number, z1: number, count: number, gap: number, width: number, y0: number, y1: number): void {
@@ -137,6 +152,10 @@ export class Fitter {
       for (const [za, zb, ya, yb] of [[a - e, a, y0 - e, y1 + e], [b, b + e, y0 - e, y1 + e], [a, b, y1, y1 + e], [a, b, y0 - e, y0]]) {
         this.m.face([[x, ya, za], [x, ya, zb], [x, yb, zb], [x, yb, za]], [s, 0, 0], FRAME);
       }
+      // The row stands a little off the wall: closed at both ends.
+      for (const [end, d] of [[a - e, -1], [b + e, 1]]) if (d < 0 ? i === 0 : i === count - 1) {
+        this.m.face([[x, y0 - e, end], [x, y1 + e, end], [x - s * 0.05, y1 + e, end], [x - s * 0.05, y0 - e, end]], [0, 0, d], FRAME);
+      }
     }
   }
   /** Panes across the front (dir 1) or back (-1) of a cabin; `rake` leans them back over their height. */
@@ -146,6 +165,10 @@ export class Fitter {
       const [a, b] = [-width / 2 + i * step + 0.06, -width / 2 + (i + 1) * step - 0.06];
       const [z0, z1] = [z + dir * 0.03, z + dir * (0.03 - rake)];
       this.m.face([[a, y0, z0], [b, y0, z0], [b, y1, z1], [a, y1, z1]], [0, 0, dir], GLASS);
+      // Closed towards the wall at both ends of the row.
+      for (const [x, s] of [[a, -1], [b, 1]]) if (s < 0 ? i === 0 : i === count - 1) {
+        this.m.face([[x, y0, z0], [x, y1, z1], [x, y1, z1 - dir * 0.05], [x, y0, z0 - dir * 0.05]], [s, 0, 0], GLASS);
+      }
     }
   }
   /** Railing along points on a deck: posts and two rails. */
@@ -154,23 +177,26 @@ export class Fitter {
       const [a, b] = [points[i], points[i + 1]];
       for (const h of [height, height * 0.55]) this.m.beam([a[0], a[1] + h, a[2]], [b[0], b[1] + h, b[2]], 0.05, color);
       const n = Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[2] - a[2]) / spacing));
-      for (let k = 0; k <= n; k++) {
+      // The post at a corner belongs to the piece before it.
+      for (let k = i ? 1 : 0; k <= n; k++) {
         const at = (c: number) => a[c] + ((b[c] - a[c]) * k) / n;
         this.m.beam([at(0), at(1), at(2)], [at(0), at(1) + height, at(2)], 0.05, color);
       }
     }
   }
-  /** Round discs on both sides, such as portholes and tyres: a ring of colour `rim` around `inner`. */
+  /** Round discs on both sides, such as portholes and tyres: a ring of colour `rim` around `inner`, which lies deeper in thick ones. */
   discs(x: number, y: number, z: number, r: number, hole: number, rim: THREE.Color, inner: THREE.Color, thick = 0.03): void {
     const n = 14;
+    const deep = thick > 0.1 ? thick * 0.4 : thick;
     for (const s of [-1, 1]) {
       const p = (i: number, radius: number, out: number): Vec3 => [s * (x + out), y + radius * Math.sin((i / n) * 2 * Math.PI), z + radius * Math.cos((i / n) * 2 * Math.PI)];
       for (let i = 0; i < n; i++) {
         const a = ((i + 0.5) / n) * 2 * Math.PI;
         this.m.face([p(i, hole, thick), p(i + 1, hole, thick), p(i + 1, r, thick), p(i, r, thick)], [s, 0, 0], rim);
         this.m.face([p(i, r, 0), p(i + 1, r, 0), p(i + 1, r, thick), p(i, r, thick)], [0, Math.sin(a), Math.cos(a)], rim);
+        if (deep < thick) this.m.face([p(i, hole, deep), p(i + 1, hole, deep), p(i + 1, hole, thick), p(i, hole, thick)], [0, -Math.sin(a), -Math.cos(a)], rim);
       }
-      this.m.face(Array.from({ length: n }, (_, i) => p(i, hole, thick * 0.4)), [s, 0, 0], inner);
+      this.m.face(Array.from({ length: n }, (_, i) => p(i, hole, deep)), [s, 0, 0], inner);
     }
   }
   /** A cabin door with its frame and a small pane, on both sides. */
@@ -179,6 +205,8 @@ export class Fitter {
       const at = (w: number, a: number, b: number, out: number, c: THREE.Color) =>
         this.m.face([[s * (x + out), a, z - w], [s * (x + out), a, z + w], [s * (x + out), b, z + w], [s * (x + out), b, z - w]], [s, 0, 0], c);
       at(0.45, y0, y0 + 2.05, 0.02, color);
+      // Closed towards the wall at both edges.
+      for (const d of [-1, 1]) this.m.face([[s * (x - 0.03), y0, z + d * 0.45], [s * (x + 0.02), y0, z + d * 0.45], [s * (x + 0.02), y0 + 2.05, z + d * 0.45], [s * (x - 0.03), y0 + 2.05, z + d * 0.45]], [0, 0, d], color);
       at(0.22, y0 + 1.3, y0 + 1.8, 0.05, GLASS);
     }
   }
@@ -205,7 +233,15 @@ export class Fitter {
   }
   /** An open boat, bow to the front, its keel 0.6 m below y. */
   boat(x: number, y: number, z: number, length: number, beam: number): void {
-    appendHull(shifted(this.m, x, y, z), { length, beam, stern: 0.35, bow: 0.5, transom: 0.4, stem: 0.05, round: 1.7, flare: 0.4, deck: () => 0.6, bands: [[1, C(0xdfe0dc)]] }, C(0x6d6250));
+    const hull: Hull = { length, beam, stern: 0.35, bow: 0.5, transom: 0.4, stem: 0.05, round: 1.7, flare: 0.4, deck: () => 0.6, bands: [[1, C(0xdfe0dc)]] };
+    const stations = [0, 0.04, 0.12, 0.35, 0.6, 0.76, 0.88, 0.95, 1];
+    const m = shifted(this.m, x, y, z);
+    appendHull(m, hull, C(0x6d6250), stations);
+    // It hangs in the air: with a bottom.
+    for (let i = 0; i + 1 < stations.length; i++) {
+      const [a, b] = [stations[i], stations[i + 1]];
+      m.face([hullPoint(hull, -1, a, 0), hullPoint(hull, 1, a, 0), hullPoint(hull, 1, b, 0), hullPoint(hull, -1, b, 0)], [0, -1, 0], hull.bands[0][1]);
+    }
   }
   pole(x: number, z: number, y0: number, y1: number, r: number, color: THREE.Color): void {
     this.m.lathe(x, z, y0, [[0, r], [y1 - y0, r], [y1 - y0 + 0.001, 0]], 8, color, 0, true);
@@ -233,7 +269,8 @@ export class Fitter {
   }
   /** Coil of rope lying on a deck. */
   coil(x: number, y: number, z: number, r: number): void {
-    for (const [k, q] of [r, r * 0.92, r * 0.8].entries()) this.m.lathe(x, z, y + k * 0.05, [[0, q], [0.03, q + 0.03], [0.06, q], [0.061, r * 0.45]], 12, C(k % 2 ? 0xb8a47c : 0xcdb98f), 0, true);
+    // The top one also closes the hole in the middle.
+    for (const [k, q] of [r, r * 0.92, r * 0.8].entries()) this.m.lathe(x, z, y + k * 0.05, [[0, q], [0.03, q + 0.03], [0.06, q], [0.061, r * 0.45], ...(k === 2 ? [[-0.1, r * 0.45] as [number, number]] : [])], 12, C(k % 2 ? 0xb8a47c : 0xcdb98f), 0, true);
   }
   /** Lifebuoy hanging on a wall or railing: orange ring with four white bands. */
   buoy(x: number, y: number, z: number, side: number, r = 0.36): void {
@@ -243,6 +280,7 @@ export class Fitter {
       const c = i % 4 === 0 ? WHITE : C(0xd8542a);
       this.m.face([p(i, r * 0.78, 0.09), p(i + 1, r * 0.78, 0.09), p(i + 1, r, 0.02), p(i, r, 0.02)], [side, 0, 0], c);
       this.m.face([p(i, r * 0.56, 0.02), p(i + 1, r * 0.56, 0.02), p(i + 1, r * 0.78, 0.09), p(i, r * 0.78, 0.09)], [side, 0, 0], c);
+      this.m.face([p(i, r * 0.56, 0.02), p(i + 1, r * 0.56, 0.02), p(i + 1, r, 0.02), p(i, r, 0.02)], [-side, 0, 0], c);
     }
   }
   /** Radar: a slim bar on its drive. */
@@ -272,20 +310,21 @@ export function appendBarge(m: Mesher, L: number, B: number): void {
   };
   appendHull(m, hull, C(0x6f4a3e));
   const h = L / 2;
-  // Coaming and hatch covers: panels with a low ridge, some pushed over their neighbours.
+  // Coaming and hatch covers: panels with a low ridge, some higher than their neighbours.
   const [z0, z1] = [-h + L * 0.21, h - L * 0.11];
   const [wide, n] = [B * 0.8, 12];
+  const lift = (i: number) => (i % 5 === 2 ? 0.28 : 0);
   f.box((z0 + z1) / 2, z1 - z0, wide, 1.3, 2.15, C(0x8c9490));
   for (let i = 0; i < n; i++) {
     const [a, b] = [z0 + ((z1 - z0) * i) / n + 0.06, z0 + ((z1 - z0) * (i + 1)) / n - 0.06];
-    const y = 2.15 + (i % 5 === 2 ? 0.28 : 0);
+    const y = 2.15 + lift(i);
     const c = C([0xb4bab6, 0xa9b0ac, 0xbcc1bd][i % 3]);
     const w = wide / 2 + 0.08;
     for (const s of [-1, 1]) {
-      m.face([[s * w, y, a], [s * w, y, b], [s * w, y + 0.16, b], [s * w, y + 0.16, a]], [s, 0, 0], c);
+      m.face([[s * w, 2.15, a], [s * w, 2.15, b], [s * w, y + 0.16, b], [s * w, y + 0.16, a]], [s, 0, 0], c);
       m.face([[s * w, y + 0.16, a], [s * w, y + 0.16, b], [0, y + 0.42, b], [0, y + 0.42, a]], [s * 0.1, 1, 0], c);
     }
-    for (const [z, d] of [[a, -1], [b, 1]]) m.face([[-w, y, z], [w, y, z], [w, y + 0.16, z], [0, y + 0.42, z], [-w, y + 0.16, z]], [0, 0, d], c);
+    for (const [z, d] of [[a, -1], [b, 1]]) m.face([[-w, 2.15, z], [w, 2.15, z], [w, y + 0.16, z], [0, y + 0.42, z], [-w, y + 0.16, z]], [0, 0, d], c);
   }
   // Corrugated sides of the hold between its stiffeners.
   m.surface = SURFACE.sheet;
@@ -293,8 +332,9 @@ export function appendBarge(m: Mesher, L: number, B: number): void {
   m.surface = -1;
   for (const s of [-1, 1]) for (let i = 0; i <= n * 2; i++) f.box(z0 + ((z1 - z0) * i) / (n * 2), 0.1, 0.14, 1.35, 2.15, C(0x7d8582), s * (wide / 2 + 0.07));
   // Rubbing strakes along the hull, tyres hung over the side, portholes of the crew.
+  // The strakes bend where the hull does.
   for (const s of [-1, 1]) for (const [up, size] of [[0.02, 0.16], [0.62, 0.1]]) {
-    const pts = Array.from({ length: 19 }, (_, i) => 0.03 + i * 0.05).map((t): Vec3 => [s * (halfBeam(hull, t) + 0.02) * (t > 0.9 ? 1 - up * 0.3 : 1), hull.deck(t) - 0.08 - up, (t - 0.5) * L]);
+    const pts = STATION_LIST.slice(2, -3).map((t) => hullAt(hull, s, t, hull.deck(t) - 0.08 - up, 0.02));
     for (let i = 0; i + 1 < pts.length; i++) m.beam(pts[i], pts[i + 1], size, up > 0.1 ? C(0x2a3946) : C(0x9aa1a0));
   }
   for (const t of [0.17, 0.3, 0.44, 0.58, 0.72, 0.86]) {
@@ -308,24 +348,24 @@ export function appendBarge(m: Mesher, L: number, B: number): void {
   }
   // House aft with a coloured roof, the wheelhouse on it with a visor all around.
   const [house, roof] = [-h + L * 0.105, C(0x35558c)];
-  f.cabin(house, 11.5, B * 0.82, 1.5, 4, WHITE, roof);
-  f.panes(house - 4.8, house + 4.8, 6, 0.75, B * 0.82, 2.65, 3.45);
+  f.cabin(house, 11.5, B * 0.82, 1.4, 4, WHITE, roof);
+  f.panes(house - 5, house + 4.4, 6, 0.75, B * 0.82, 2.65, 3.45);
   f.front(house - 5.75, -1, B * 0.6, 4, 2.65, 3.45);
   const bridge = house + 2.9;
-  f.door(B * 0.41, house + 5.15, 1.62, C(0x35558c));
-  for (const s of [-1, 1]) f.box(house, 11, 0.06, 3.62, 3.7, C(0x35558c), s * (B * 0.41 + 0.01));
-  f.discs(B * 0.41 + 0.02, 2.4, house - 5.3, 0.38, 0.22, C(0xd8542a), WHITE, 0.09);
+  f.door(B * 0.41, house + 4.75, 1.62, C(0x35558c));
+  for (const s of [-1, 1]) f.box(house, 10.4, 0.06, 3.62, 3.7, C(0x35558c), s * (B * 0.41 + 0.01));
+  for (const s of [-1, 1]) f.buoy(s * (B * 0.41 + 0.01), 2.15, house - 4.85, s);
   f.person(-1.4, 4, house - 0.6, 2.5, false, 0x2f4a63, 0x2b2f38, 0x4a3626);
   // Ventilators and boxes on the roof of the house.
   for (const [x, z] of [[2.6, -1.2], [2.6, -4.6], [-0.6, -4.7]]) {
     f.pole(x, house + z, 4, 4.7, 0.13, WHITE);
-    m.lathe(x, house + z, 4.7, [[0, 0.24], [0.12, 0.24], [0.2, 0]], 10, WHITE, 0, true);
+    m.lathe(x, house + z, 4.7, [[0, 0.12], [0, 0.24], [0.12, 0.24], [0.2, 0]], 10, WHITE, 0, true);
   }
   f.box(house - 1.6, 1.4, 0.7, 4, 4.55, C(0xa7683a), 1.2);
   f.cabin(bridge, 3.9, B * 0.5, 4, 6.35, WHITE, WHITE, 0.25, 0.1);
-  f.panes(bridge - 1.75, bridge + 1.6, 3, 0.14, B * 0.5, 4.95, 6.05);
-  f.front(bridge + 1.88, 1, B * 0.42, 4, 4.95, 6.05, 0.12);
-  f.front(bridge - 1.92, -1, B * 0.42, 3, 4.95, 6.05, -0.05);
+  f.panes(bridge - 1.37, bridge + 1.23, 3, 0.14, B * 0.5, 4.95, 6.05);
+  f.front(bridge + 1.85, 1, B * 0.39, 4, 4.95, 6.05, 0.117);
+  f.front(bridge - 1.91, -1, B * 0.39, 3, 4.95, 6.05, 0.047);
   f.cabin(bridge, 4.7, B * 0.58, 6.35, 6.52, STEEL, WHITE);
   f.pole(0, bridge - 0.9, 6.5, 8.2, 0.07, WHITE);
   f.box(bridge - 0.9, 0.14, 1.9, 7.5, 7.65, WHITE);
@@ -333,8 +373,7 @@ export function appendBarge(m: Mesher, L: number, B: number): void {
   f.pole(1.6, house - 3.6, 4, 5.3, 0.22, DARK);
   // Dinghy on its rack, the skipper's car in front of the house.
   appendHull(shifted(m, -2.2, 4.25, house - 3), { length: 3.6, beam: 1.5, stern: 0.1, bow: 0.5, transom: 0.8, stem: 0.05, round: 1.6, flare: 0.3, deck: () => 0.1, bands: [[1, WHITE]] }, C(0x9aa7ad));
-  f.rail([[-B * 0.36, 4, house - 5.4], [B * 0.36, 4, house - 5.4]], 0.95, 1.4);
-  for (const s of [-1, 1]) f.rail([[s * B * 0.38, 4, house - 5.4], [s * B * 0.38, 4, house + 0.8]], 0.95, 1.5);
+  f.rail([[-B * 0.38, 4, house + 0.8], [-B * 0.38, 4, house - 5.4], [B * 0.38, 4, house - 5.4], [B * 0.38, 4, house + 0.8]], 0.95, 1.5);
   const car = z0 + 2.6;
   f.cabin(car, 4.2, 1.75, 2.75, 3.4, C(0x7c1f22), C(0x7c1f22), 0.1, 0.1);
   f.cabin(car - 0.2, 2.3, 1.55, 3.4, 3.95, GLASS, C(0x7c1f22), 0.6, 0.35);
@@ -344,17 +383,17 @@ export function appendBarge(m: Mesher, L: number, B: number): void {
   f.box(front, 1, 1.9, 1.9, 2.7, C(0x4a5a52));
   for (const s of [-1, 1]) {
     f.pole(s * 1.1, front, 1.9, 2.9, 0.28, DARK);
-    m.beam([s * B * 0.29, 1.4, h - L * 0.03], [s * B * 0.31, 0.5, h - L * 0.032], 0.3, DARK);
-    m.beam([s * B * 0.22, 0.6, h - L * 0.024], [s * B * 0.38, 0.6, h - L * 0.042], 0.26, DARK);
+    m.beam(hullAt(hull, s, 0.965, 1.4, 0.02), hullAt(hull, s, 0.965, 0.5, 0.05), 0.24, DARK);
+    m.beam(hullAt(hull, s, 0.973, 0.6, 0.05), hullAt(hull, s, 0.957, 0.6, 0.05), 0.26, DARK);
   }
-  f.pole(0, front - 2.4, 1.9, 6.4, 0.09, WHITE);
+  f.pole(0, front - 2.4, 1.6, 6.4, 0.09, WHITE);
   m.beam([0, 2.6, front - 2.4], [0, 5, front - 5.8], 0.12, WHITE);
   m.beam([0, 6.2, front - 2.4], [0, 5, front - 5.8], 0.04, STEEL);
   f.staff(STERN_FLAG.barge(L));
   // Name on the house, lifebuoys on the wheelhouse, side lights, radar, searchlight and horn.
   f.name('DONAU', B * 0.41 + 0.03, 1.85, house + 1.2, 0.5, C(0x22364f));
   for (const s of [-1, 1]) f.buoy(s * (B * 0.25 + 0.01), 4.5, bridge - 1, s, 0.3);
-  f.sideLights(B * 0.29, 6.55, bridge + 1.7, 0.24);
+  f.sideLights(B * 0.29 - 0.12, 6.52, bridge + 1.7, 0.24);
   f.radar(6.95, bridge + 0.5, 2);
   f.pole(0, bridge + 0.5, 6.5, 6.95, 0.06, WHITE);
   for (const x of [-1.2, 1.2]) {
@@ -364,7 +403,7 @@ export function appendBarge(m: Mesher, L: number, B: number): void {
   }
   for (const x of [-1.8, 1.5]) m.beam([x, 6.5, bridge - 1.6], [x, 8, bridge - 1.75], 0.025, WHITE);
   // Wipers, and the blue board that is folded out to pass on the other side.
-  for (const x of [-1, 0, 1]) m.beam([x, 4.98, bridge + 1.94], [x + 0.35, 5.7, bridge + 1.86], 0.03, DARK);
+  for (const x of [-1, 0, 1]) m.beam([x, 4.98, bridge + 1.9], [x + 0.35, 5.7, bridge + 1.82], 0.03, DARK);
   f.box(bridge + 0.2, 1.1, 0.05, 4.02, 4.85, C(0x1c5fae), -(B * 0.29 + 0.05));
   // Outside stair from the side deck to the roof of the house.
   for (const s of [-1, 1]) {
@@ -379,7 +418,7 @@ export function appendBarge(m: Mesher, L: number, B: number): void {
     const at = z1 - 4.4;
     for (const d of [-0.7, 0.7]) m.beam([x, 2.1, at + d], [x, 3.05, at + d * 0.5], 0.13, C(0xd9a51f));
     m.beam([x, 3.05, at - 0.45], [x, 3.05, at + 0.45], 0.15, C(0xd9a51f));
-    for (let i = 0; i < n; i++) for (const d of [0.25, 0.75]) f.box(z0 + ((z1 - z0) * (i + d)) / n, 0.3, 0.05, 2.36, 2.42, C(0x6d7572), s * (wide / 2 - 0.4));
+    for (let i = 0; i < n; i++) for (const d of [0.25, 0.75]) f.box(z0 + ((z1 - z0) * (i + d)) / n, 0.3, 0.05, 2.32 + lift(i), 2.42 + lift(i), C(0x6d7572), s * (wide / 2 - 0.4));
   }
   m.beam([-wide / 2 - 0.2, 3.12, z1 - 4.4], [wide / 2 + 0.2, 3.12, z1 - 4.4], 0.2, C(0xd9a51f));
   // Draught marks at the bow and stern, ropes, gangway, boathooks, fire hose boxes.
@@ -439,12 +478,12 @@ export function appendCruiser(m: Mesher, L: number, B: number, low = false): voi
   f.cabin(bridge, 2.9, B * 0.42, 4.03, 6.35 - sunk, WHITE, WHITE, 0.5, 0);
   /** The leaning front of the wheelhouse at a height. */
   const screen = (y: number) => bridge + 1.45 - (0.5 * (y - 4.03)) / (2.32 - sunk);
-  f.panes(bridge - 1, bridge + (low ? 0.5 : 0.58), 2, 0.16, B * 0.42, 5 - sunk, 6.05 - sunk);
+  f.panes(bridge - 0.95, bridge + 0.52, 2, 0.16, B * 0.42, 5 - sunk, 6.05 - sunk);
   f.front(screen(5 - sunk), 1, B * 0.31, 3, 5 - sunk, 6.05 - sunk, screen(5 - sunk) - screen(6.05 - sunk));
   f.cabin(bridge, 3.5, B * 0.5, 6.35 - sunk, 6.5 - sunk, WHITE, WHITE);
   if (low) {
     // The mast is folded down.
-    m.beam([0, 5.85, bridge + 0.6], [0, 5.85, bridge - 1.7], 0.07, WHITE);
+    m.beam([0, 5.8, bridge + 0.6], [0, 5.8, bridge - 1.7], 0.07, WHITE);
   } else {
     f.pole(0, bridge - 0.5, 6.5, 8.2, 0.07, WHITE);
     f.box(bridge - 0.5, 0.16, 1.7, 7.4, 7.55, WHITE);
@@ -494,13 +533,20 @@ export function appendCruiser(m: Mesher, L: number, B: number, low = false): voi
     for (const [y, up, c] of [[0, 1, C(0xe7dfce)], [-0.02, -1, new THREE.Color(2.6, 2.4, 2.1)]] as const) for (const s of [-1, 1]) {
       m.face([[s * w, 8.17 + y, shade - upL * 0.24], [s * w, 8.17 + y, shade + upL * 0.24], [0, 8.42 + y, shade + upL * 0.24], [0, 8.42 + y, shade - upL * 0.24]], [s * 0.1 * up, up, 0], c);
     }
+    // Hem around the cloth.
+    for (const s of [-1, 1]) {
+      const [z0, z1] = [shade - upL * 0.24, shade + upL * 0.24];
+      m.face([[s * w, 8.15, z0], [s * w, 8.15, z1], [s * w, 8.17, z1], [s * w, 8.17, z0]], [s, 0, 0], C(0xe7dfce));
+      for (const [z, d] of [[z0, -1], [z1, 1]]) m.face([[s * w, 8.15, z], [0, 8.4, z], [0, 8.42, z], [s * w, 8.17, z]], [0, 0, d], C(0xe7dfce));
+    }
   }
   for (let i = 0; i < 7; i++) for (const s of [-1, 1]) {
     f.box(a + 1.5 + i * 3, 0.5, 1.7, sun + 0.38, sun + 0.45, C(0x8a5f3c), s * 1.6);
     f.box(a + 1.28 + i * 3, 0.06, 1.7, sun + 0.45, sun + 0.85, C(0x8a5f3c), s * 1.6);
     for (const d of [-0.7, 0.7]) for (const e of [-0.2, 0.2]) f.box(a + 1.5 + i * 3 + e, 0.05, 0.05, sun - 0.01, sun + 0.38, DARK, s * 1.6 + d);
   }
-  f.cabin(b - 3.2, 1.5, 1.1, sun, sun + (low ? 1 : 1.6), C(0x1d4066), DARK, 0, 0.4);
+  const funnel = low ? 1 : 1.6;
+  f.cabin(b - 3.2, 1.5, 1.1, sun, sun + funnel, C(0x1d4066), DARK, 0, 0.4);
   // Passengers on the benches, at the railing and on the foredeck.
   const shirts = [0xb23a35, 0xe8e4da, 0x3f6d8c, 0xd9b54a, 0x5a7a52, 0x8a5a80, 0xd0d4d6, 0x2f3d55, 0xc97a4a];
   const [trousers, hair] = [[0x2c3444, 0x6b6558, 0x3d3a38, 0xb5a98e], [0x2b1f17, 0x6b4a2c, 0xa98a55, 0x8c8a86, 0x3a2a1e]];
@@ -517,7 +563,7 @@ export function appendCruiser(m: Mesher, L: number, B: number, low = false): voi
   const [fore, aft] = [[0.8, 0.86, 0.91, 0.95, 0.98, 0.995], [0.1, 0.05, 0.025, 0.004]];
   for (const ts of [fore, aft]) f.rail([...ts.map((t) => edge(t, 1)), ...[...ts].reverse().map((t) => edge(t, -1))], 1, 1.3);
   for (const s of [-1, 1]) for (const z of [a + 4, b - 5]) {
-    const x = s * (w + 0.08);
+    const x = s * (w + 0.02);
     f.buoy(x, sun + 0.55, z, s);
   }
   f.staff(STERN_FLAG.cruiser(L));
@@ -542,7 +588,7 @@ export function appendCruiser(m: Mesher, L: number, B: number, low = false): voi
       m.beam(p, q, 0.02, DARK);
       if (i === 0 || i === 15) continue;
       const c = C([0xb8242a, 0xf2f0e6, 0x2459a0, 0xe0b32e][i % 4]);
-      for (const s of [-1, 1]) m.face([[s * 0.012, p[1], p[2]], [s * 0.012, p[1] + (q[1] - p[1]) * 0.7, p[2] + (q[2] - p[2]) * 0.7], [s * 0.012, p[1] - 0.42, p[2] + 0.16]], [s, 0, 0], c);
+      for (const s of [-1, 1]) m.face([p, [0, p[1] + (q[1] - p[1]) * 0.7, p[2] + (q[2] - p[2]) * 0.7], [0, p[1] - 0.42, p[2] + 0.16]], [s, 0, 0], c);
     }
   }
   for (const x of [-0.6, 0.6]) m.beam([x, 5 - sunk, screen(5 - sunk) + 0.05], [x + 0.25, 5.75 - sunk, screen(5.75 - sunk) + 0.05], 0.025, DARK);
@@ -567,7 +613,7 @@ export function appendCruiser(m: Mesher, L: number, B: number, low = false): voi
     f.box(a + 2.75 + i * 3, 0.6, 1.1, sun + 0.7, sun + 0.74, C(0xe9e4d6), s * 1.6);
     f.pole(s * 1.6, a + 2.75 + i * 3, sun, sun + 0.7, 0.04, STEEL);
   }
-  for (let i = 0; i < 4; i++) f.box(b - 3.2 - 0.76, 0.02, 0.8, sun + 0.15 + i * 0.16, sun + 0.21 + i * 0.16, DARK);
+  for (let i = 0; i < 4; i++) f.box(b - 3.95 + (0.4 * (0.18 + i * 0.16)) / funnel, 0.06, 0.8, sun + 0.15 + i * 0.16, sun + 0.21 + i * 0.16, DARK);
   // Fenders and ropes ready for the landing stage, bollards and windlass on the foredeck.
   for (const t of [0.12, 0.315, 0.563, 0.72]) for (const s of [-1, 1]) {
     const x = s * (halfBeam(hull, t) + 0.1);
@@ -604,8 +650,8 @@ export function appendMotorboat(m: Mesher, L: number, B: number): void {
   };
   appendHull(shifted(m, 0, 0, 0.25), hull, C(0xf0efe9));
   // Cockpit floor and coaming, foredeck hatch.
-  f.box(-0.9, 3.3, B * 0.68, 0.72, 0.76, C(0x9b7650));
-  for (const s of [-1, 1]) f.box(-0.9, 3.4, 0.14, 0.72, 0.98, C(0xf0efe9), s * B * 0.37);
+  f.box(-1.125, 2.85, B * 0.68, 0.72, 0.785, C(0x9b7650));
+  for (const s of [-1, 1]) f.box(-1.325, 2.55, 0.14, 0.72, 0.98, C(0xf0efe9), s * B * 0.37);
   f.box(1.75, 0.55, 0.6, 0.9, 0.98, GLASS);
   // Windscreen in three panes with a metal frame.
   const [y0, y1] = [0.98, 1.5];
@@ -614,6 +660,10 @@ export function appendMotorboat(m: Mesher, L: number, B: number): void {
   for (const d of [1, -1]) {
     m.face([[-w0 * 0.75, y0, z0], [w0 * 0.75, y0, z0], [w1 * 0.75, y1, z1], [-w1 * 0.75, y1, z1]], [0, 0.5 * d, d], GLASS);
     for (const s of [-1, 1]) m.face([[s * w0 * 0.75, y0, z0], [s * w0, y0, z0 - 1.05], [s * w1, y1, z1 - 0.7], [s * w1 * 0.75, y1, z1]], [s * d, 0.4 * d, 0.3 * d], GLASS);
+    // The coaming goes on below the panes.
+    const coaming = (x0: number, za: number, x1: number, zb: number, facing: Vec3) => m.face([[x0, 0.74, za], [x1, 0.74, zb], [x1, y0, zb], [x0, y0, za]], facing, C(0xf0efe9));
+    coaming(-w0 * 0.75, z0, w0 * 0.75, z0, [0, 0, d]);
+    for (const s of [-1, 1]) coaming(s * w0 * 0.75, z0, s * w0, z0 - 1.05, [s * d, 0, 0.3 * d]);
   }
   m.beam([-w1 * 0.75, y1, z1], [w1 * 0.75, y1, z1], 0.045, STEEL);
   for (const s of [-1, 1]) {
@@ -665,7 +715,7 @@ export function appendMotorboat(m: Mesher, L: number, B: number): void {
   f.box(-1.75, 0.34, 0.42, 0.98, 1.02, C(0x2f5f8c), -0.45);
   // Rubbing strake with its steel edge, cleats, fenders tied to the rail, side lights, name.
   for (const s of [-1, 1]) {
-    const line = Array.from({ length: 13 }, (_, i): Vec3 => { const t = 0.02 + i * 0.08; return [s * (halfBeam(hull, t) + 0.005), hull.deck(t) - 0.05, 0.25 + (t - 0.5) * hull.length]; });
+    const line = STATION_LIST.slice(2, -3).map((t): Vec3 => [s * (halfBeam(hull, t) + 0.005), hull.deck(t) - 0.05, 0.25 + (t - 0.5) * hull.length]);
     for (let i = 0; i + 1 < line.length; i++) m.beam(line[i], line[i + 1], 0.045, STEEL);
     for (const t of [0.1, 0.5, 0.8]) {
       const [x, y, z] = [s * (halfBeam(hull, t) - 0.14), hull.deck(t), 0.25 + (t - 0.5) * hull.length];
@@ -683,11 +733,11 @@ export function appendMotorboat(m: Mesher, L: number, B: number): void {
     f.box(-h + 0.32, 0.42, 0.5, 0.3, 0.35, C(0x9b7650), s * B * 0.28);
     m.beam([s * B * 0.34, 0.33, -h + 0.42], [s * B * 0.34, 0.74, -h + 0.58], 0.03, STEEL);
   }
-  m.beam([B * 0.3, 0.8, -2.68], [B * 0.3, 1.62, -2.76], 0.022, WHITE);
+  m.beam([B * 0.3, 0.7, -2.68], [B * 0.3, 1.62, -2.76], 0.022, WHITE);
   f.box(-2.77, 0.06, 0.06, 1.62, 1.7, C(0xfff4d0), B * 0.3);
-  m.beam([-B * 0.33, 1, -0.3], [-B * 0.33, 1.86, -0.62], 0.014, WHITE);
+  m.beam([-B * 0.36, 0.95, -0.3], [-B * 0.36, 1.86, -0.62], 0.014, WHITE);
   // Rope on the foredeck and a small anchor in its roller.
-  m.lathe(0, 2.45, hull.deck(0.93), [[0, 0.12], [0.03, 0.13], [0.05, 0.1], [0.051, 0.05]], 10, C(0xcdb98f), 0, true);
+  m.lathe(0, 2.45, hull.deck(0.93), [[0, 0.12], [0.03, 0.13], [0.05, 0.1], [0.051, 0.05], [0, 0.05]], 10, C(0xcdb98f), 0, true);
 }
 
 /** The same mesher with everything moved by (x, y, z). */

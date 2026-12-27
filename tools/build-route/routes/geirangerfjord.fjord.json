@@ -677,7 +677,7 @@
     { "kind": "rib", "x": 12448, "z": 4722, "bearing": 60 },
     { "kind": "motorboat", "x": 12452, "z": 4752, "bearing": 250 },
     { "kind": "motorboat", "x": 12446, "z": 4768, "bearing": 245 },
-    { "kind": "motorboat", "x": 12438, "z": 4782, "bearing": 240 },
+    { "kind": "motorboat", "x": 12434, "z": 4778, "bearing": 240 },
     { "kind": "motorboat", "x": 12460, "z": 4745, "bearing": 70 },
     { "kind": "rib", "x": 12430, "z": 4745, "bearing": 300 },
     { "kind": "motorboat", "x": 12418, "z": 4760, "bearing": 20 }

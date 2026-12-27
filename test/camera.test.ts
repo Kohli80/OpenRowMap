@@ -40,7 +40,8 @@ describe('camera the user can move', () => {
   const setup = () => {
     const canvas = document.createElement('canvas');
     const camera = { orbit: vi.fn(), zoom: vi.fn(), reset: vi.fn() };
-    attachCameraControls(canvas, camera);
+    const onDoubleTap = vi.fn();
+    attachCameraControls(canvas, camera, onDoubleTap);
     let time = 1000;
     const fire = (type: string, id: number, x: number, y: number, after = 20) => {
       const e = new Event(type) as Event & Record<string, unknown>;
@@ -48,7 +49,7 @@ describe('camera the user can move', () => {
       Object.defineProperty(e, 'timeStamp', { value: (time += after) });
       canvas.dispatchEvent(e);
     };
-    return { canvas, camera, fire };
+    return { canvas, camera, fire, onDoubleTap };
   };
 
   it('turns with one finger, zooms with two', () => {
@@ -66,8 +67,8 @@ describe('camera the user can move', () => {
     expect(camera.reset).not.toHaveBeenCalled();
   });
 
-  it('goes back on a double tap, not on two drags or slow taps', () => {
-    const { camera, fire } = setup();
+  it('goes back on a double tap, not on two drags or slow taps, and tells the app', () => {
+    const { camera, fire, onDoubleTap } = setup();
     const tap = (x: number, after: number) => {
       fire('pointerdown', 1, x, 0, after);
       fire('pointerup', 1, x, 0);
@@ -83,6 +84,7 @@ describe('camera the user can move', () => {
       fire('pointerup', 1, 60, 0);
     }
     expect(camera.reset).toHaveBeenCalledTimes(1);
+    expect(onDoubleTap).toHaveBeenCalledTimes(1);
   });
 
   it('zooms with the wheel and keeps the page still', () => {

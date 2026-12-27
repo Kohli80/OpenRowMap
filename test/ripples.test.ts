@@ -57,9 +57,9 @@ describe('splash and puddle sources (R12, 9.5)', () => {
   it('keeps at most RIPPLE_COUNT sources and drops those older than RIPPLE_LIFE', () => {
     const f = new RippleField();
     for (let i = 0; i < RIPPLE_COUNT + 4; i++) f.add(source(i * 0.05));
-    expect(f.live(2).length).toBe(RIPPLE_COUNT);
-    expect(f.live(RIPPLE_LIFE + 2.1).length).toBe(0);
-    const seeds = new Set(f.live(2).map((s) => s.seed));
+    expect(f.live(3).length).toBe(RIPPLE_COUNT);
+    expect(f.live(RIPPLE_LIFE + 2.2).length).toBe(0);
+    const seeds = new Set(f.live(3).map((s) => s.seed));
     expect(seeds.size).toBe(RIPPLE_COUNT);
   });
 });

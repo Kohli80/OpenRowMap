@@ -156,3 +156,32 @@ export function floating(tags: Record<string, string>, rings: Vec2[][], water: n
     : [part(rings, 0, 1, '#7d8184', '#9b9a94'), part(shrunk(0.8, 0.7), 1, 3.8, '#aab2b6', '#d5d8d8')];
   return list.filter((p) => p !== undefined);
 }
+
+/** Plates on the four walls of a tower, such as the dials of a clock. */
+export interface Plates {
+  /** The middle of the tower on the local plane, x east and z south, and how far around it the parts are looked for. */
+  middle: [x: number, z: number];
+  within: number;
+  /** Direction that one of the walls faces. */
+  facing: [x: number, z: number];
+  /** Parts that stand higher than this above the sea, metres. */
+  above: number;
+  /** Which parts, by colour of the wall and shape of the roof, are moved outwards by how many metres. */
+  move: Array<{ color: string; roof?: PartRoof; out: number }>;
+}
+
+/** Moves thin plates away from each other, so that each lies clearly in front of the one behind it. Changes the parts. */
+export function movePlates(parts: BuildingPart[], { middle, within, facing: [fx, fz], above, move }: Plates): void {
+  const walls = [[fx, fz], [-fz, fx], [-fx, -fz], [fz, -fx]];
+  for (const p of parts) {
+    if (p.bottom < above) continue;
+    const r = p.rings[0];
+    let [x, z] = [-middle[0], -middle[1]];
+    for (let i = 0; i < r.length; i += 2) [x, z] = [x + (r[i] * 2) / r.length, z + (r[i + 1] * 2) / r.length];
+    if (Math.hypot(x, z) > within) continue;
+    const m = move.find((q) => parseInt(q.color.slice(1), 16) === p.wallColor && (!q.roof || q.roof === p.roof));
+    if (!m) continue;
+    const [nx, nz] = walls.reduce((a, b) => (b[0] * x + b[1] * z > a[0] * x + a[1] * z ? b : a));
+    p.rings = p.rings.map((ring) => ring.map((v, i) => Math.round((v + (i % 2 ? nz : nx) * m.out) * 100) / 100));
+  }
+}

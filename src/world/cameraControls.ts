@@ -1,7 +1,7 @@
 import type { ChaseCamera } from './chaseCamera';
 
 // Mouse and touch move the camera: drag or one finger turns, wheel or two fingers change the distance, a double
-// click or double tap goes back to the usual place.
+// click or double tap goes back to the usual place and tells the app, which switches fullscreen.
 
 /** Radians per pixel, for a screen SCREEN pixels high; a drag feels the same on all screens. */
 const TURN = 0.005;
@@ -13,7 +13,7 @@ const TAP_PIXELS = 30;
 /** A finger that moves further than this does not tap. */
 const STILL_PIXELS = 8;
 
-export function attachCameraControls(canvas: HTMLElement, camera: Pick<ChaseCamera, 'orbit' | 'zoom' | 'reset'>): void {
+export function attachCameraControls(canvas: HTMLElement, camera: Pick<ChaseCamera, 'orbit' | 'zoom' | 'reset'>, onDoubleTap?: () => void): void {
   const down = new Map<number, { x: number; y: number }>();
   let moved = 0;
   let several = false;
@@ -57,6 +57,7 @@ export function attachCameraControls(canvas: HTMLElement, camera: Pick<ChaseCame
     const time = e.timeStamp;
     if (tap && time - tap.time < TAP_MS && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < TAP_PIXELS) {
       camera.reset();
+      onDoubleTap?.();
       tap = undefined;
     } else tap = { x: e.clientX, y: e.clientY, time };
   };

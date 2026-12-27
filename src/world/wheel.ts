@@ -30,13 +30,13 @@ export function appendWheel(m: Mesher, w: Wheel): void {
     const [a, b] = [(i / RIM_STEPS) * 2 * Math.PI, ((i + 1) / RIM_STEPS) * 2 * Math.PI];
     for (const s of [-1, 1]) {
       m.beam(at(a, outer, s * 3), at(b, outer, s * 3), 0.7, WHITE);
-      m.beam(at(a, outer, s * 3), at(b, inner, 0), 0.32, WHITE);
-      m.beam(at(a, inner, 0), at(b, outer, s * 3), 0.32, WHITE);
+      m.beam(at(a, outer, s * 3), at(b, inner, 0), 0.32, WHITE, false);
+      m.beam(at(a, inner, 0), at(b, outer, s * 3), 0.32, WHITE, false);
       // Spokes from both ends of the hub to the inner chord.
-      m.beam(at(a, 1.6, (i % 2 ? 1 : -1) * s * 4.2), at(a, inner, 0), 0.09, CABLE);
+      m.beam(at(a, 1.6, (i % 2 ? 1 : -1) * s * 4.2), at(a, inner, 0), 0.09, CABLE, false);
     }
-    m.beam(at(a, inner, 0), at(b, inner, 0), 0.8, WHITE);
-    m.beam(at(a, outer, -3), at(a, outer, 3), 0.35, WHITE);
+    m.beam(at(a, inner, 0), at(b, inner, 0), 0.8, WHITE, false);
+    m.beam(at(a, outer, -3), at(a, outer, 3), 0.35, WHITE, false);
   }
   // Hub and spindle, which sticks out over the legs on the land side.
   const spindle = (from: number, to: number, r: number) => {
@@ -59,7 +59,7 @@ export function appendWheel(m: Mesher, w: Wheel): void {
     const cuts = [0, 0.15, 0.4, 0.7, 0.9, 1];
     const sizes = [1.8, 2.7, 3.2, 2.8, 1.9];
     for (let k = 0; k < sizes.length; k++) m.beam(point(cuts[k]), point(cuts[k + 1]), sizes[k], WHITE);
-    for (const d of [2, 5]) m.beam(at(0, 0, 12), [w.x + nx * w.reach * 1.75 + w.ux * s * d, w.ground, w.z + nz * w.reach * 1.75 + w.uz * s * d], 0.22, CABLE);
+    for (const d of [2, 5]) m.beam(at(0, 0, 12), [w.x + nx * w.reach * 1.75 + w.ux * s * d, w.ground, w.z + nz * w.reach * 1.75 + w.uz * s * d], 0.22, CABLE, false);
   }
   // Capsules stay level: egg shapes with their long side across the wheel.
   for (let i = 0; i < w.capsules; i++) {
@@ -80,7 +80,8 @@ export function appendWheel(m: Mesher, w: Wheel): void {
         m.face(pts, [c[0] - cx, c[1] - cy, c[2] - cz], k >= CAPSULE_SIDES / 2 ? SHELL : GLASS);
       }
     }
-    for (const s of [-1.6, 1.6]) m.beam([cx + nx * s, cy - 2.3, cz + nz * s], at(a, w.radius, s), 0.3, WHITE);
+    // Held from inside, whichever side of the rim they are on.
+    for (const s of [-1.6, 1.6]) m.beam([cx + nx * s, cy, cz + nz * s], at(a, w.radius, s), 0.3, WHITE, false);
   }
 }
 

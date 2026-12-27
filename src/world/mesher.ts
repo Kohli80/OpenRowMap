@@ -115,8 +115,8 @@ export class Mesher {
     this.prism([[corner(-hl, -hw), corner(hl, -hw), corner(hl, hw), corner(-hl, hw)]], y0, y1, color, color, true);
   }
 
-  /** A straight beam of square section `size` between two points in 3D. */
-  beam(a: Vec3, b: Vec3, size: number, color: THREE.Color): void {
+  /** A straight beam of square section `size` between two points in 3D; without `ends` where both are hidden in something. */
+  beam(a: Vec3, b: Vec3, size: number, color: THREE.Color, ends = true): void {
     const d = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
     const len = d.length();
     if (len < 1e-3) return;
@@ -137,6 +137,9 @@ export class Mesher {
       const facing: Vec3 = [s.x * mid[0] + t.x * mid[1], s.y * mid[0] + t.y * mid[1], s.z * mid[0] + t.z * mid[1]];
       this.face([at(a, u1, v1), at(b, u1, v1), at(b, u2, v2), at(a, u2, v2)], facing, color);
     }
+    if (!ends) return;
+    this.face([at(a, 1, 1), at(a, 1, -1), at(a, -1, -1), at(a, -1, 1)], [-d.x, -d.y, -d.z], color);
+    this.face([at(b, 1, 1), at(b, 1, -1), at(b, -1, -1), at(b, -1, 1)], [d.x, d.y, d.z], color);
   }
 
   /**

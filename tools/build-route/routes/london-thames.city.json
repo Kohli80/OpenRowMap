@@ -44,6 +44,7 @@
   "grounds": { "w147969007": 3.8 },
   "tags": {
     "w147969007": { "building:material": "glass" },
+    "w934173812": { "height": "22", "building:material": "stone" },
     "r1789966": { "height": "36", "roof:height": "8", "building:material": "stone", "building:colour": "#dfd9cb", "roof:colour": "#86604c" },
     "w5006061": { "building:colour": "#a3adb4", "roof:colour": "#a9adab" },
     "w5987419": { "height": "20", "building:colour": "#e3ded2", "roof:colour": "#b9b8b0" },
@@ -68,6 +69,11 @@
     "w30656117": { "roof:material": "lead" }
   },
   "colours": { "#ccffcc": "#a3b3a8", "#bb9966": "#b5b0a4", "#AF5F37": "#80604f" },
+  "plates": [
+    { "middle": [-1702.7, 422.93], "within": 8, "facing": [0.994, 0.112], "above": 55, "move": [
+      { "color": "#e9e8e4", "out": 0.15 }, { "color": "#355184", "out": 0.3 }, { "color": "#d6c389", "roof": "skillion", "out": 0.3 }
+    ] }
+  ],
   "pieces": [
     { "on": "r1789966", "parts": [
       { "at": [0, 23], "size": [7, 7], "from": 30, "to": 46, "color": "#dfd9cb" },

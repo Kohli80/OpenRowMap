@@ -5,11 +5,11 @@ export let CURRENT = 0.8;
 export function setCurrent(speed: number): void {
   CURRENT = speed;
 }
-/** Ripple sources kept at once: three strokes of two blades with catch, finish and drips. */
-export const RIPPLE_COUNT = 30;
-/** Seconds a puddle (finish) stays visible; a splash (catch) half as long. */
-export const RIPPLE_LIFE = 6;
-export const SPLASH_LIFE = 3;
+/** Ripple sources kept at once: the puddles of five strokes, the splashes of three and the drips of one or two. */
+export const RIPPLE_COUNT = 40;
+/** Seconds until the foam of a puddle (finish) and of a splash (catch) has faded away. */
+export const RIPPLE_LIFE = 14;
+export const SPLASH_LIFE = 7;
 /** Drops falling off a lifted blade: drips per blade and recovery, seconds between them and how long a ring shows. */
 export const DRIPS = 3;
 export const DRIP_INTERVAL = 0.16;
@@ -53,19 +53,21 @@ export interface RippleSource {
 }
 
 /**
- * Ring buffer of splash and puddle sources. Each frame the sources drift with the current and the
+ * Splash and puddle sources; new ones take the place of those that are over. Each frame the sources drift with the current and the
  * fading push, so the shader gets their present centres and never integrates over time.
  */
 export class RippleField {
   private readonly sources: RippleSource[] = [];
-  private next = 0;
   private count = 0;
 
   add(source: Omit<RippleSource, 'seed'>): void {
     const s: RippleSource = { ...source, seed: (this.count++ * 0.618034) % 1 };
-    if (this.sources.length < RIPPLE_COUNT) this.sources.push(s);
-    else this.sources[this.next] = s;
-    this.next = (this.next + 1) % RIPPLE_COUNT;
+    // How much of its life each source has behind it: the first to go is the one that shows least.
+    const used = (o: RippleSource) => (s.start - o.start) / LIFE[o.kind];
+    let i = this.sources.findIndex((o) => used(o) >= 1);
+    if (i < 0 && this.sources.length >= RIPPLE_COUNT) i = this.sources.reduce((best, o, k) => (used(o) > used(this.sources[best]) ? k : best), 0);
+    if (i < 0) this.sources.push(s);
+    else this.sources[i] = s;
   }
 
   /** Moves the live sources by one step of `dt` seconds ending at `time`, with the current (flowX, flowZ). */

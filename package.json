@@ -19,7 +19,8 @@
     "build:seen": "node tools/build-seen/build.ts",
     "build:surfaces": "node tools/build-surfaces/build.ts",
     "build:trees": "node tools/build-trees/build.ts",
-    "build:waves": "node tools/build-waves/build.ts"
+    "build:waves": "node tools/build-waves/build.ts",
+    "check:models": "node tools/check-models/check.ts"
   },
   "dependencies": {
     "@fontsource/barlow-semi-condensed": "6.0.0",

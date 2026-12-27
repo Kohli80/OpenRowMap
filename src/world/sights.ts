@@ -12,9 +12,9 @@ export interface Sight {
   to: number;
 }
 
-/** The stretches for both directions; in the other one a sight may lie behind the boat all the time. */
+/** The stretches for both directions; in one of them a sight may lie behind the boat all the time. */
 interface SightOfRoute extends Pick<Sight, 'name' | 'x' | 'y' | 'z'> {
-  there: [number, number];
+  there?: [number, number];
   back?: [number, number];
 }
 
@@ -42,6 +42,18 @@ export const SIGHTS: Record<RouteId, SightOfRoute[]> = {
     { name: 'Shakespeare’s Globe', x: 228.8, y: 30.4, z: -410.3, there: [2050, 2250] },
     { name: 'HMS Belfast', x: 1292.4, y: 32, z: -231.3, there: [3150, 3380], back: [50, 350] },
     { name: 'Tower of London', x: 1671.1, y: 43.1, z: -411.4, there: [3300, 3550] },
+    { name: 'Shell Mex House', x: -1477.5, y: 52, z: -584.1, there: [200, 600] },
+    { name: 'Walkie-Talkie', x: 1140.7, y: 168, z: -754.2, there: [1150, 1800] },
+    { name: 'Tower 42', x: 1112.5, y: 180, z: -1197.7, there: [1100, 1800] },
+    { name: '22 Bishopsgate', x: 1181.9, y: 270, z: -1110.4, there: [1100, 1800] },
+    { name: 'One Blackfriars', x: -336.9, y: 160, z: -374.6, there: [1090, 1280] },
+    { name: 'Cheesegrater', x: 1223.4, y: 232, z: -1037.4, there: [2040, 2110] },
+    { name: 'Southwark Cathedral', x: 718.4, y: 50, z: -186.6, there: [2375, 2700] },
+    { name: 'Tower Bridge', x: 1722.8, y: 66, z: -151.1, there: [3130, 3700] },
+    { name: 'The Monument', x: 973.6, y: 68, z: -627.9, back: [120, 550] },
+    { name: 'National Theatre', x: -959, y: 42, z: -309.2, back: [2230, 2580] },
+    { name: 'Big Ben', x: -1702.8, y: 92, z: 423, back: [3470, 3800] },
+    { name: 'Houses of Parliament', x: -1757.3, y: 98, z: 687.3, back: [3450, 3620] },
   ],
   geirangerfjord: [
     { name: 'Ljosurfossen', x: 5144.9, y: 123, z: 6548.1, there: [8700, 9700], back: [7600, 8400] },

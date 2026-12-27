@@ -40,6 +40,17 @@ export function wingRoof(m: Mesher, rings: Ring[], eave: number, rise: number, r
     const [y0, y1] = [lift(p)[1], lift(q)[1]];
     return [0.25, 0.5, 0.75].some((t) => Math.abs(lift([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t])[1] - y0 - (y1 - y0) * t) > ROOF_BEND);
   };
+  /** Where to split an edge: at the ridge, valley or upper rim it crosses, so that these lines come out straight. */
+  const crease = (a: number, b: number): number => {
+    const [p, q] = [points[a], points[b]];
+    const height = (t: number) => lift([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t])[1];
+    const [y0, y1] = [height(0), height(1)];
+    const off = (t: number) => Math.abs(height(t) - y0 - (y1 - y0) * t);
+    let best = 0.5;
+    for (let i = 1; i < 20; i++) if (off(i / 20) > off(best) + 1e-6) best = i / 20;
+    for (let step = 0.025; step > 0.001; step /= 2) for (const t of [best - step, best + step]) if (off(t) > off(best)) best = t;
+    return off(best) < 0.05 ? 0.5 : Math.min(0.85, Math.max(0.15, best));
+  };
   // Longest-edge refinement (Rivara): a triangle is always halved over its longest edge first. That ends, keeps the
   // triangles from getting thin, and both sides of an edge get the same middle point, so no gaps open.
   let tris: [number, number, number][] = [];
@@ -55,7 +66,8 @@ export function wingRoof(m: Mesher, rings: Ring[], eave: number, rise: number, r
     const middle = new Map<string, number>();
     const halve = (a: number, b: number): void => {
       middle.set(key(a, b), points.length);
-      points.push([(points[a][0] + points[b][0]) / 2, (points[a][1] + points[b][1]) / 2]);
+      const t = crease(Math.min(a, b), Math.max(a, b));
+      points.push([points[Math.min(a, b)][0] * (1 - t) + points[Math.max(a, b)][0] * t, points[Math.min(a, b)][1] * (1 - t) + points[Math.max(a, b)][1] * t]);
     };
     for (const [a, b, c] of tris) {
       for (const [p, q] of [[a, b], [b, c], [c, a]]) {
