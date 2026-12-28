@@ -53,6 +53,8 @@ export interface LandmarkList {
   >;
   /** Buildings to leave out: pieces of a landmark mapped a second time. */
   drop?: string[];
+  /** Areas without plants, corners as [lat, lon]: overhanging walls and ramps that the laser scan shows like trees. */
+  bare?: Array<Array<[number, number]>>;
   bridges: Array<{
     /** Exact crossing name, or every crossing within `radius` metres of `near` ([lat, lon]). */
     name?: string;

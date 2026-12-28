@@ -591,6 +591,7 @@ async function main(): Promise<void> {
       footprints: [
         ...buildings.map((b) => ({ outer: pairsToRing(b.rings[0]), holes: b.rings.slice(1).map(pairsToRing) })),
         ...landmarks.map((l) => ({ outer: l.rings[0].map(([x, z]) => ({ x, z })), holes: l.rings.slice(1).map((r) => r.map(([x, z]) => ({ x, z }))) })),
+        ...(landmarkList.bare ?? []).map((ring) => ({ outer: ring.map(([lat, lon]) => proj.toLocal({ lat, lon })), holes: [] })),
       ],
       decks: crossings.map((c) => ({ points: c.points.map(([x, z]) => ({ x, z })), width: c.width, area: c.area })),
     };

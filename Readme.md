@@ -88,13 +88,14 @@ npm run build:route -- linz-ottensheim
 - **Landmarks:** [tools/build-route/routes/linz-ottensheim.landmarks.json](tools/build-route/routes/linz-ottensheim.landmarks.json) is a hand-written list:
   - **`buildings`:** OSM elements (`w<id>` or `r<id>`) drawn with their own model instead of the generic building (up to 2.5 km from the river):
     - `lentos`: a glass box with an open passage;
-    - `aec`: a glass cube (`main`: its corners) with a slowly changing glowing facade, beside the rising deck;
+    - `aec`: the Ars Electronica Center, a model of its own ([src/world/arsElectronica.ts](src/world/arsElectronica.ts)), placed by `main` (the corners of the cube): the leaning cube, the forecourt with its ramps and the hall under the stairs. Every pane of the facade has its own light; four light shows of 18 s follow each other (one flowing colour, a rainbow with waves, a mosaic, rising columns), stronger in the evening and under clouds;
     - `bruckner`: a curved glass foyer with the hall set back above it;
     - `rathaus`: stepped terraces with green roofs around a courtyard;
     - `bands`: storeys of white bands and turquoise windows (Tabakfabrik);
     - `stone`: walls in the given colour with a hipped roof over each wing, also around courtyards.
   - **`towers`:** towers of buildings and churches at their measured place `[lat, lon]`, with size, height above the ground there, `spire` (`needle`, `pyramid`, `onion`, `helm`, `flat`, `battlement`), colours and, for round ones, `sides`. Places and heights are read off the laser scan. An empty list means no tower.
   - **`drop`:** pieces of a landmark that OSM maps a second time as a building.
+  - **`bare`:** areas without trees and shrubs, where the laser scan shows overhanging walls and ramps like plants.
   - **`churches`:** every OSM church, cathedral and chapel gets arched windows and a tower with clock and belfry at the west end of its footprint, with a pointed spire, a pyramid roof or an onion dome. This list overrides:
     - tower height, spire, size, twin towers or no tower (`tower: 0`);
     - `front: "east"`: towers at the east end;

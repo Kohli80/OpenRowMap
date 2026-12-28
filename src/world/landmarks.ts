@@ -4,6 +4,7 @@ import type { Steps } from '../breathe';
 import type { LoadedRoute } from '../route/route';
 import { minAreaRect, type Rect } from '../route/footprint';
 import type { Landmark, Tower } from '../route/routeFormat';
+import { appendArsElectronica, arsFacadeMaterial, setArsTime } from './arsElectronica';
 import { addWallGrid } from './facade';
 import { Frame, SIDES, appendMariendom, appendPoestling, clockInset, inset, opening, panel, upright } from './greatChurches';
 import { Mesher, insideRing, type Ring, type Vec3 } from './mesher';
@@ -416,54 +417,9 @@ export function appendLandmark(l: Landmark, opaque: Mesher, glass: Mesher, glow:
       opaque.cap([rectRing(r, third, hw)], l.base + passage, SHADOW, false);
       return;
     }
-    case 'aec': {
-      // A glass cube whose roof slopes down along the long axis; the facade glows (L5). The rest of the outline is
-      // the walk-on deck, which rises to the low second building at its far end.
-      const ring: Ring = l.main ?? l.rings[0];
-      const r = minAreaRect(ring.flat());
-      const low = eave - (l.params?.slope ?? 2);
-      const heightAt = (x: number, z: number) => {
-        const u = (x - r.cx) * r.ux + (z - r.cz) * r.uz;
-        return low + ((eave - low) * (u + r.halfLength)) / (2 * r.halfLength);
-      };
-      ring.forEach(([ax, az], i) => {
-        const [bx, bz] = ring[(i + 1) % ring.length];
-        let out: Vec3 = [bz - az, 0, ax - bx];
-        const len = Math.hypot(out[0], out[2]);
-        if (len < 1e-3) return;
-        if (insideRing((ax + bx) / 2 + (out[0] / len) * 0.05, (az + bz) / 2 + (out[2] / len) * 0.05, ring)) out = [-out[0], 0, -out[2]];
-        glow.face([[ax, l.base, az], [bx, l.base, bz], [bx, heightAt(bx, bz), bz], [ax, heightAt(ax, az), az]], out, GLASS);
-      });
-      for (const t of triangles(ring)) opaque.face(t.map(([x, z]): Vec3 => [x, heightAt(x, z), z]), [0, 1, 0], METAL);
-      if (!l.main) return;
-      const deck = minAreaRect(footprintFlat(l));
-      const along = (x: number, z: number) => (x - deck.cx) * deck.ux + (z - deck.cz) * deck.uz;
-      // Away from the cube.
-      const s = along(r.cx, r.cz) > 0 ? -1 : 1;
-      const rise = l.params?.deck ?? 8;
-      const [from, to] = [(l.params?.from ?? 0) * deck.halfLength, (l.params?.to ?? 0.7) * deck.halfLength];
-      const deckAt = (x: number, z: number) => l.base + 0.6 + rise * Math.min(1, Math.max(0, (s * along(x, z) - from) / (to - from)));
-      // Split where the slope begins and ends.
-      const [nx, nz] = [s * deck.ux, s * deck.uz];
-      const offset = deck.cx * nx + deck.cz * nz;
-      const cuts = [-Infinity, from, to, Infinity].map((d) => d + offset);
-      for (let k = 1; k < cuts.length; k++) {
-        const strip = clipStrip(l.rings[0], nx, nz, Math.max(cuts[k - 1], -1e6), Math.min(cuts[k], 1e6));
-        if (strip.length < 3) continue;
-        for (const [a, b, c] of triangles(strip)) opaque.face([a, b, c].map(([x, z]): Vec3 => [x, deckAt(x, z), z]), [0, 1, 0], CONCRETE);
-        strip.forEach(([ax, az], i) => {
-          const [bx, bz] = strip[(i + 1) % strip.length];
-          const len = Math.hypot(bx - ax, bz - az);
-          if (len < 1e-3) return;
-          let [ox, oz] = [(bz - az) / len, -(bx - ax) / len];
-          if (insideRing((ax + bx) / 2 + ox * 0.05, (az + bz) / 2 + oz * 0.05, strip)) [ox, oz] = [-ox, -oz];
-          // Edges inside the outline are cuts, not walls.
-          if (insideRing((ax + bx) / 2 + ox * 0.05, (az + bz) / 2 + oz * 0.05, l.rings[0])) return;
-          glass.face([[ax, l.base, az], [bx, l.base, bz], [bx, deckAt(bx, bz), bz], [ax, deckAt(ax, az), az]], [ox, 0, oz], GLASS);
-        });
-      }
+    case 'aec':
+      appendArsElectronica(l, opaque, glass, glow);
       return;
-    }
     case 'bruckner': {
       // The curved glass foyer around the great hall, whose walls rise set back above its roof.
       const foyer = l.base + (eave - l.base) * 0.73;
@@ -506,7 +462,7 @@ export function appendLandmark(l: Landmark, opaque: Mesher, glass: Mesher, glow:
 
 /**
  * Builds all landmarks into five merged meshes: opaque (Lambert), walls with windows, church walls, glass (Phong with a sky
- * highlight) and the glowing AEC facade, whose colour changes slowly over time.
+ * highlight) and the facade of the Ars Electronica Center with its moving lights (arsElectronica.ts).
  */
 export function* buildLandmarks(route: LoadedRoute): Steps<Landmarks> {
   const group = new THREE.Group();
@@ -530,10 +486,9 @@ export function* buildLandmarks(route: LoadedRoute): Steps<Landmarks> {
     for (let v = from; v < arches.vertexCount; v++) arches.grid[v * 2 + 1] = (arches.grid[v * 2 + 1] - lo) / (hi - lo);
   }
 
-  const glowMaterial = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 60, specular: 0x667788, emissive: 0x000000 });
+  const glowMaterial = arsFacadeMaterial();
   const glassMaterial = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 80, specular: 0x8899aa });
   const windowMaterial = new THREE.MeshLambertMaterial({ vertexColors: true });
-  addWallGrid(glowMaterial, 'glass');
   addWallGrid(glassMaterial, 'glass');
   addWallGrid(windowMaterial, 'windows');
   const archMaterial = new THREE.MeshLambertMaterial({ vertexColors: true });
@@ -560,7 +515,6 @@ export function* buildLandmarks(route: LoadedRoute): Steps<Landmarks> {
       if (kind === 'detail') details.push({ near: mesh });
     }
   }
-  const hsl = new THREE.Color();
   return {
     group,
     triangles,
@@ -570,9 +524,7 @@ export function* buildLandmarks(route: LoadedRoute): Steps<Landmarks> {
         near.visible = Math.hypot(center.x - x, center.z - z) < radius + DETAIL_RANGE;
         if (far) far.visible = !near.visible;
       }
-      // Slow colour cycle, about one minute per turn, kept soft so it reads in daylight.
-      hsl.setHSL((time / 60) % 1, 0.5, 0.03);
-      glowMaterial.emissive.copy(hsl);
+      setArsTime(time);
     },
   };
 }

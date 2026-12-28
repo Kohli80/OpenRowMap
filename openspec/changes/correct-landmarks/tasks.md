@@ -6,4 +6,5 @@
 - [x] 2.1 Pieces, signs, wing roofs and wall patterns for London
 - [x] 2.2 Correct the list of London sights
 - [x] 3.1 Tests, pictures beside photographs, frame time
-- [ ] 3.2 Check on the tablet
+- [x] 3.2 Ars Electronica Center as a model of its own with moving lights
+- [ ] 3.3 Check on the tablet

@@ -14,7 +14,12 @@ exists, the places and heights of their towers SHALL come from it.
 
 #### Scenario: Ars Electronica Center
 - **WHEN** the viewer looks at the Ars Electronica Center from the river
-- **THEN** a glass cube of about 35 m stands beside a low deck, and no glass wall covers the whole outline
+- **THEN** a glass cube of about 35 m, leaning towards the bridge, stands behind its forecourt and ramps and beside the low hall with stairs on its roof
+
+#### Scenario: Lights of the Ars Electronica Center
+- **WHEN** the boat passes the Ars Electronica Center
+- **THEN** every pane of its facade glows in a colour of its own, the colours move and change without a jump, and the water mirrors them
+- **AND** they stand out more in the evening than at noon
 
 #### Scenario: Sight in London without mapped parts
 - **WHEN** a listed sight has no building parts in OpenStreetMap

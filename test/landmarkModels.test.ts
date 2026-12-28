@@ -61,13 +61,6 @@ describe('landmark kinds (add-linz-landmarks 3.2)', () => {
     expect(glass.indices.length).toBeGreaterThan(0);
   });
 
-  it('puts the AEC facade into the glowing mesh, with the roof sloping', () => {
-    const glow = new Mesher();
-    appendLandmark(landmark('aec'), new Mesher(), new Mesher(), glow);
-    expect(glow.indices.length).toBeGreaterThan(0);
-    expect(maxY(glow)).toBeCloseTo(280, 5);
-    expect(yValues(glow).size).toBeGreaterThan(2);
-  });
 });
 
 describe('bridge types (add-linz-landmarks 4.1, 4.2)', () => {

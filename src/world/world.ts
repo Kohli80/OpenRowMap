@@ -16,6 +16,7 @@ import { buildPromenade, buildQuay, promenades } from './quay';
 import { bridgeRoads, buildBridgeTraffic } from './bridgeTraffic';
 import { buildCrossings } from './crossings';
 import { FINE_LAYER } from './fineDetail';
+import { setArsLight } from './arsElectronica';
 import { buildLandmarks } from './landmarks';
 import { attachCameraControls } from './cameraControls';
 import { ChaseCamera } from './chaseCamera';
@@ -188,6 +189,7 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
     sun.color.set(m.sun);
     sun.intensity = m.sunIntensity;
     setBounce(m.bounce);
+    setArsLight(mood, m.overcast);
   };
   setMood(options.mood, options.weather);
 

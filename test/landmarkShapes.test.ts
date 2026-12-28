@@ -1,15 +1,20 @@
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import type { BuildingPart, Landmark, RouteMeta, Tower } from '../src/route/routeFormat';
+import { decodeTreeChunk, type BuildingPart, type Landmark, type RouteMeta, type Tower } from '../src/route/routeFormat';
 import { appendLandmark, appendTower } from '../src/world/landmarks';
 import { Mesher } from '../src/world/mesher';
 import { appendPart } from '../src/world/parts';
 import { appendSign } from '../src/world/signs';
+import { makeProjection, pointInRing, type Vec2 } from '../tools/build-route/lib/geo';
 import { placeListedTowers, validateLandmarkList, type LandmarkList } from '../tools/build-route/lib/landmarks';
 import { makePart } from '../tools/build-route/lib/parts';
 
 const WHITE = new THREE.Color(1, 1, 1);
+const distanceToEdge = (p: Vec2, a: Vec2, b: Vec2) => {
+  const t = Math.min(1, Math.max(0, ((p.x - a.x) * (b.x - a.x) + (p.z - a.z) * (b.z - a.z)) / ((b.x - a.x) ** 2 + (b.z - a.z) ** 2)));
+  return Math.hypot(p.x - a.x - t * (b.x - a.x), p.z - a.z - t * (b.z - a.z));
+};
 const points = (m: Mesher) => Array.from({ length: m.positions.length / 3 }, (_, i) => [m.positions[i * 3], m.positions[i * 3 + 1], m.positions[i * 3 + 2]]);
 /** Width in x of everything between two heights. */
 const width = (m: Mesher, y0: number, y1: number) => {
@@ -65,12 +70,38 @@ describe('towers (correct-landmarks)', () => {
 });
 
 describe('sights of Linz (correct-landmarks)', () => {
-  it('Ars Electronica Center is a cube of glass beside a low deck', () => {
+  it('Ars Electronica Center is a leaning cube of lit panes beside a low hall', () => {
     const l = byName('Ars Electronica Center');
-    const m = draw(l);
-    const xs = points(m.glow).map(([x]) => x);
-    expect(Math.max(...xs) - Math.min(...xs)).toBeLessThan(50);
-    for (const [, y] of points(m.glass)) expect(y).toBeLessThan(l.base + 9);
+    const { glow } = draw(l);
+    const all = points(glow).map((p, i) => ({ p, column: glow.grid[i * 2], row: glow.grid[i * 2 + 1] }));
+    const cube = all.filter((v) => v.column <= 40);
+    const hall = all.filter((v) => v.column >= 50);
+    expect(cube.length + hall.length).toBe(all.length);
+    expect(Math.max(...cube.map((v) => v.p[1]))).toBeCloseTo(l.top, 1);
+    // Every side has 10 by 26 panes.
+    expect(new Set(cube.map((v) => v.column))).toEqual(new Set(Array.from({ length: 21 }, (_, i) => i * 2)));
+    expect(new Set(cube.map((v) => v.row))).toEqual(new Set([0, 26]));
+    // The upper edge has moved towards the bridge in the west.
+    const mean = (row: number) => cube.filter((v) => v.row === row).reduce((s, v, _, a) => s + v.p[0] / a.length, 0);
+    expect(mean(0) - mean(26)).toBeGreaterThan(1.5);
+    expect(mean(0) - mean(26)).toBeLessThan(5);
+    // The hall stays far lower.
+    for (const v of hall) expect(v.p[1]).toBeLessThan(l.base + 12);
+  });
+
+  it('no tree grows out of the Ars Electronica Center', () => {
+    const list: LandmarkList = JSON.parse(readFileSync('tools/build-route/routes/linz-ottensheim.landmarks.json', 'utf8'));
+    const meta: RouteMeta = JSON.parse(readFileSync('public/routes/linz-ottensheim/route.json', 'utf8'));
+    const proj = makeProjection(meta.origin);
+    const { size } = meta.trees!;
+    for (const corners of list.bare!) {
+      const ring = corners.map(([lat, lon]) => proj.toLocal({ lat, lon }));
+      const [col, row] = [Math.floor((ring[0].x - meta.terrain.minX) / size), Math.floor((ring[0].z - meta.terrain.minZ) / size)];
+      const chunk = decodeTreeChunk(readFileSync(`public/routes/linz-ottensheim/trees/${row}_${col}.bin`), meta.terrain.minX + col * size, meta.terrain.minZ + row * size);
+      expect(chunk.trees.length).toBeGreaterThan(100);
+      // Half a metre of tolerance for the rounding of the corners.
+      for (const p of [...chunk.trees, ...chunk.shrubs]) expect(pointInRing(p, ring) && ring.every((a, i) => distanceToEdge(p, a, ring[(i + 1) % ring.length]) > 0.5)).toBe(false);
+    }
   });
 
   it('church towers have their measured heights', () => {
