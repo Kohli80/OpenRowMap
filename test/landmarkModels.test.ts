@@ -1,6 +1,9 @@
+import { existsSync, readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import type { Crossing, Tower } from '../src/route/routeFormat';
+import { eveningLight, setArsLight } from '../src/world/arsElectronica';
+import { LitBridges } from '../src/world/bridgeLight';
 import { appendBridgeStructures, bridgeAxis, waterSpan } from '../src/world/bridgeStyles';
 import { appendTower, spireHeight } from '../src/world/landmarks';
 import { Mesher } from '../src/world/mesher';
@@ -71,6 +74,39 @@ describe('bridge types (add-linz-landmarks 4.1, 4.2)', () => {
     const span = (220 + 30) / 3;
     expect(maxY(m)).toBeGreaterThan(262 + span / 7 - 1);
     expect(maxY(m)).toBeLessThan(262 + span / 7 + 2);
+  });
+
+  it('lights only the arches of a bridge with that parameter, brightest near the deck, with 84 lamps along its sides', () => {
+    const [m, lit] = [new Mesher(), new LitBridges()];
+    appendBridgeStructures(m, [lane(0, 'arch', { arches: 3 })], groundAt, clear, lit);
+    expect(lit.steel.vertexCount + lit.lamps.length).toBe(0);
+    const dark = m.vertexCount;
+    appendBridgeStructures(m, [lane(0, 'arch', { arches: 3, light: 1 })], groundAt, clear, lit);
+    expect(m.vertexCount).toBe(dark);
+    expect(lit.steel.vertexCount).toBe(dark);
+    expect(lit.glow).toHaveLength(dark);
+    const at = (y0: number, y1: number) => lit.glow.filter((_, i) => lit.steel.positions[i * 3 + 1] >= y0 && lit.steel.positions[i * 3 + 1] < y1);
+    expect(Math.min(...at(261, 263))).toBeGreaterThan(0.8);
+    expect(Math.max(...at(273, 280))).toBeLessThan(0.7);
+    expect(Math.max(0, ...at(0, 260))).toBe(0);
+    expect(lit.lamps).toHaveLength(84);
+    for (const [, y, z] of lit.lamps) {
+      expect(y).toBeCloseTo(263.3, 5);
+      expect(Math.abs(z)).toBeCloseTo(5.1, 5);
+    }
+  });
+
+  it('gives light to the Eisenbahnbrücke in Linz only, and only in the evening', () => {
+    for (const id of ['linz-ottensheim', 'london-thames', 'geirangerfjord', 'sydney-harbour']) {
+      const file = `public/routes/${id}/crossings.json`;
+      const lit = (existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as Crossing[]) : []).filter((c) => c.params?.light);
+      expect(new Set(lit.map((c) => c.group)).size).toBe(id === 'linz-ottensheim' ? 1 : 0);
+      expect(lit.every((c) => c.style === 'arch')).toBe(true);
+    }
+    for (const mood of ['morning', 'noon', 'evening'] as const) {
+      setArsLight(mood, 0);
+      expect(eveningLight.value).toBe(mood === 'evening' ? 1 : 0);
+    }
   });
 
   it('puts the cable-stayed pylon on the bank with the longer land part, clear of the path', () => {

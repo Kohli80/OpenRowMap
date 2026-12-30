@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import type { LoadedRoute } from '../route/route';
 import { CITY_BRIDGE_STYLES, type Building, type Crossing } from '../route/routeFormat';
 import { bridgeUse, leadWidth } from '../route/bridgeUse';
+import { LitBridges, buildLitBridges } from './bridgeLight';
 import { appendBridgeStructures } from './bridgeStyles';
 import { appendCityBridge } from './cityBridges';
 import { appendBuilding, emptyArrays } from './buildings';
@@ -415,8 +416,10 @@ export function buildCrossings(route: LoadedRoute, groundAt: (x: number, z: numb
 
   const material = new THREE.MeshLambertMaterial({ vertexColors: true });
   addSurfaces(material);
-  appendBridgeStructures(structures, route.crossings.filter((c) => !isCity(c)), groundAt, (x, z) => distanceToPath(x, z) > PIER_CLEARANCE);
+  const lit = new LitBridges();
+  appendBridgeStructures(structures, route.crossings.filter((c) => !isCity(c)), groundAt, (x, z) => distanceToPath(x, z) > PIER_CLEARANCE, lit);
   if (structures.indices.length > 0) group.add(new THREE.Mesh(structures.geometry(), material));
+  group.add(...buildLitBridges(lit));
   for (const m of details) if (m.indices.length > 0) group.add(fineDetail(new THREE.Mesh(m.geometry(), material), DECK_DETAIL_RANGE));
   if (cities.indices.length > 0) group.add(new THREE.Mesh(cities.geometry(false, SURFACE.stone), material));
   if (solids.indices.length > 0) parts.push(solids.geometry().toNonIndexed());

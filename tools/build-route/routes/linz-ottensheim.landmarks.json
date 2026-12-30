@@ -99,7 +99,7 @@
   ],
   "bridges": [
     { "near": [48.30825, 14.2848], "radius": 150, "style": "girder", "params": { "girder": 2.2 } },
-    { "near": [48.31714, 14.29529], "radius": 230, "style": "arch", "params": { "arches": 3 } },
+    { "near": [48.31714, 14.29529], "radius": 230, "style": "arch", "params": { "arches": 3, "light": 1 } },
     { "name": "VOEST-Brücke", "style": "cableStayed", "params": {} },
     { "name": "Bypass VOEST-Brücke", "style": "cableStayed", "split": true, "params": {} },
     { "name": "Donautalbrücke", "style": "suspension", "params": { "anchorRise": 25 } },

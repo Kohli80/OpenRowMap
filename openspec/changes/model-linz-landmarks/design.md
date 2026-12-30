@@ -51,6 +51,8 @@ The published design speaks of level bands that dissolve into pixels. Photograph
 ### D7: Light of the bridge as a glow of the steel
 The arches and hangers get a share of white light that shows only in the evening and falls off with the height above the deck. The lamps are small bright points on the rail. No real light sources: each would cost time for every pixel. It is switched on by a parameter of this bridge in the hand list, not for the style `arch` as a whole. The bridge takes the same way to follow the light mood as the Lentos (D3), so that both need one solution.
 
+Found on 2026-12-30: 84 bollard lights and many floodlights set into the ground for effect ([tips.at](https://www.tips.at/nachrichten/linz/land-leute/543141-neue-eisenbahnbruecke-erstrahlt-in-vollem-glanz)). No source and no free photograph names the colour; the user knows it as white, so it is white. The model has the 84 lamps, on the railings of both outer paths.
+
 ### D8: Ferry with a timetable that looks at the boat
 The ferry has two landings and one straight line. It sets off when the boat is so far away that the crossing is over before the boat comes within 25 m; otherwise it waits at its landing. A ferry under way that would come too close slows down and stops short of the rowing line. The decision is a function of its own, without drawing, so that tests can go through all speeds. It crosses in 5 to 10 minutes in reality ([oberoesterreich.at](https://www.oberoesterreich.at/oesterreich-poi/detail/430016557/drahtseilbruecke-autofaehre-querfaehre-ottensheim-wilhering.html?type=2026)); in the app it goes faster, about as the other ships, or nobody would see it cross.
 

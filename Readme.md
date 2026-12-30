@@ -110,6 +110,7 @@ npm run build:route -- linz-ottensheim
     - `cableStayed`: pylons with parallel cables (VOEST-Brücke and its bypass bridges);
     - `suspension`: cables anchored in the slopes, without pylons (Donautalbrücke);
     - `weir`: gate houses on the weir (Kraftwerk Ottensheim-Wilhering).
+    - An `arch` with the parameter `light` (only the Eisenbahnbrücke) is lit white in the light mood "Abend" ([src/world/bridgeLight.ts](src/world/bridgeLight.ts)): its steel glows, brightest near the deck, and 84 lamps line its paths. No light sources are added.
 
   - **`layouts`:** known places of piers and pylons, in metres along and across an axis (`tools/build-route/lib/bridgeLayout.ts`). The VOEST-Brücke has one river pier, which carries its pylon, and each bypass two; positions and heights are read off the laser scan and agree with the published spans (215 + 72 + 60 + 60 m, bypass main span 132 m). `npm run build:bridges` applies them.
 

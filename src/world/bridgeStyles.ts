@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Crossing } from '../route/routeFormat';
+import type { LitBridges } from './bridgeLight';
 import { Mesher, insideRing, type Ring, type Vec3 } from './mesher';
 
 /** Deck slab thickness, as in crossings.ts. */
@@ -365,9 +366,10 @@ function weir(m: Mesher, c: Crossing, spacing: number, groundAt: (x: number, z: 
 
 /**
  * Adds the structures of all styled crossings (L6). Returns the number of groups drawn.
- * `clear` says whether a point is far enough from the rowing path for a pier or pylon.
+ * `clear` says whether a point is far enough from the rowing path for a pier or pylon. Arches with the parameter `light`
+ * go to `lit`.
  */
-export function appendBridgeStructures(m: Mesher, crossings: Crossing[], groundAt: (x: number, z: number) => number, clear: Clear): number {
+export function appendBridgeStructures(m: Mesher, crossings: Crossing[], groundAt: (x: number, z: number) => number, clear: Clear, lit?: LitBridges): number {
   const groups = new Map<string, Crossing[]>();
   for (const c of crossings) {
     if (!c.style) continue;
@@ -384,7 +386,10 @@ export function appendBridgeStructures(m: Mesher, crossings: Crossing[], groundA
     const a = bridgeAxis(group.filter((c) => !c.area));
     const water = waterSpan(a, groundAt);
     if (style === 'girder') girder(m, a, water, params.girder ?? 3, clear);
-    else if (style === 'arch') arches(m, a, water, Math.max(1, Math.round(params.arches ?? 3)), clear);
+    else if (style === 'arch' && params.light && lit) {
+      arches(lit.steel, a, water, Math.max(1, Math.round(params.arches ?? 3)), clear);
+      lit.light(a, (t, v, y) => at(a, t, v, y));
+    } else if (style === 'arch') arches(m, a, water, Math.max(1, Math.round(params.arches ?? 3)), clear);
     else if (style === 'cableStayed' && params.mastX !== undefined) mastBridge(m, a, params, groundAt);
     else if (style === 'cableStayed') cableStayed(m, a, water, params.pylon ?? 60, Math.max(2, Math.round(params.cables ?? 8)), (params.mast ?? 0) > 0, clear);
     else if (style === 'suspension') suspension(m, a, params.anchorRise ?? 25, groundAt);

@@ -39,9 +39,9 @@ Every building, and the light of the bridge, is a group of its own and is publis
 
 ## 6. Eisenbahnbrücke in the evening
 
-- [ ] 6.1 Look at photographs of the bridge at night: colour, which parts are lit, places of the lamps. Verify: what was found stands with its source in `design.md`; if the light is not white, ask the user.
-- [ ] 6.2 Light of arches, hangers and lamps by a parameter of this bridge in the hand list, following the light mood (D7). Verify: unit tests that only this bridge has it, and only in the evening; `npm run build:bridges -- linz-ottensheim` if the route files need it.
-- [ ] 6.3 In the app: pictures from both directions and from under the bridge, all three light moods, all weathers, changed during a ride; Readme. Verify: pictures agree with the spec, the water mirrors the light; all tests pass.
+- [x] 6.1 Look at photographs of the bridge at night: colour, which parts are lit, places of the lamps. Verify: what was found stands with its source in `design.md`; if the light is not white, ask the user.
+- [x] 6.2 Light of arches, hangers and lamps by a parameter of this bridge in the hand list, following the light mood (D7). Verify: unit tests that only this bridge has it, and only in the evening; `npm run build:bridges -- linz-ottensheim` if the route files need it.
+- [x] 6.3 In the app: pictures from both directions and from under the bridge, all three light moods, all weathers, changed during a ride; Readme. Verify: pictures agree with the spec, the water mirrors the light; all tests pass.
 
 ## 7. Quadrill
 

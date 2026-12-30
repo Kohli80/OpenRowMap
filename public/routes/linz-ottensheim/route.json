@@ -274,7 +274,7 @@
   },
   "landmarks": {
     "file": "landmarks.json",
-    "count": 65
+    "count": 66
   },
   "cyclePaths": {
     "file": "paths.json",

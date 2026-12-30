@@ -177,6 +177,9 @@ export function appendArsElectronica(l: Landmark, opaque: Mesher, glass: Mesher,
 /** Seconds, and how far the lights outshine the daylight, for the facade's shader. */
 const lights = { arsTime: { value: 0 }, arsStrength: { value: 0.6 }, lentosLight: { value: 0 } };
 
+/** 1 in the light mood "Abend", otherwise 0: lights of houses and bridges that shine only then. */
+export const eveningLight = lights.lentosLight;
+
 export function setArsTime(seconds: number): void {
   lights.arsTime.value = seconds;
 }
