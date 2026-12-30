@@ -2,7 +2,7 @@
 
 ## 1. Trial
 
-- [ ] 1.1 Smallest possible outer page with an iframe, outside `src/`, published only as a preview of its own (https://bluetooth-versuch.openrowmap.pages.dev), not on the live address: a tap inside opens the device picker and fullscreen of the outer page, and the connection outlasts loading the iframe again. Verify: on an Android phone or tablet with the rowing machine. If it fails, stop and revise the design.
+- [x] 1.1 Smallest possible outer page with an iframe, outside `src/`, published only as a preview of its own (https://bluetooth-versuch.openrowmap.pages.dev), not on the live address: a tap inside opens the device picker and fullscreen of the outer page, and the connection outlasts loading the iframe again. Verify: on an Android phone or tablet with the rowing machine. If it fails, stop and revise the design.
 
 ## 2. Outer page
 
@@ -24,4 +24,4 @@
 
 - [x] 4.1 All tests and `tsc`. Verify: no failures.
 - [x] 4.2 Memory over ten changes of route in Chrome. Verify: heap and graphics memory do not grow from change to change.
-- [ ] 4.3 On the tablet with the rowing machine: ride, other route, "Losrudern", turned round, finish, machine asleep in the menu, "Trennen". Verify: as in the specs, without a second device picker.
+- [x] 4.3 On the tablet with the rowing machine: ride, other route, "Losrudern", turned round, finish, machine asleep in the menu, "Trennen". Verify: as in the specs, without a second device picker.
