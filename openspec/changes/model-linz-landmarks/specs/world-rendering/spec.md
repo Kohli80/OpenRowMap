@@ -10,11 +10,11 @@ The Linzer Schloss, the Lentos, the Brucknerhaus, the Neues Rathaus and Schloss 
 - **THEN** it differs by at most 2 m
 
 ### Requirement: Linzer Schloss
-The Linzer Schloss SHALL appear as a castle on its rock: wings with pitched roofs around two courtyards, its towers standing out of the roofs, and the walls below it towards the Danube.
+The Linzer Schloss SHALL appear as a castle on its rock: a high plastered block under one hipped roof without towers, with the sloping foot of its corner and the wall of the terrace below it towards the Danube. Sides that cannot be seen from the river MAY be plain.
 
 #### Scenario: Seen from the river
 - **WHEN** the boat passes the castle in either direction
-- **THEN** long plastered fronts with rows of single windows, separate roofs, towers and the walls on the slope can be told apart
+- **THEN** long plastered fronts with rows of single windows, the hipped roof, the stone corner, the gate towards the town and the walls on the slope can be told apart
 
 #### Scenario: New south wing
 - **WHEN** a part of the south wing shows from the river

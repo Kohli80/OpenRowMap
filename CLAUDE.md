@@ -75,6 +75,8 @@ Names of sights: `.hud-sight.shown .name` is there for only 6 s after `?at=…` 
 Before building or changing a route read "Adding a route" in [Readme.md](Readme.md), before adding anything to the world "What is drawn". In short:
 
 - After every change to path, ground, water or buildings run `npm run build:seen -- <id>` in the background (up to 7 minutes); `test/optimised.test.ts` tells when it was forgotten.
+- A model needs windows and fine parts only on the sides that can be seen from the river; the others are closed and plain.
+- To change only houses or landmarks of Linz: `npm run build:route -- linz-ottensheim --buildings` (1 minute; the whole build takes 10). It loses the bases of houses that `build:roads` has lowered (`test/buildings.test.ts` fails): keep the old records of `buildings.bin` and only take out or add the changed ones.
 - Houses and ground that a new camera could see from more than 10 m above the water or 20 m beside the boat need new limits in `src/route/seen.ts`.
 - **Every newly made 3D model** (ship, building, bridge, vehicle) must be checked before it counts as finished, without being asked: add it to `tools/check-models/catalogue.ts`, run `npm run check:models -- "<name>"` until it says `sound`, and look at the sheet of pictures it writes (Read tool). Check only the new model, not existing or changed ones. See "Check of the 3D models" in the Readme.
 - Copies of a still object take over its fixed matrix: call `updateMatrix()` after placing one.

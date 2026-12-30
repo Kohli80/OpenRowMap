@@ -89,7 +89,33 @@ describe('sights of Linz (correct-landmarks)', () => {
     for (const v of hall) expect(v.p[1]).toBeLessThan(l.base + 12);
   });
 
-  it('no tree grows out of the Ars Electronica Center', () => {
+  it('Linzer Schloss is a high block under one hipped roof without towers, at the heights of the laser scan (model-linz-landmarks)', () => {
+    const l = byName('Linzer Schloss');
+    const { opaque, detail, glass } = draw(l);
+    const roof = points(opaque).filter(([, y]) => y > 304);
+    // Ridges of the wings, read off the laser scan: river and town 313.1 m, west 309.8 m, between the courtyards 308.5 m.
+    const near = (x: number, z: number, r: number) => Math.max(...roof.filter((p) => Math.hypot(p[0] - x, p[2] - z) < r).map(([, y]) => y));
+    expect(Math.abs(near(-1590, 1762, 6) - 313.1)).toBeLessThan(2);
+    expect(Math.abs(near(-1522, 1695, 6) - 313.1)).toBeLessThan(2);
+    expect(Math.abs(near(-1542, 1814, 6) - 309.8)).toBeLessThan(2);
+    // Only the two chimneys rise above the ridge.
+    expect(Math.max(...points(opaque).map(([, y]) => y))).toBeLessThan(315);
+    // Windows in the front to the river.
+    const front = points(detail).filter(([, y]) => y > 279 && y < 304).filter(([x, , z]) => x + z < 158);
+    expect(front.length).toBeGreaterThan(500);
+    // The south wing: glass under a box, top at 302.8 m.
+    expect(Math.min(...points(glass).map(([, y]) => y))).toBeCloseTo(293.1, 1);
+    expect(points(opaque).some(([, y]) => Math.abs(y - 302.8) < 0.01)).toBe(true);
+    // The wall of the terrace stands at 289 m.
+    expect(points(opaque).some(([x, y, z]) => Math.hypot(x + 1575, z - 1697) < 2 && Math.abs(y - 289.3) < 0.01)).toBe(true);
+  });
+
+  it('nothing of the Linzer Schloss is drawn a second time as a house', () => {
+    const list: LandmarkList = JSON.parse(readFileSync('tools/build-route/routes/linz-ottensheim.landmarks.json', 'utf8'));
+    expect(list.drop).toEqual(expect.arrayContaining(['w35900994', 'w558571528']));
+  });
+
+  it('no tree grows out of the sights with walls the laser scan shows as trees', () => {
     const list: LandmarkList = JSON.parse(readFileSync('tools/build-route/routes/linz-ottensheim.landmarks.json', 'utf8'));
     const meta: RouteMeta = JSON.parse(readFileSync('public/routes/linz-ottensheim/route.json', 'utf8'));
     const proj = makeProjection(meta.origin);

@@ -259,7 +259,7 @@
   },
   "buildings": {
     "file": "buildings.bin",
-    "count": 15891
+    "count": 15886
   },
   "vegetation": {
     "file": "vegetation.bin",
@@ -413,8 +413,8 @@
         9
       ]
     ],
-    "count": 130929,
-    "shrubs": 521984
+    "count": 130928,
+    "shrubs": 521983
   },
   "attribution": [
     "© OpenStreetMap contributors (ODbL)",

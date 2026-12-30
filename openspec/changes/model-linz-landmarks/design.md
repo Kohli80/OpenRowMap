@@ -20,7 +20,7 @@ The Quadrill is 109 m high to the parapet, with 28 storeys above ground ([tabakf
 - Each building can be published by itself.
 
 **Non-Goals:**
-- Sides that no camera reaches; they stay closed but plain.
+- Sides that cannot be seen from the river; they stay closed but plain (D9).
 - Photographs as textures.
 
 ## Decisions
@@ -50,6 +50,12 @@ The arches and hangers get a share of white light that shows only in the evening
 The ferry has two landings and one straight line. It sets off when the boat is so far away that the crossing is over before the boat comes within 25 m; otherwise it waits at its landing. A ferry under way that would come too close slows down and stops short of the rowing line. The decision is a function of its own, without drawing, so that tests can go through all speeds. It crosses in 5 to 10 minutes in reality ([oberoesterreich.at](https://www.oberoesterreich.at/oesterreich-poi/detail/430016557/drahtseilbruecke-autofaehre-querfaehre-ottensheim-wilhering.html?type=2026)); in the app it goes faster, about as the other ships, or nobody would see it cross.
 
 Places of landings, cable and towers are not in the map data that is cached; they come from the aerial picture, the laser scan and photographs. Ship lanes pass there today, so ships and ferry have to know of each other.
+
+### D9: Details only where the river shows them
+Decided by the user on 2026-12-30, for all models: only the part that can be seen from the route is modelled. Courtyards, sides towards town and hill, and parts hidden by other buildings get plain closed walls, or are left out where nothing shows. What shows is decided by pictures from the boat in both directions.
+
+### D10: The Linzer Schloss has no towers
+Laser scan and photographs show one hipped roof over all wings, without a tower. The spec had assumed towers.
 
 ## Risks / Trade-offs
 

@@ -1,13 +1,13 @@
 # Tasks
 
-Every building, and the light of the bridge, is a group of its own and is published when its group is done.
+Every building, and the light of the bridge, is a group of its own and is published when its group is done. Only what can be seen from the river gets details; the other sides are closed and plain (D9).
 
 ## 1. Linzer Schloss
 
-- [ ] 1.1 Measure outline and heights in the laser scan, look at photographs, take pictures from the boat in both directions as they are now. Verify: measures with their sources stand as constants in `src/world/linzCastle.ts`.
-- [ ] 1.2 Model `linzCastle`: two courtyards, towers, walls on the slope, south wing where it shows; entry in the hand list and route files built again. Verify: unit tests of heights (at most 2 m from the scan) and main parts; `npm run build:seen -- linz-ottensheim`; `test/optimised.test.ts`.
-- [ ] 1.3 Check of the model: `npm run check:models -- "Linzer Schloss"`. Verify: it says `sound`, and the sheet of pictures agrees with photographs.
-- [ ] 1.4 In the app: pictures from both directions, camera moved as far as it goes, noon and evening; name of the sight at the right height. Readme. Verify: pictures agree with the spec, no holes, no trees in walls; all tests pass.
+- [x] 1.1 Measure outline and heights in the laser scan, look at photographs, take pictures from the boat in both directions as they are now. Verify: measures with their sources stand as constants in `src/world/linzCastle.ts`.
+- [x] 1.2 Model `linzCastle`: wings under one hipped roof, foot and terrace wall on the slope, end of the south wing; courtyards and far sides plain; entry in the hand list and route files built again. Verify: unit tests of heights (at most 2 m from the scan) and main parts; `npm run build:seen -- linz-ottensheim`; `test/optimised.test.ts`.
+- [x] 1.3 Check of the model: `npm run check:models -- "Linzer Schloss"`. Verify: it says `sound`, and the sheet of pictures agrees with photographs.
+- [x] 1.4 In the app: pictures from both directions, camera moved as far as it goes, noon and evening; name of the sight at the right height. Readme. Verify: pictures agree with the spec, no holes, no trees in walls; all tests pass.
 
 ## 2. Lentos
 

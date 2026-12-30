@@ -89,6 +89,7 @@ npm run build:route -- linz-ottensheim
   - **`buildings`:** OSM elements (`w<id>` or `r<id>`) drawn with their own model instead of the generic building (up to 2.5 km from the river):
     - `lentos`: a glass box with an open passage;
     - `aec`: the Ars Electronica Center, a model of its own ([src/world/arsElectronica.ts](src/world/arsElectronica.ts)), placed by `main` (the corners of the cube): the leaning cube, the forecourt with its ramps and the hall under the stairs. Every pane of the facade has its own light; four light shows of 18 s follow each other (one flowing colour, a rainbow with waves, a mosaic, rising columns), stronger in the evening and under clouds;
+    - `linzCastle`: the Linzer Schloss, a model of its own ([src/world/linzCastle.ts](src/world/linzCastle.ts)): four wings under one hipped roof without towers, windows in the fronts to the river and to the town, the sloping foot of the corner, the end of the south wing of 2009 and the wall of the terrace. Heights are absolute, from the laser scan; courtyards and far sides are plain, because nobody on the river sees them;
     - `bruckner`: a curved glass foyer with the hall set back above it;
     - `rathaus`: stepped terraces with green roofs around a courtyard;
     - `bands`: storeys of white bands and turquoise windows (Tabakfabrik);

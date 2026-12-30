@@ -7,6 +7,7 @@ import type { Landmark, Tower } from '../route/routeFormat';
 import { appendArsElectronica, arsFacadeMaterial, setArsTime } from './arsElectronica';
 import { addWallGrid } from './facade';
 import { Frame, SIDES, appendMariendom, appendPoestling, clockInset, inset, opening, panel, upright } from './greatChurches';
+import { appendLinzCastle } from './linzCastle';
 import { Mesher, insideRing, type Ring, type Vec3 } from './mesher';
 import { clipStrip } from './parts';
 import { SURFACE, addSurfaces } from './surfaces';
@@ -419,6 +420,9 @@ export function appendLandmark(l: Landmark, opaque: Mesher, glass: Mesher, glow:
     }
     case 'aec':
       appendArsElectronica(l, opaque, glass, glow);
+      return;
+    case 'linzCastle':
+      appendLinzCastle(l, opaque, glass, detail, far);
       return;
     case 'bruckner': {
       // The curved glass foyer around the great hall, whose walls rise set back above its roof.
