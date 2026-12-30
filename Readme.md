@@ -290,11 +290,11 @@ A connection lasts until **Trennen**, **Anderes Gerät wählen**, closing or rel
 
 #### Rowing machines and Bluetooth protocols
 
-Under **Protokoll** the second menu offers **Automatisch** or one of these. None of them has been tried with a real rowing machine in this app yet, so each carries the word *ungetestet* there and in the connection label.
+Under **Protokoll** the second menu offers **Automatisch** or one of these. FTMS Rudergerät has been tried with two rowing machines; every other one carries the word *ungetestet* there and in the connection label.
 
 | Protocol | Machines | Status |
 |---|---|---|
-| FTMS Rudergerät | Bluetooth standard (Rower Data 0x2AD1): many newer machines, WaterRower with ComModule | ungetestet |
+| FTMS Rudergerät | Bluetooth standard (Rower Data 0x2AD1): many newer machines, WaterRower with ComModule | tried with two rowing machines |
 | Concept2 PM5 | Concept2 RowErg; choose *Connect* on the monitor | ungetestet |
 | iConsole+ | Skandika, Christopeit, Toorx, Odin, Merach NovaRow R50 and others | ungetestet; packets recorded from an Odin R700 are decoded correctly |
 | FitShow / FitPlus | Names FS-…, MRK-… (Merach), XWROW-… | ungetestet |

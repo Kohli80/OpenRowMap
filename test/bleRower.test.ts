@@ -59,7 +59,7 @@ describe('BleRowerSource: connecting', () => {
     data.send(ROWER_DATA);
     expect(metrics).toEqual([{ strokeRate: 24, strokeCount: 10, totalDistance: 100, pace: 130 }]);
     expect(states).toEqual(['connecting', 'connected']);
-    expect(source.protocolName).toBe('FTMS Rudergerät (ungetestet)');
+    expect(source.protocolName).toBe('FTMS Rudergerät');
     await vi.advanceTimersByTimeAsync(5000);
     expect(control.written).toEqual([]); // it streams by itself
     expect(source.log.stage('data')).toBe('ok');

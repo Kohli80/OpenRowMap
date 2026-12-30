@@ -47,7 +47,7 @@ const hasFtms = (services: ReadonlySet<string>): boolean => services.has(fullUui
 export const ftms: RowerProtocol = {
   id: 'ftms',
   label: 'FTMS Rudergerät',
-  tested: false,
+  tested: true,
   machines: 'Bluetooth-Standard: viele neuere Geräte, WaterRower mit ComModule, Geräte für Kinomap und Zwift',
   filters: [{ services: [FTMS_SERVICE] }],
   services: [FTMS_SERVICE],
