@@ -245,8 +245,8 @@ function pane(shift: number, y: number, width: number, height: number): Hole {
   };
 }
 
-/** An outline moved inwards by `by` metres. */
-function shrink(ring: Ring, by: number): Ring {
+/** An outline moved inwards by `by` metres, or outwards by a negative figure. */
+export function shrink(ring: Ring, by: number): Ring {
   const turn = Math.sign(ring.reduce((sum, [x, z], i) => sum + x * ring[(i + 1) % ring.length][1] - ring[(i + 1) % ring.length][0] * z, 0));
   const inward = ring.map(([x, z], i): [number, number] => {
     const [bx, bz] = ring[(i + 1) % ring.length];

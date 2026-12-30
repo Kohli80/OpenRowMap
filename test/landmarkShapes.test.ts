@@ -142,6 +142,19 @@ describe('sights of Linz (correct-landmarks)', () => {
     for (const [x, y, z] of all) if (y > 272) expect(Math.hypot(x - cx, z - cz)).toBeLessThan(CIRCLE.radius - 9);
   });
 
+  it('Neues Rathaus steps back in terraces at the heights of the laser scan, with plants on their edges (model-linz-landmarks)', () => {
+    const l = byName('Neues Rathaus');
+    const { opaque, detail } = draw(l);
+    const highest = (x: number, z: number, r: number) => Math.max(...points(opaque).filter((p) => Math.hypot(p[0] - x, p[2] - z) < r).map(([, y]) => y));
+    // Pavilion at the square, lower wing, upright front of the main block, roof.
+    expect(Math.abs(highest(-1470.9, 1310.7, 3) - 264.5)).toBeLessThan(1);
+    expect(Math.abs(highest(-1514.1, 1349, 3) - 272.5)).toBeLessThan(1);
+    expect(Math.abs(highest(-1464.4, 1270.6, 2) - 280.3)).toBeLessThan(1);
+    expect(Math.abs(Math.max(...points(opaque).map(([, y]) => y)) - 287.8)).toBeLessThan(1);
+    const green = points(detail).filter((_, i) => detail.colors[i * 3 + 1] > detail.colors[i * 3] * 1.2);
+    for (const y of [264.8, 272.4, 280]) expect(green.filter((p) => Math.abs(p[1] - y) < 1.5).length).toBeGreaterThan(50);
+  });
+
   it('nothing of the Linzer Schloss is drawn a second time as a house', () => {
     const list: LandmarkList = JSON.parse(readFileSync('tools/build-route/routes/linz-ottensheim.landmarks.json', 'utf8'));
     expect(list.drop).toEqual(expect.arrayContaining(['w35900994', 'w558571528']));

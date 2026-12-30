@@ -1,12 +1,11 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import type { Crossing, Landmark, Tower } from '../src/route/routeFormat';
+import type { Crossing, Tower } from '../src/route/routeFormat';
 import { appendBridgeStructures, bridgeAxis, waterSpan } from '../src/world/bridgeStyles';
-import { appendLandmark, appendTower, spireHeight } from '../src/world/landmarks';
+import { appendTower, spireHeight } from '../src/world/landmarks';
 import { Mesher } from '../src/world/mesher';
 
 const maxY = (m: Mesher) => m.positions.filter((_, i) => i % 3 === 1).reduce((a, b) => Math.max(a, b), -Infinity);
-const yValues = (m: Mesher) => new Set(m.positions.filter((_, i) => i % 3 === 1).map((y) => Math.round(y * 100) / 100));
 
 describe('church towers at runtime (add-linz-landmarks 3.1)', () => {
   const tower = (spire: Tower['spire'], extra: Partial<Tower> = {}): Tower => ({ x: 0, z: 0, ux: 1, uz: 0, size: 8, height: 50, spire, ...extra });
@@ -37,18 +36,6 @@ describe('church towers at runtime (add-linz-landmarks 3.1)', () => {
     const m = new Mesher();
     appendTower(m, tower('onion'), 0, new THREE.Color(0xeeeeee));
     for (let i = 0; i < m.normals.length; i += 3) expect(Math.hypot(m.normals[i], m.normals[i + 1], m.normals[i + 2])).toBeCloseTo(1, 5);
-  });
-});
-
-describe('landmark kinds (add-linz-landmarks 3.2)', () => {
-  const rect = (w: number, d: number): Array<[number, number]> => [[0, 0], [w, 0], [w, d], [0, d]];
-  const landmark = (kind: Landmark['kind'], extra: Partial<Landmark> = {}): Landmark => ({ kind, rings: [rect(120, 30)], base: 260, top: 280, roofHeight: 0, color: 0xdddddd, ...extra });
-
-  it('steps the Neues Rathaus in terraces', () => {
-    const opaque = new Mesher();
-    appendLandmark(landmark('rathaus', { rings: [rect(100, 80)], params: { steps: 4, inset: 7 } }), opaque, new Mesher(), new Mesher());
-    // Terrace tops at 265, 270, 275 and 280.
-    for (const y of [265, 270, 275, 280]) expect(yValues(opaque)).toContain(y);
   });
 });
 

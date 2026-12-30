@@ -8,6 +8,7 @@ import { appendArsElectronica, arsFacadeMaterial, setArsTime } from './arsElectr
 import { appendBrucknerhaus } from './brucknerhaus';
 import { addWallGrid } from './facade';
 import { Frame, SIDES, appendMariendom, appendPoestling, clockInset, inset, opening, panel, upright } from './greatChurches';
+import { appendLinzTownHall } from './linzTownHall';
 import { appendLentos } from './lentos';
 import { appendLinzCastle } from './linzCastle';
 import { Mesher, insideRing, type Ring, type Vec3 } from './mesher';
@@ -19,15 +20,10 @@ import { wingRoof } from './wingRoof';
 const ROOF_TILE = new THREE.Color(0x9c6d60);
 const ROOF_SLATE = new THREE.Color(0x646a6e);
 const COPPER = new THREE.Color(0x74867d);
-const GREEN_ROOF = new THREE.Color(0x707c5e);
 const CONCRETE = new THREE.Color(0xbdb8ad);
 const LOUVRE = new THREE.Color(0x2a2c2e);
 const TURQUOISE = new THREE.Color(0x3f9a9a);
 const TURQUOISE_GLASS = new THREE.Color(0x5f9ea2);
-
-/** Neues Rathaus: number of terrace steps and inset per step. */
-const RATHAUS_STEPS = 4;
-const RATHAUS_INSET = 7;
 
 /** Edge of the tiles the landmarks are merged by, metres, so tiles out of view are skipped. */
 const TILE = 1500;
@@ -290,12 +286,6 @@ function appendTurret(m: Mesher, detail: Mesher, t: Tower, r: Rect, ground: numb
   appendSpire(m, detail, t, r.cx + u * r.ux, r.cz + u * r.uz, ground + t.height - spire + 0.6, spire);
 }
 
-/** Rectangle corners as a ring, optionally shrunk. */
-function rectRing(r: Rect, halfLength = r.halfLength, halfWidth = r.halfWidth, offsetU = 0): Ring {
-  const c = (u: number, v: number): [number, number] => [r.cx + (u + offsetU) * r.ux - v * r.uz, r.cz + (u + offsetU) * r.uz + v * r.ux];
-  return [c(-halfLength, -halfWidth), c(halfLength, -halfWidth), c(halfLength, halfWidth), c(-halfLength, halfWidth)];
-}
-
 /** Splits a simple ring into triangles. */
 function triangles(ring: Ring): Array<[Ring[number], Ring[number], Ring[number]]> {
   const t = earcut(ring.flat());
@@ -394,32 +384,9 @@ export function appendLandmark(l: Landmark, opaque: Mesher, glass: Mesher, glow:
     case 'bruckner':
       appendBrucknerhaus(l, opaque, glow, detail);
       return;
-    case 'rathaus': {
-      // Stepped terraces with green roofs (L5) around a courtyard; low wings cover the rest of the outline.
-      const steps = l.params?.steps ?? RATHAUS_STEPS;
-      const inset = l.params?.inset ?? RATHAUS_INSET;
-      const outer: Ring = l.main ?? l.rings[0];
-      const r = minAreaRect(outer.flat());
-      const court = l.main ? l.rings.slice(1).filter(([p]) => insideRing(p[0], p[1], outer)) : [];
-      const low = l.base + (l.params?.low ?? 9);
-      if (l.main) {
-        windows.walls(l.rings, l.base, low, wall);
-        opaque.cap([l.rings[0], ...l.rings.slice(1).filter((h) => !court.includes(h))], low, GREEN_ROOF);
-      }
-      // The first storeys up to `first` of the height are upright, then the terraces begin.
-      const first = l.main ? low - l.base + (eave - low) * 0.6 : (eave - l.base) / steps;
-      const stepHeight = (eave - l.base - first) / (steps - 1);
-      for (let k = 0; k < steps; k++) {
-        const [hw, hl] = [r.halfWidth - inset * k, r.halfLength - inset * k];
-        if (hw < 4 || hl < 4) break;
-        const ring = k === 0 ? outer : rectRing(r, hl, hw);
-        const y0 = k === 0 ? (l.main ? low : l.base) : l.base + first + stepHeight * (k - 1);
-        const y1 = l.base + first + stepHeight * k;
-        windows.walls([ring, ...court], y0, y1, wall);
-        opaque.cap([ring, ...court], y1, GREEN_ROOF);
-      }
+    case 'rathaus':
+      appendLinzTownHall(l, opaque, glass, detail);
       return;
-    }
   }
 }
 

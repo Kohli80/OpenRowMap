@@ -25,10 +25,10 @@ Every building, and the light of the bridge, is a group of its own and is publis
 
 ## 4. Neues Rathaus
 
-- [ ] 4.1 Measure outline and heights in the laser scan, look at photographs, take pictures from the boat in both directions as they are now. Verify: measures with their sources stand as constants in `src/world/linzTownHall.ts`.
-- [ ] 4.2 Model `rathaus`: steps, bands of concrete and windows, plants on the edges, courtyard; entry in the hand list and route files built again. Verify: unit tests of heights (at most 2 m from the scan) and main parts; `npm run build:seen -- linz-ottensheim`; `test/optimised.test.ts`.
-- [ ] 4.3 Check of the model: `npm run check:models -- "Neues Rathaus"`. Verify: it says `sound`, and the sheet of pictures agrees with photographs.
-- [ ] 4.4 In the app: pictures from both directions, camera moved as far as it goes, noon and evening; name of the sight at the right height. Readme. Verify: pictures agree with the spec, no holes, no trees in walls; all tests pass.
+- [x] 4.1 Measure outline and heights in the laser scan, look at photographs, take pictures from the boat in both directions as they are now. Verify: measures with their sources stand as constants in `src/world/linzTownHall.ts`.
+- [x] 4.2 Model `rathaus`: steps, bands of concrete and windows, plants on the edges, courtyard; entry in the hand list and route files built again. Verify: unit tests of heights (at most 2 m from the scan) and main parts; `npm run build:seen -- linz-ottensheim`; `test/optimised.test.ts`.
+- [x] 4.3 Check of the model: `npm run check:models -- "Neues Rathaus"`. Verify: it says `sound`, and the sheet of pictures agrees with photographs.
+- [x] 4.4 In the app: pictures from both directions, camera moved as far as it goes, noon and evening; name of the sight at the right height. Readme. Verify: pictures agree with the spec, no holes, no trees in walls; all tests pass.
 
 ## 5. Schloss Ottensheim
 
