@@ -257,13 +257,13 @@ Not checked: ground, trees, people, animals and quay walls. Every building of Lo
 
 All menus are a white board at the left edge; the river stays in sight beside it, with the boat in the middle of the free part.
 
-- **Start screen:** all routes with the course of their river (all drawn to the same scale), length and usual time (at 2:10 /500 m). The chosen route has the button **Diese Strecke rudern**. Choosing another one loads the page again with it, and the device remembers it. The start screen comes at once and the route loads behind it, in small pieces, so that the page answers taps meanwhile (`src/breathe.ts`).
+- **Start screen:** all routes with the course of their river (all drawn to the same scale), length and usual time (at 2:10 /500 m). The chosen route has the button **Diese Strecke rudern**. Choosing another one loads the app again with it, and the device remembers it; a connected rowing machine and fullscreen stay (see [Two pages](#two-pages)). The start screen comes at once and the route loads behind it, in small pieces, so that the page answers taps meanwhile (`src/breathe.ts`).
 - **Umgekehrt fahren** turns the chosen route round, for example Ottensheim to Linz, on the Danube then with the current. The direction is remembered for each route. Only the boat goes the other way: ships keep their directions, and distance counts from the other end (`backwards` in `src/route/route.ts`).
-- **Second menu:** light (**Morgen**, **Mittag**, **Abend**), weather (**Klar**, **Nebel**, **Regen**), the switch **Namen im Bild zeigen**, then **Rudergerät verbinden** (Web Bluetooth) or **Simulation starten**. All choices are remembered. With another light only colours, haze and brightness change; the sun direction stays, because the shadows in the orthophoto fit only that one.
+- **Second menu:** light (**Morgen**, **Mittag**, **Abend**), weather (**Klar**, **Nebel**, **Regen**), the switch **Namen im Bild zeigen**, then **Rudergerät verbinden** (Web Bluetooth) or **Simulation starten**. While a rowing machine is connected, **Losrudern mit …** takes the place of connecting, and **Trennen** ends the connection. All choices are remembered. With another light only colours, haze and brightness change; the sun direction stays, because the shadows in the orthophoto fit only that one.
 - **While rowing:** pace /500 m and stroke rate at the bottom left, distance and time at the bottom right, all in one size; the pulse above the pace and the power above the time, each only once the machine has sent it (`src/rower/effort.ts`), a dash when the pulse is lost; at the top left the river with the boat on it, the way still to go and the next bridge from 1 km on. Starting a ride switches to fullscreen and landscape and keeps the screen awake, where the browser allows it. The screen also stays on in fullscreen without a ride (`src/tabletMode.ts`).
 - **Names in the picture:** sights are named one at a time for 6 seconds, each once in a ride, in white without a plate, with a thin line to the place (`src/world/sights.ts` lists them with the stretch on which they can be seen, for each direction; `src/hud/sightName.ts` finds the place for the name).
 - **Pause:** the button at the top right stops distance and time. On a rowing machine the next stroke goes on, in the simulation the button **Weiterrudern**.
-- **Lost connection:** the ride stands still and the board offers **Neu verbinden**.
+- **Lost connection:** the ride stands still and the board offers **Neu verbinden**. When it is lost outside a ride, there is no message; the second menu then offers connecting again.
 - **Finish:** a summary, whose button leads back to the start screen.
 - **Quellen**, at the bottom of the start screen, opens a list of all sources and licences, with links and the licence texts of the libraries. **Zurück** or Esc leads back.
 
@@ -276,6 +276,17 @@ Within a stroke the boat gets a little faster while the blades pull and loses sp
 The camera itself goes evenly, whatever the machine reports: whole metres, messages in bursts, metres that count only while the blades pull (`src/world/distanceSmoother.ts`). Otherwise ships alongside would seem to brake and speed up with every stroke. For this the picture runs about 3 to 4 seconds behind the rowing machine, and the boat glides on for a few seconds after the last stroke. The values of the ride are not delayed.
 
 Ducks, cormorants and people with dogs live along both routes, grey herons on the Danube (`src/world/animals.ts`). Two guests are rare and dive when the boat comes close: a beaver on the Danube at 4.9, 8.1 and 11.6 km, a seal on the Thames at 1.5 and 3.2 km.
+
+#### Two pages
+
+A Bluetooth connection belongs to its page and ends with it, but the 3D world is made for one route and is freed by loading a page again. So there are two pages:
+
+- **`index.html`** (`src/frame.ts`) stays. It holds the Bluetooth connection, fullscreen, the history and the address, and shows the other page in a frame. It loads neither three.js nor the menus.
+- **`ride.html`** (`src/main.ts`) is the app with menus and world. Another route or direction loads only this one again. It can also be opened by itself, with the same parameters; the connection then ends with every change of the route.
+
+The app finds the page around it through `src/host.ts`. Whatever it listens to there has to end with its page (`pageEnd`), otherwise the old world stays in memory. Each page has its own copy of every class, so `instanceof` does not work between them (`connectOutcome` in `src/rower/connectError.ts`).
+
+A connection lasts until **Trennen**, **Anderes Gerät wählen**, closing or reloading the whole page, or until the machine ends it. What is rowed in the menus does not count.
 
 #### Rowing machines and Bluetooth protocols
 

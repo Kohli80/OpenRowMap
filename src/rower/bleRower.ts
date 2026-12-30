@@ -34,15 +34,15 @@ export type BluetoothSupport =
   | { ok: true }
   | { ok: false; reason: 'insecure-context' | 'no-web-bluetooth' | 'no-adapter' };
 
-/** Checks whether this browser can talk to a rower over Web Bluetooth (spec: unsupported browsers). */
-export async function checkBluetoothSupport(): Promise<BluetoothSupport> {
-  if (!window.isSecureContext) return { ok: false, reason: 'insecure-context' };
-  if (!('bluetooth' in navigator) || !navigator.bluetooth) return { ok: false, reason: 'no-web-bluetooth' };
+/** Checks whether this browser can talk to a rower over Web Bluetooth (spec: unsupported browsers). `win`: the window that makes the connection. */
+export async function checkBluetoothSupport(win: { isSecureContext: boolean; navigator: Navigator } = { isSecureContext: window.isSecureContext, navigator }): Promise<BluetoothSupport> {
+  if (!win.isSecureContext) return { ok: false, reason: 'insecure-context' };
+  if (!('bluetooth' in win.navigator) || !win.navigator.bluetooth) return { ok: false, reason: 'no-web-bluetooth' };
   try {
     // getAvailability is optional and can hang on some platforms: never wait long for it.
-    const available = navigator.bluetooth.getAvailability
+    const available = win.navigator.bluetooth.getAvailability
       ? await Promise.race([
-          navigator.bluetooth.getAvailability(),
+          win.navigator.bluetooth.getAvailability(),
           new Promise<boolean>((resolve) => setTimeout(() => resolve(true), AVAILABILITY_TIMEOUT_MS)),
         ])
       : true;
@@ -221,6 +221,11 @@ export class BleRowerSource implements RowerSource {
     this.log.endRunning('open');
     this.release(new ConnectAbortedError());
     this.setState('disconnected');
+  }
+
+  /** The ride is over: an established connection stays for the next one, an attempt under way ends. */
+  leave(): void {
+    if (this._state !== 'connected') this.disconnect();
   }
 
   onMetrics(listener: (metrics: RowerMetrics) => void): () => void {

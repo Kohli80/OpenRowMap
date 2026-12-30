@@ -11,8 +11,8 @@
   --u: clamp(0.55px, min(0.125vh, 0.0781vw), 2px);
   --s: clamp(0.76px, 0.125vh, 1.35px);
   --board-width: min(100vw, max(340px, calc(520 * var(--s))));
-  --safe-left: env(safe-area-inset-left, 0px);
-  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-left: var(--inset-left, env(safe-area-inset-left, 0px));
+  --safe-right: var(--inset-right, env(safe-area-inset-right, 0px));
   font-family: 'Barlow Semi Condensed', 'Arial Narrow', system-ui, sans-serif;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
@@ -71,7 +71,7 @@
 .hud-where {
   position: absolute;
   left: calc(max(32 * var(--u), var(--safe-left) + 12px));
-  top: calc(24 * var(--u) + env(safe-area-inset-top, 0px));
+  top: calc(24 * var(--u) + var(--inset-top, env(safe-area-inset-top, 0px)));
   display: flex;
   align-items: center;
   gap: calc(14 * var(--u));
@@ -98,7 +98,7 @@
 .hud-pause {
   position: absolute;
   right: calc(max(32 * var(--u), var(--safe-right) + 12px));
-  top: calc(32 * var(--u) + env(safe-area-inset-top, 0px));
+  top: calc(32 * var(--u) + var(--inset-top, env(safe-area-inset-top, 0px)));
   width: max(48px, 60 * var(--u));
   height: max(48px, 60 * var(--u));
   display: flex;

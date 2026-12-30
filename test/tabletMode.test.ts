@@ -96,3 +96,22 @@ describe('fullscreen and a screen that stays on', () => {
     expect(on()).toBe(full ? 1 : 0);
   });
 });
+
+describe('in a frame (keep-rower-connected)', () => {
+  it('fills the screen with the page around it, and keeps it on when another route comes in fullscreen', async () => {
+    const outer = new EventTarget() as EventTarget & Record<string, unknown>;
+    outer.fullscreenElement = null;
+    outer.documentElement = { requestFullscreen: async () => void (outer.fullscreenElement = {}) };
+    const win = { document: outer, screen: { orientation: {} } } as unknown as Window;
+    const t = new TabletMode(win);
+    await t.enter();
+    await settle();
+    expect(t.full).toBe(true);
+    expect(full).toBeNull();
+    // The next page finds the screen filled already.
+    locks.length = 0;
+    expect(new TabletMode(win).full).toBe(true);
+    await settle();
+    expect(on()).toBe(1);
+  });
+});

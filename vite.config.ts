@@ -8,7 +8,8 @@ export default defineConfig(({ mode }) => ({
   plugins: [publishAssets()],
   build: {
     // three.js apart: it changes rarely, so browsers keep it when only the app is updated.
-    rolldownOptions: { output: { codeSplitting: { groups: [{ name: 'three', test: /node_modules[\\/]three/ }] } } },
+    // The page that stays, and the app in its frame (src/host.ts).
+    rolldownOptions: { input: ['index.html', 'ride.html'], output: { codeSplitting: { groups: [{ name: 'three', test: /node_modules[\\/]three/ }] } } },
     chunkSizeWarningLimit: 800,
   },
   server: {

@@ -5,12 +5,14 @@ import { stopWork } from './breathe';
 import { createDebugMetrics } from './hud/debugMetrics';
 import { formatKm } from './hud/format';
 import { Hud } from './hud/hud';
+import { findHost, pageEnd, type Host } from './host';
 import { showBluetoothDialog } from './hud/bluetoothDialog';
 import { bridgesAlong, nextBridge } from './route/bridgesAhead';
 import { backwards, loadRoute, routeDir, type LoadedRoute } from './route/route';
 import { DEFAULT_ROUTE, ROUTES, isRouteId, tripKey, type RouteId, type Trip } from './route/routes';
 import { ConnectionPanel } from './hud/connectionPanel';
-import { BleRowerSource, ConnectAbortedError, ConnectError, PickerCancelledError, checkBluetoothSupport, type BluetoothSupport } from './rower/bleRower';
+import { BleRowerSource, checkBluetoothSupport, type BluetoothSupport } from './rower/bleRower';
+import { connectErrorText, connectOutcome } from './rower/connectError';
 import { platformOf } from './rower/platform';
 import { PROTOCOLS, isProtocolChoice, protocolLabel, type ProtocolChoice } from './rower/protocols';
 import { Effort } from './rower/effort';
@@ -114,7 +116,7 @@ function storedProtocol(): ProtocolChoice {
 }
 
 /** Remembers route and direction and loads the page again with them; the whole 3D world depends on the route. */
-function openTrip({ route, back }: Trip): void {
+function openTrip(host: Host, { route, back }: Trip): void {
   store(ROUTE_KEY, route);
   store(BACK_KEY + route, back ? '1' : '0');
   const url = new URL(location.href);
@@ -123,13 +125,16 @@ function openTrip({ route, back }: Trip): void {
   if (back) url.searchParams.set('reverse', '1');
   else url.searchParams.delete('reverse');
   stopWork();
-  // In place of this page, so that the way back does not lead through the routes seen before.
-  location.replace(url);
+  host.open(url.search);
 }
 
 /** Wires rower source, session, smoothing, 3D world and HUD together. */
 export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, params: AppParams): Promise<void> {
+  const host = findHost(() => new BleRowerSource({ diagnose: params.debug }));
+  host.passInsets?.();
   const hud = new Hud(hudRoot);
+  const { ble } = host;
+  const gone = pageEnd();
   const routeId = params.route ?? storedRoute();
   // The ways into a ride for development always begin at the usual start.
   const back = params.reverse ?? (params.sim || params.at !== undefined ? false : stored(BACK_KEY + routeId, '1'));
@@ -159,12 +164,12 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
     store(WEATHER_KEY, next);
   };
 
-  const tablet = new TabletMode();
+  const tablet = new TabletMode(host.win, gone);
 
   // The check can take a while; the menu shows before and comes again with the result.
   let bluetooth: BluetoothSupport | undefined;
   let connectMessage: string | undefined;
-  const bluetoothCheck = checkBluetoothSupport();
+  const bluetoothCheck = checkBluetoothSupport(host.win);
   void bluetoothCheck.then((support) => {
     bluetooth = support;
     if (screen === 'connect') showConnect(connectMessage);
@@ -177,14 +182,14 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
       problem: bluetooth,
       platform: platformOf(navigator),
       onCheck: async () => {
-        bluetooth = await checkBluetoothSupport();
+        bluetooth = await checkBluetoothSupport(host.win);
         if (screen === 'connect') showConnect(connectMessage);
         return bluetooth;
       },
     });
   };
   /** The way back of the browser: from a ride, the second menu or the sources to the start screen. */
-  const backButton = new BackButton(() => backToStart());
+  const backButton = new BackButton(() => backToStart(), host.win, gone);
   /** The two menus before a ride, the sources, or the ride itself. */
   let screen: Screen = 'ride';
   const isOn = (s: Screen) => screen === s;
@@ -202,8 +207,8 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
       trips: Object.fromEntries(
         ROUTES.map(({ id }) => [id, { back: tripOf(id).back, saved: id === routeId ? saved?.distance : loadRide(tripKey(tripOf(id)))?.distance }]),
       ) as Record<RouteId, { back: boolean; saved?: number }>,
-      onSelect: (id) => openTrip(tripOf(id)),
-      onReverse: () => openTrip({ route: routeId, back: !back }),
+      onSelect: (id) => openTrip(host, tripOf(id)),
+      onReverse: () => openTrip(host, { route: routeId, back: !back }),
       onRide: (next) => {
         resume = next;
         placeBoat();
@@ -259,6 +264,7 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
         },
       },
       onBack: () => backToStart(),
+      connected: ble.state === 'connected' ? { name: ble.deviceName, onRide: () => rideConnected(), onDisconnect: () => ble.disconnect() } : undefined,
       onBluetooth: () => connectRower(false),
       onRequirements: showRequirements,
       onAllDevices: offerAllDevices || params.debug ? () => connectRower(true) : undefined,
@@ -270,6 +276,11 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
     resume = true;
     showStart();
   };
+
+  // Connected or not makes another menu; the machine may fall asleep while it is open.
+  gone.addEventListener('abort', ble.onStateChange(() => {
+    if (screen === 'connect') showConnect(connectMessage);
+  }));
 
   // The menus can be open before the other keys work, while the route loads.
   document.addEventListener('keydown', (e) => {
@@ -330,13 +341,15 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
   const effort = new Effort();
   const smoother = new DistanceSmoother();
   let source: RowerSource | undefined;
-  const ble = new BleRowerSource({ diagnose: params.debug });
-  if (params.debug) new ConnectionPanel(debugRoot, ble.log);
+  if (params.debug) gone.addEventListener('abort', new ConnectionPanel(debugRoot, ble.log).close);
   let sim: SimRowerSource | undefined;
   // Session time runs at the simulation speed and stays continuous when the arrow keys change it.
   let clock = new ScaledClock(1, performance.now());
   let session = new Session({ routeLength: route.path.length });
   let unsubscribe: Array<() => void> = [];
+  gone.addEventListener('abort', () => {
+    for (const off of unsubscribe) off();
+  });
 
   const newSession = () => {
     const sessionClock = clock;
@@ -408,6 +421,8 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
     ];
     hud.hideOverlay();
     hud.showLive(true);
+    // Connected since an earlier ride: no change of state will tell.
+    if (next === ble && ble.state === 'connected') showSilence();
   };
 
   const protocolDetail = () => ble.protocolName && `· ${ble.protocolName}`;
@@ -422,12 +437,13 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
     onClick: () => {
       offerAllDevices = true;
       endRide();
+      ble.disconnect();
       showConnect();
     },
   };
   /** Connected, but no rowing data: say so, and take the notice away when they come. */
   let silentShown = false;
-  ble.onStatus(() => {
+  const showSilence = () => {
     if (source !== ble || ble.state !== 'connected') return;
     hud.setConnection('connected', protocolDetail());
     const silent = ble.silent || ble.problem !== undefined;
@@ -435,7 +451,8 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
       hud.showHalt({ id: 'no-data', title: 'Noch keine Ruderdaten', text: ble.problem ?? 'Dein Rudergerät ist verbunden, sendet aber noch nichts. Zieh ein paar kräftige Schläge.', buttons: [chooseAnother, leave] });
     } else if (silentShown) hud.hideOverlay();
     silentShown = silent;
-  });
+  };
+  gone.addEventListener('abort', ble.onStatus(showSilence));
 
   const showLost = (text = 'Dein Rudergerät sendet nicht mehr. Zieh einmal am Griff und verbinde es neu. Du ruderst genau hier weiter.') => {
     hud.showHalt({ id: 'disconnected', title: 'Verbindung verloren', text, ride: standing(), buttons: [{ label: 'Neu verbinden', onClick: reconnect }, chooseAnother, leave], note: savedNote() });
@@ -444,8 +461,8 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
   const reconnect = () => {
     hud.showHalt({ id: 'reconnecting', title: 'Verbinde …', text: 'Zieh einmal am Griff, wenn dein Rudergerät schläft.', ride: standing(), buttons: [leave], note: savedNote() });
     ble.connect().catch((err: unknown) => {
-      if (err instanceof ConnectAbortedError || source !== ble) return;
-      showLost(`Das Verbinden hat nicht geklappt. ${errorText(err)}`);
+      if (connectOutcome(err) === 'aborted' || source !== ble) return;
+      showLost(`Das Verbinden hat nicht geklappt. ${connectErrorText(err)}`);
     });
   };
 
@@ -488,7 +505,8 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
     for (const off of unsubscribe) off();
     unsubscribe = [];
     // Unsubscribed first, so a deliberate Bluetooth stop shows no "connection lost" notice.
-    source?.disconnect();
+    if (source === ble) ble.leave();
+    else source?.disconnect();
     source = undefined;
     sim = undefined;
     clock = new ScaledClock(1, performance.now());
@@ -523,21 +541,28 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
     }
   });
 
+  /** A ride on the machine that is still connected. */
+  const rideConnected = () => {
+    silentShown = false;
+    void tablet.enter();
+    useSource(ble, 1);
+  };
+
   const connectRower = (allDevices: boolean) => {
     silentShown = false;
-    const filled = !!document.fullscreenElement;
+    const filled = tablet.full;
     // requestDevice must run first, synchronously inside the tap, to get the user gesture.
     const connecting = ble.connect({ choice: protocol, pick: true, allDevices });
     void tablet.enter();
     useSource(ble, 1);
     connecting.catch((err: unknown) => {
       // The user has gone back to the start screen, or on to the simulation, in the meantime.
-      if (err instanceof ConnectAbortedError || source !== ble) return;
+      if (connectOutcome(err) === 'aborted' || source !== ble) return;
       tablet.exit();
       // Fullscreen that came with this attempt goes with it.
-      if (document.fullscreenElement && !filled) void document.exitFullscreen().catch(() => undefined);
+      if (tablet.full && !filled) void tablet.toggleFullscreen();
       offerAllDevices = true;
-      const message = err instanceof PickerCancelledError ? undefined : `Verbindung fehlgeschlagen. ${errorText(err)}${params.debug ? '' : ' Einzelheiten zeigt die App mit ?debug=1 in der Adresse.'}`;
+      const message = connectOutcome(err) === 'cancelled' ? undefined : `Verbindung fehlgeschlagen. ${connectErrorText(err)}${params.debug ? '' : ' Einzelheiten zeigt die App mit ?debug=1 in der Adresse.'}`;
       // On with the same choices, from the second menu.
       const goOn = resume;
       endRide();
@@ -627,9 +652,4 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
 /** Connection label suffix for the simulation factor; none at 1x. */
 function speedLabel(speed: number): string | undefined {
   return speed === 1 ? undefined : `×${speed}`;
-}
-
-function errorText(err: unknown): string {
-  if (err instanceof ConnectError) return err.userText;
-  return err instanceof Error ? err.message : String(err);
 }

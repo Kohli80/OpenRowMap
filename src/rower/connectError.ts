@@ -2,6 +2,8 @@ import { CONNECTION_STAGES, type ConnectionStage } from './connectionLog';
 
 /** The user closed the device picker without choosing a rower. */
 export class PickerCancelledError extends Error {
+  readonly kind = 'cancelled';
+
   constructor() {
     super('No rower selected');
     this.name = 'PickerCancelledError';
@@ -10,6 +12,8 @@ export class PickerCancelledError extends Error {
 
 /** The app itself gave up the attempt, e.g. because the user went back to the start screen. */
 export class ConnectAbortedError extends Error {
+  readonly kind = 'aborted';
+
   constructor() {
     super('Connection attempt aborted');
     this.name = 'ConnectAbortedError';
@@ -34,6 +38,7 @@ export class StepTimeoutError extends Error {
 
 /** A failed connection: at which stage, what happened, and what may help. */
 export class ConnectError extends Error {
+  readonly kind = 'failed';
   readonly stage: ConnectionStage;
   readonly hint: string | undefined;
 
@@ -49,6 +54,21 @@ export class ConnectError extends Error {
     const label = CONNECTION_STAGES.find((s) => s.id === this.stage)!.label;
     return [`Schritt „${label}“: ${this.message}`, this.hint].filter(Boolean).join(' ');
   }
+}
+
+/**
+ * What became of a connection attempt. Told by a field, not by the class: the errors come from the page around the app,
+ * which has classes of its own (src/host.ts).
+ */
+export function connectOutcome(err: unknown): 'cancelled' | 'aborted' | 'failed' {
+  const kind = (err as { kind?: unknown } | undefined)?.kind;
+  return kind === 'cancelled' || kind === 'aborted' ? kind : 'failed';
+}
+
+/** Text of a failed attempt for the user. */
+export function connectErrorText(err: unknown): string {
+  const { userText, message } = (err ?? {}) as { userText?: unknown; message?: unknown };
+  return typeof userText === 'string' ? userText : typeof message === 'string' ? message : String(err);
 }
 
 /** Browser errors as `NetworkError: Connection failed`; the name is what a search finds. */

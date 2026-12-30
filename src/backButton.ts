@@ -13,6 +13,7 @@ export class BackButton {
   constructor(
     private readonly toStart: () => void,
     private readonly win: Pick<Window, 'history' | 'addEventListener'> = window,
+    signal?: AbortSignal,
   ) {
     win.addEventListener('popstate', () => {
       if (this.stepping) {
@@ -26,7 +27,7 @@ export class BackButton {
       }
       this.away = false;
       this.toStart();
-    });
+    }, { signal });
     // Reloaded during a ride: the page begins at the start screen again.
     if (win.history.state === AWAY) this.stepBack();
   }

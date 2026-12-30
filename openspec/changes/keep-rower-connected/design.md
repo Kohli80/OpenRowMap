@@ -34,7 +34,7 @@ It creates one `BleRowerSource` and offers it to the inner page in a typed host 
 ### D3: Everything that needs a tap goes through the outer window
 `requestDevice` and `requestFullscreen` are called on the outer window, synchronously within the tap in the iframe. By the HTML standard a tap in a frame also activates the pages around it. Task 1.1 proves this on the tablet before anything else is built.
 
-`TabletMode` asks and watches the outer document: `document.fullscreenElement` of the inner page is empty when the outer one fills the screen. Wake lock and orientation go the same way.
+`TabletMode` asks and watches the outer document: `document.fullscreenElement` of the inner page is empty when the outer one fills the screen. Orientation goes the same way. The wake lock belongs to the inner page itself, which asks for it again when it starts.
 
 ### D4: Listeners end with the inner page
 The host hands out subscriptions tied to the current inner page and removes them all on its `pagehide`, before the next page subscribes. This covers Bluetooth, `popstate`, `fullscreenchange` and `visibilitychange`. Otherwise the old document, with its whole 3D world, could not be freed.

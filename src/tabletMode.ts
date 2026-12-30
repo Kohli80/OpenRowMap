@@ -9,18 +9,24 @@ export class TabletMode {
   private asking = false;
   private riding = false;
 
-  constructor() {
-    document.addEventListener('fullscreenchange', this.keepAwake);
+  /** `win`: the window that fills the screen; the page around the app, when it runs in a frame. */
+  constructor(
+    private readonly win: Window = window,
+    signal?: AbortSignal,
+  ) {
+    win.document.addEventListener('fullscreenchange', this.keepAwake, { signal });
     // The browser drops the wake lock when the page is hidden; take it again on return.
     document.addEventListener('visibilitychange', this.keepAwake);
+    // Another route was chosen in fullscreen: the lock went with the page before.
+    this.keepAwake();
   }
 
   async enter(): Promise<void> {
     this.riding = true;
-    if (!document.fullscreenElement) await this.fill();
+    if (!this.full) await this.fill();
     try {
       // Only supported in fullscreen on mobile browsers.
-      const orientation = screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> };
+      const orientation = this.win.screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> };
       await orientation.lock?.('landscape');
     } catch {
       // Not supported on desktop.
@@ -36,20 +42,25 @@ export class TabletMode {
 
   /** Must be called from a tap or click. */
   async toggleFullscreen(): Promise<void> {
-    if (document.fullscreenElement) await document.exitFullscreen().catch(() => undefined);
+    if (this.full) await this.win.document.exitFullscreen().catch(() => undefined);
     else await this.fill();
+  }
+
+  /** Whether the app fills the screen. */
+  get full(): boolean {
+    return !!this.win.document.fullscreenElement;
   }
 
   private async fill(): Promise<void> {
     try {
-      await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
+      await this.win.document.documentElement.requestFullscreen({ navigationUI: 'hide' });
     } catch {
       // Fullscreen may be refused (e.g. iframe, iPhone); the app still works.
     }
   }
 
   private get wanted(): boolean {
-    return (this.riding || !!document.fullscreenElement) && document.visibilityState === 'visible';
+    return (this.riding || this.full) && document.visibilityState === 'visible';
   }
 
   /** Brings the wake lock in line with what is wanted now. */

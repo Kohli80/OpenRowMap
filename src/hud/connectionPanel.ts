@@ -13,6 +13,8 @@ export class ConnectionPanel {
   private readonly stages = document.createElement('ol');
   private readonly lines = document.createElement('div');
   private readonly copyButton: HTMLButtonElement;
+  /** Stops following the log. */
+  readonly close: () => void;
 
   constructor(
     parent: HTMLElement,
@@ -33,7 +35,7 @@ export class ConnectionPanel {
     head.append(title, this.copyButton, fold);
     this.root.append(head, this.stages, this.lines);
     parent.append(this.root);
-    log.onChange((entry) => (entry ? this.append(entry) : this.refresh()));
+    this.close = log.onChange((entry) => (entry ? this.append(entry) : this.refresh()));
     this.refresh();
   }
 

@@ -56,15 +56,17 @@ try {
   page.on('pageerror', (e) => console.log('ERROR', e.message));
   await page.setViewport({ width: 1280, height: 800 });
   await page.goto('http://127.0.0.1:4173/?route=linz-ottensheim&sim=1&speed=8');
+  // The app runs in a frame of index.html, which is loaded again for every route: look the frame up again after a change.
+  const app = await page.waitForFrame((f) => /\/ride(\.html)?(\?|$)/.test(f.url()), { timeout: 20_000 });
   // The world is there when the boat moves.
-  await page.waitForFunction(() => /[1-9]/.test(document.querySelector('[data-metric=distance] .value')?.textContent ?? ''), { timeout: 60_000 });
+  await app.waitForFunction(() => /[1-9]/.test(document.querySelector('[data-metric=distance] .value')?.textContent ?? ''), { timeout: 60_000 });
   await page.screenshot({ path: 'shot.jpg', type: 'jpeg' });
 } finally {
   await browser.close();
 }
 ```
 
-Always give waits a time limit: if the route does not load, the page waits for ever. Screens carry `data-screen` (`start`, `connect`, `finish`, `sources`), a ride that stands still `data-notice` (`pause`, `disconnected`, `reconnecting`, `no-data`). Choices carry `data-route`, `data-ride` (`start`, `resume`, `restart`), `data-light`, `data-weather`, `data-action` (`reverse`, `bluetooth`, `simulation`, `names`, `sources`); the pause button is `.hud-pause`.
+Clicks and queries go to `app`, pictures and keys to `page`. Simpler, when the frame does not matter: open `/ride.html?…` directly. Always give waits a time limit: if the route does not load, the page waits for ever. Screens carry `data-screen` (`start`, `connect`, `finish`, `sources`), a ride that stands still `data-notice` (`pause`, `disconnected`, `reconnecting`, `no-data`). Choices carry `data-route`, `data-ride` (`start`, `resume`, `restart`), `data-light`, `data-weather`, `data-action` (`reverse`, `bluetooth`, `row`, `disconnect`, `simulation`, `names`, `sources`); the pause button is `.hud-pause`.
 
 Names of sights: `.hud-sight.shown .name` is there for only 6 s after `?at=…` has loaded, then the next one comes after 3 s. After a change to `src/world/sights.ts` look at each one in the app, at the start and the end of its stretch; bridges in front of a sight are not in the tests.
 

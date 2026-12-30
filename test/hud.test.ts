@@ -181,6 +181,34 @@ describe('second menu: rowing machine, light and weather (new-hud-and-menus)', (
     expect(root.querySelector('[data-notice=unsupported]')).toBeNull();
   });
 
+  it('offers to row at once with a machine that is connected, and to disconnect it (keep-rower-connected)', () => {
+    const { hud, root } = makeHud();
+    const connected = { name: 'MR380', onRide: vi.fn(), onDisconnect: vi.fn() };
+    const protocol = { options: [{ id: 'auto', label: 'Automatisch' }], selected: 'auto', onSelect: vi.fn() };
+    hud.setLoading('loading');
+    show(hud, { connected, protocol, onAllDevices: vi.fn() });
+    const row = q(root, '[data-action=row]');
+    expect(row.textContent).toBe('Losrudern mit MR380');
+    expect(row.disabled).toBe(true);
+    // Disconnecting does not have to wait for the route.
+    q(root, '[data-action=disconnect]').click();
+    expect(connected.onDisconnect).toHaveBeenCalledOnce();
+    hud.setLoading('done');
+    row.click();
+    expect(connected.onRide).toHaveBeenCalledOnce();
+    expect(sim(root).disabled).toBe(false);
+    expect(bt(root)).toBeNull();
+    expect(all(root)).toBeUndefined();
+    expect(root.textContent).not.toContain('Protokoll');
+
+    show(hud, { connected: { ...connected, name: undefined } });
+    expect(q(root, '[data-action=row]').textContent).toBe('Losrudern');
+    show(hud, { protocol });
+    expect(bt(root).textContent).toBe('Rudergerät verbinden');
+    expect(root.querySelector('[data-action=disconnect]')).toBeNull();
+    expect(root.textContent).toContain('Protokoll');
+  });
+
   it('offers all devices only when asked to', () => {
     const { hud, root } = makeHud();
     show(hud);

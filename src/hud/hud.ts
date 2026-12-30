@@ -62,6 +62,8 @@ export interface ConnectOptions {
   /** Tells what a connection takes; offered where there can be none. */
   onRequirements?(): void;
   onSimulation(): void;
+  /** A rowing machine is connected already: a ride starts at once, and there is nothing to connect. */
+  connected?: { name?: string; onRide(): void; onDisconnect(): void };
   /** Connect with a picker that shows every Bluetooth device; the button appears only when given. */
   onAllDevices?(): void;
   protocol?: Choice;
@@ -463,21 +465,26 @@ export class Hud {
         actions.append(more);
       }
     }
-    const bt = button('Rudergerät verbinden', o.onBluetooth, 'primary');
-    bt.dataset.action = 'bluetooth';
+    const { connected } = o;
+    const bt = connected ? button(connected.name ? `Losrudern mit ${connected.name}` : 'Losrudern', connected.onRide, 'primary') : button('Rudergerät verbinden', o.onBluetooth, 'primary');
+    bt.dataset.action = connected ? 'row' : 'bluetooth';
     const sim = button('Simulation starten', o.onSimulation, 'secondary');
     sim.dataset.action = 'simulation';
-    const rides = o.bluetooth?.ok ? [bt, sim] : [sim];
+    const rides = connected || o.bluetooth?.ok ? [bt, sim] : [sim];
     bt.disabled = true;
     actions.append(bt, sim);
-    if (o.onAllDevices && o.bluetooth?.ok) {
+    if (connected) {
+      const off = button('Trennen', connected.onDisconnect, 'link');
+      off.dataset.action = 'disconnect';
+      actions.append(off);
+    } else if (o.onAllDevices && o.bluetooth?.ok) {
       const all = button('Nicht in der Liste? Alle Bluetooth-Geräte zeigen', o.onAllDevices, 'link');
       rides.push(all);
       actions.append(all);
     }
     body.append(actions);
     board.append(header, body);
-    if (o.protocol) board.append(choiceMenu('Protokoll', 'protocol', o.protocol));
+    if (o.protocol && !connected) board.append(choiceMenu('Protokoll', 'protocol', o.protocol));
     this.showBoard(board);
     this.refresh = () => {
       status.textContent = CONNECT_TEXT[this.loading];
