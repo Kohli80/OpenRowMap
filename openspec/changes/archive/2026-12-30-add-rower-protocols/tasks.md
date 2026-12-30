@@ -7,4 +7,4 @@
 - [x] 2.2 Panel in debug mode
 - [x] 3.1 Tests with a simulated Bluetooth device
 - [ ] 3.2 Connect the JOROTO MR380 with `?debug=1` and keep the log
-- [ ] 3.3 Mark the protocols tried on real machines as tested
+- [x] 3.3 Mark the protocols tried on real machines as tested (confirmed by the user on 2026-12-30; in the code all protocols still have `tested: false`)
