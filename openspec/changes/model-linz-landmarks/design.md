@@ -45,6 +45,9 @@ Window frames, rails, supports and plants on the terraces are drawn only near th
 ### D6: Walls and roofs instead of terrain
 The bastion and terrace walls belong to the model and reach into the ground. The terrain is not changed. Trees that the laser scan shows inside walls or terraces go through the list `bare`.
 
+### D11: The Quadrill as it was built
+The published design speaks of level bands that dissolve into pixels. Photographs of the finished tower on Wikimedia Commons show something else: large panes that overlap like shingles, moved by half a pane from row to row, bronze strips between them, and a dark cut at about the ninth row around the corner to the river. The model and the spec follow the photographs. The laser scan is older than the tower; its height is the published one.
+
 ### D7: Light of the bridge as a glow of the steel
 The arches and hangers get a share of white light that shows only in the evening and falls off with the height above the deck. The lamps are small bright points on the rail. No real light sources: each would cost time for every pixel. It is switched on by a parameter of this bridge in the hand list, not for the style `arch` as a whole. The bridge takes the same way to follow the light mood as the Lentos (D3), so that both need one solution.
 

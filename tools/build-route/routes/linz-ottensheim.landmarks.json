@@ -13,6 +13,7 @@
     { "osm": "w35901001", "kind": "stone", "height": 19.5, "roofHeight": 2.5, "color": "#e4e2dc", "roofColor": "#8b8d8c" },
     { "osm": "w35901002", "kind": "stone", "height": 19.5, "roofHeight": 2.5, "color": "#e4e2dc", "roofColor": "#8b8d8c" },
     { "osm": "w14039464", "kind": "linzCastle", "height": 13.3, "roofHeight": 9, "color": "#e9e4d8" },
+    { "osm": "w1470870025", "kind": "quadrill", "height": 109, "roofHeight": 0, "color": "#8f9ba3" },
     { "osm": "w150385097", "kind": "ottensheimCastle", "height": 11, "roofHeight": 4.6, "color": "#f0ede4" },
     { "osm": "r1332083", "kind": "stone", "height": 14, "roofHeight": 5, "color": "#eadfd8", "roofColor": "#62666a" },
     {

@@ -45,10 +45,10 @@ Every building, and the light of the bridge, is a group of its own and is publis
 
 ## 7. Quadrill
 
-- [ ] 7.1 Outline from OpenStreetMap, published height, photographs of the finished facade; does the laser scan show it already? Verify: measures with their sources stand as constants in `src/world/quadrill.ts`.
-- [ ] 7.2 Model `quadrill`: foot, storeys, pattern of the facade, top; entry in the hand list and route files built again. Verify: unit tests of height and outline; `npm run build:seen -- linz-ottensheim`; `test/optimised.test.ts`.
-- [ ] 7.3 Check of the model: `npm run check:models -- "Quadrill"`. Verify: it says `sound`, and the sheet of pictures agrees with photographs.
-- [ ] 7.4 In the app: pictures from both directions, noon and evening; named in `src/world/sights.ts`. Readme. Verify: pictures agree with the spec; all tests pass.
+- [x] 7.1 Outline from OpenStreetMap, published height, photographs of the finished facade; does the laser scan show it already? Verify: measures with their sources stand as constants in `src/world/quadrill.ts`.
+- [x] 7.2 Model `quadrill`: foot, storeys, pattern of the facade, top; entry in the hand list and route files built again. Verify: unit tests of height and outline; `npm run build:seen -- linz-ottensheim`; `test/optimised.test.ts`.
+- [x] 7.3 Check of the model: `npm run check:models -- "Quadrill"`. Verify: it says `sound`, and the sheet of pictures agrees with photographs.
+- [x] 7.4 In the app: pictures from both directions, noon and evening; named in `src/world/sights.ts`. Readme. Verify: pictures agree with the spec; all tests pass.
 
 ## 8. Cable ferry at Ottensheim
 

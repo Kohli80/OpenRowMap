@@ -169,6 +169,23 @@ describe('sights of Linz (correct-landmarks)', () => {
     expect(highest(-9586, -951, 3)).toBeLessThan(328);
   });
 
+  it('Quadrill stands on its mapped outline, 109 m high, with a cut around the corner to the river (model-linz-landmarks)', () => {
+    const l = byName('Quadrill Tower');
+    const { opaque, glow, detail } = draw(l);
+    const all = [...points(opaque), ...points(glow), ...points(detail)];
+    // Published: 109 m from the street (254 m) to the parapet.
+    expect(Math.abs(Math.max(...all.map(([, y]) => y)) - 254 - 109)).toBeLessThan(2);
+    // All panes hang on the mapped outline.
+    const ring = l.rings[0].map(([x, z]) => ({ x, z }));
+    const onEdge = (x: number, z: number) => Math.min(...ring.map((a, i) => distanceToEdge({ x, z }, a, ring[(i + 1) % ring.length])));
+    for (const [x, , z] of points(glow)) expect(onEdge(x, z)).toBeLessThan(0.02);
+    // The cut: panes end above and below it, at the corner nearest to the river.
+    const corner = points(glow).filter(([x, , z]) => Math.hypot(x + 460.16, z - 1031.33) < 0.1).map(([, y]) => Math.round(y));
+    expect(new Set(corner)).toEqual(new Set([263, 295, 297, 363]));
+    // Its rows have their own part of the grid of the material.
+    expect(glow.grid.filter((_, i) => i % 2 === 1).every((v) => v >= 300 && v <= 326)).toBe(true);
+  });
+
   it('nothing of the Linzer Schloss is drawn a second time as a house', () => {
     const list: LandmarkList = JSON.parse(readFileSync('tools/build-route/routes/linz-ottensheim.landmarks.json', 'utf8'));
     expect(list.drop).toEqual(expect.arrayContaining(['w35900994', 'w558571528']));

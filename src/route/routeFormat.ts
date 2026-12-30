@@ -491,7 +491,7 @@ export const BRIDGE_STYLES = ['girder', 'arch', 'cableStayed', 'suspension', 'we
 export const CITY_BRIDGE_STYLES = ['deckArch', 'beam', 'truss', 'ribbon', 'bascule', 'columns', 'harbourArch', 'swing'] as const;
 export type BridgeStyle = (typeof BRIDGE_STYLES)[number] | (typeof CITY_BRIDGE_STYLES)[number];
 
-export const LANDMARK_KINDS = ['church', 'lentos', 'aec', 'bruckner', 'rathaus', 'stone', 'bands', 'linzCastle', 'ottensheimCastle'] as const;
+export const LANDMARK_KINDS = ['church', 'lentos', 'aec', 'bruckner', 'rathaus', 'stone', 'bands', 'linzCastle', 'ottensheimCastle', 'quadrill'] as const;
 export type LandmarkKind = (typeof LANDMARK_KINDS)[number];
 
 /** 'helm' is a low bell with a lantern, 'flat' a parapet, 'battlement' a parapet with merlons. */

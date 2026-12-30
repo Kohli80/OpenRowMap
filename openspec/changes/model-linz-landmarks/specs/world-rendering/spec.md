@@ -72,7 +72,7 @@ In the light mood "Abend" the arches of the Eisenbahnbrücke in Linz SHALL be li
 - **THEN** it looks as it did before
 
 ### Requirement: Quadrill
-The Quadrill at the Tabakfabrik SHALL appear as a slim tower on its mapped outline, 109 m high, whose facade dissolves from level bands into a pattern of light and dark fields.
+The Quadrill at the Tabakfabrik SHALL appear as a slim tower on its mapped outline, 109 m high, whose facade is a pattern of overlapping, mirroring panes, moved from row to row, with bronze strips between them.
 
 #### Scenario: Seen from the river
 - **WHEN** the boat comes past the Tabakfabrik

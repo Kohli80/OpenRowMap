@@ -301,6 +301,10 @@ if (vPane.x < 10.0) {
 bool paneLentos = vPane.x > 900.0;
 bool paneWindow = vPane.y > 90.0;
 bool paneFoyer = vPane.y > 190.0;
+// From row 300 on they are the shingles of the Quadrill (quadrill.ts): x counts panes, y rows.
+bool paneTower = vPane.y > 290.0;
+float towerGlass = 0.0;
+float towerTone = 0.0;
 float lentosFin = 0.0;
 float lentosInk = texture2D(lentosPrint, vPane * vec2(0.13, 2.0)).r;
 if (paneLentos) {
@@ -311,6 +315,20 @@ if (paneLentos) {
   vec3 near = mix(mix(wall, vec3(0.045), 0.6 * joint), vec3(0.42, 0.47, 0.46), max(0.8 * lentosFin, 0.5 * lentosInk));
   diffuseColor.rgb = mix(vec3(0.165, 0.19, 0.187), near, paneNear);
   if (paneWindow) diffuseColor.rgb = mix(vec3(0.03, 0.036, 0.038), vec3(0.3), paneLine * paneNear);
+  if (paneTower) {
+    // Each row is moved by half a pane; a strip of bronze, in the shadow of the pane beside it, closes the gap.
+    float row = floor(vPane.y);
+    bool clearTop = row > 323.5;
+    float x = vPane.x + (clearTop ? 0.0 : 0.5 * mod(row, 2.0) + 0.16 * arsHash(vec2(row, 3.0)));
+    towerTone = arsHash(vec2(floor(x), clearTop ? 324.0 : row));
+    float pane = arsBand(fract(x), 0.0, clearTop ? 0.97 : 0.77, paneSize.x);
+    float shade = arsBand(fract(x), 0.77, 0.83, paneSize.x);
+    float joint = clearTop ? 1.0 : arsBand(paneAt.y, 0.07, 0.99, paneSize.y);
+    towerGlass = mix(0.72, pane * joint, paneNear);
+    vec3 gap = mix(vec3(0.2, 0.15, 0.095), vec3(0.035), max(clearTop ? 0.0 : 0.7 * shade, 1.0 - joint));
+    vec3 inside = clearTop ? vec3(0.13, 0.19, 0.2) : vec3(0.035, 0.05, 0.065) * (0.7 + 0.6 * towerTone);
+    diffuseColor.rgb = mix(mix(vec3(0.15, 0.115, 0.08), gap, paneNear), inside, towerGlass);
+  }
 }
 `;
 
@@ -318,13 +336,21 @@ const GLOW_GLSL = /* glsl */ `
 if (paneLentos) {
   vec3 toEye = normalize(cameraPosition - vPanePos);
   vec3 tilted = normalize(vPaneNormal + (vec3(paneTone, fract(paneTone * 7.3), fract(paneTone * 3.7)) - 0.5) * 0.02);
+  vec3 day0 = outgoingLight;
   float fresnel = 0.17 + 0.83 * pow(1.0 - clamp(dot(toEye, tilted), 0.0, 1.0), 5.0);
   outgoingLight = mix(outgoingLight, glassSky(reflect(-toEye, tilted)), fresnel * (1.0 - 0.6 * lentosFin * paneNear));
   // In the evening the space behind the glass is lit in blue, the fins brightest; rooms are lit warm.
   vec3 light = vec3(0.012, 0.13, 0.86) * (0.8 + 0.3 * paneTone * paneNear) + vec3(0.12, 0.3, 0.3) * lentosFin * paneNear + vec3(0.05, 0.12, 0.12) * lentosInk * paneNear;
   if (paneWindow) light = vec3(1.0, 0.7, 0.36) * (0.45 + 0.3 * paneTone) * (1.0 - 0.8 * paneLine * paneNear);
   outgoingLight = mix(outgoingLight, light, lentosLight * 0.88);
-  if (paneFoyer) {
+  if (paneTower) {
+    // The panes lean a little, each its own way, and mirror another piece of the sky.
+    vec3 lean = normalize(vPaneNormal + (vec3(towerTone, fract(towerTone * 7.3), fract(towerTone * 3.7)) - 0.5) * vec3(0.14, 0.2, 0.14) + vec3(0.0, 0.04, 0.0));
+    float mirror = 0.42 + 0.58 * pow(1.0 - clamp(dot(toEye, lean), 0.0, 1.0), 5.0);
+    outgoingLight = mix(day0, glassSky(reflect(-toEye, lean)), mirror * towerGlass);
+    float lit = step(0.66, fract(towerTone * 13.7)) * towerGlass;
+    outgoingLight = mix(outgoingLight, vec3(1.0, 0.72, 0.4) * (0.4 + 0.4 * towerTone), lentosLight * 0.8 * mix(0.25, lit, paneNear));
+  } else if (paneFoyer) {
     // One looks through the glass at columns, and past them at the wall of the hall with a gallery in front of it.
     vec3 out1 = normalize(vPaneNormal);
     vec3 right = cross(vec3(0.0, 1.0, 0.0), out1);
@@ -363,7 +389,7 @@ if (paneLentos) {
 }
 #include <opaque_fragment>`;
 
-/** Panes of frosted glass with coloured lights behind them, that change over time; also the glass of the Lentos and of the Brucknerhaus. */
+/** Panes of frosted glass with coloured lights behind them, that change over time; also the glass of the Lentos, the Brucknerhaus and the Quadrill. */
 export function arsFacadeMaterial(): THREE.MeshLambertMaterial {
   const material = new THREE.MeshLambertMaterial({ vertexColors: true });
   const arsName = { value: nameTexture() };
@@ -378,6 +404,6 @@ export function arsFacadeMaterial(): THREE.MeshLambertMaterial {
       .replace('#include <opaque_fragment>', GLOW_GLSL);
     Object.assign(shader.uniforms, glassSkyUniforms(), lights, { arsName, lentosPrint });
   };
-  material.customProgramCacheKey = () => 'ars-electronica-v3';
+  material.customProgramCacheKey = () => 'ars-electronica-v4';
   return material;
 }
