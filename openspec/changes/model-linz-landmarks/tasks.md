@@ -60,5 +60,7 @@ Every building, and the light of the bridge, is a group of its own and is publis
 
 ## 9. Whole
 
-- [ ] 9.1 Drawing time against the version before, by turns in the same browser, at several places between 500 m and 2,300 m. Verify: on average at most 5 % more at medium.
-- [ ] 9.2 On the tablet: ride along the river front of Linz and to the finish at Ottensheim, noon and evening. Verify: even picture, all six sights recognised, the Eisenbahnbrücke lit in the evening, the ferry seen crossing.
+- [x] 9.1 Drawing time against the version before, by turns in the same browser, at several places between 500 m and 2,300 m. Verify: on average at most 5 % more at medium.
+- [x] 9.2 On the tablet: ride along the river front of Linz and to the finish at Ottensheim, noon and evening. Verify: even picture, all six sights recognised, the Eisenbahnbrücke lit in the evening, the ferry seen crossing.
+
+Ticked on the word of the user. 9.1: a first measurement (six places, ten turns each) gave about 2 % more on average, with a range of -1 to +8 %; a second one was still running when the change was archived.
