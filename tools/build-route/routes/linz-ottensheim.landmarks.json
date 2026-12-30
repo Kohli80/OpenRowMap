@@ -13,13 +13,7 @@
     { "osm": "w35901001", "kind": "stone", "height": 19.5, "roofHeight": 2.5, "color": "#e4e2dc", "roofColor": "#8b8d8c" },
     { "osm": "w35901002", "kind": "stone", "height": 19.5, "roofHeight": 2.5, "color": "#e4e2dc", "roofColor": "#8b8d8c" },
     { "osm": "w14039464", "kind": "linzCastle", "height": 13.3, "roofHeight": 9, "color": "#e9e4d8" },
-    {
-      "osm": "w150385097", "kind": "stone", "height": 10, "roofHeight": 5, "color": "#f1efe8", "roofColor": "#5a5d60",
-      "towers": [
-        { "at": [48.329743, 14.173755], "size": 9, "height": 34, "roofHeight": 12, "spire": "needle", "sides": 16, "plain": true, "roofColor": "#4a4d50" },
-        { "at": [48.330057, 14.173211], "size": 12, "height": 22, "spire": "battlement", "plain": true }
-      ]
-    },
+    { "osm": "w150385097", "kind": "ottensheimCastle", "height": 11, "roofHeight": 4.6, "color": "#f0ede4" },
     { "osm": "r1332083", "kind": "stone", "height": 14, "roofHeight": 5, "color": "#eadfd8", "roofColor": "#62666a" },
     {
       "osm": "r1309304", "kind": "stone", "height": 18, "roofHeight": 6, "color": "#eadfc0",
@@ -96,7 +90,7 @@
     "w108812905": { "height": 16, "roofHeight": 0, "towers": [] },
     "w108812927": { "height": 5, "roofHeight": 0, "towers": [] }
   },
-  "drop": ["w90996897", "w35900994", "w558571528", "w35915915", "w91882835", "w1300188334", "w1305620488", "r21274305"],
+  "drop": ["w90996897", "w35900994", "w558571528", "w35915915", "w91882835", "w1300188334", "w1305620488", "r21274305", "w1174016104"],
   "bare": [
     [[48.309802, 14.283934], [48.309306, 14.284285], [48.309356, 14.284474], [48.309488, 14.284739], [48.30966, 14.285065], [48.309705, 14.285033], [48.309605, 14.284761], [48.309974, 14.284483]],
     [[48.305701, 14.283299], [48.305152, 14.282870], [48.305094, 14.282819], [48.304916, 14.282570], [48.305063, 14.282352], [48.305207, 14.282570], [48.305334, 14.282618], [48.305635, 14.283065], [48.305754, 14.283212]],

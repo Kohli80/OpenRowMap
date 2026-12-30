@@ -31,7 +31,7 @@ export const SIGHTS: Record<RouteId, SightOfRoute[]> = {
     { name: 'Linzer Schloss', x: -1539.7, y: 312.9, z: 1748.7, there: [1450, 1750], back: [10150, 10700] },
     { name: 'Kalvarienbergkirche', x: -3253.5, y: 315, z: 1656.9, there: [3050, 3400], back: [8700, 9250] },
     { name: 'Stift Wilhering', x: -8391.7, y: 291.8, z: -262.5, there: [8450, 8850] },
-    { name: 'Schloss Ottensheim', x: -9586, y: 318, z: -950.8, there: [10400, 11000], back: [1000, 1800] },
+    { name: 'Schloss Ottensheim', x: -9586, y: 324, z: -951, there: [10400, 11000], back: [1000, 1800] },
   ],
   'london-thames': [
     { name: 'London Eye', x: -1363.3, y: 55, z: 131.6, there: [0, 140], back: [3210, 3400] },

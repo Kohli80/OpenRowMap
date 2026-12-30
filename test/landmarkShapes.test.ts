@@ -155,6 +155,20 @@ describe('sights of Linz (correct-landmarks)', () => {
     for (const y of [264.8, 272.4, 280]) expect(green.filter((p) => Math.abs(p[1] - y) < 1.5).length).toBeGreaterThan(50);
   });
 
+  it('Schloss Ottensheim has a round and a square tower over its wings, at the heights of the laser scan (model-linz-landmarks)', () => {
+    const { opaque, detail } = draw(byName('Schloss Ottensheim'));
+    const all = [...points(opaque), ...points(detail)];
+    const highest = (x: number, z: number, r: number) => Math.max(...all.filter((p) => Math.hypot(p[0] - x, p[2] - z) < r).map(([, y]) => y));
+    // Scan: ridge of the long wing 308.7 m, of the western one 311 m, wall of the square tower 313.3 to 314.2 m, garden house 294.9 m.
+    expect(Math.abs(highest(-9598, -977, 4) - 308.7)).toBeLessThan(2);
+    expect(Math.abs(highest(-9639, -984.5, 3) - 311)).toBeLessThan(2);
+    expect(Math.abs(highest(-9627.4, -986.7, 6) - 314.2)).toBeLessThan(1);
+    expect(Math.abs(highest(-9628, -956, 6) - 294.9)).toBeLessThan(1.5);
+    // The scan reaches the lantern of the round tower at 318.2 m; its tip is higher.
+    expect(highest(-9586, -951, 3)).toBeGreaterThan(320);
+    expect(highest(-9586, -951, 3)).toBeLessThan(328);
+  });
+
   it('nothing of the Linzer Schloss is drawn a second time as a house', () => {
     const list: LandmarkList = JSON.parse(readFileSync('tools/build-route/routes/linz-ottensheim.landmarks.json', 'utf8'));
     expect(list.drop).toEqual(expect.arrayContaining(['w35900994', 'w558571528']));

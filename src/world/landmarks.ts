@@ -12,6 +12,7 @@ import { appendLinzTownHall } from './linzTownHall';
 import { appendLentos } from './lentos';
 import { appendLinzCastle } from './linzCastle';
 import { Mesher, insideRing, type Ring, type Vec3 } from './mesher';
+import { appendOttensheimCastle } from './ottensheimCastle';
 import { clipStrip } from './parts';
 import { SURFACE, addSurfaces } from './surfaces';
 import { wingRoof } from './wingRoof';
@@ -380,6 +381,9 @@ export function appendLandmark(l: Landmark, opaque: Mesher, glass: Mesher, glow:
       return;
     case 'linzCastle':
       appendLinzCastle(l, opaque, glass, detail, far);
+      return;
+    case 'ottensheimCastle':
+      appendOttensheimCastle(l, opaque, detail, far);
       return;
     case 'bruckner':
       appendBrucknerhaus(l, opaque, glow, detail);

@@ -209,7 +209,7 @@ export function appendLinzCastle(l: Landmark, opaque: Mesher, glass: Mesher, det
 /**
  * A window for `panel`, `shift` metres from the middle of the wall: a frame of stone, the reveal, and panes with bars.
  */
-function pane(shift: number, y: number, width: number, height: number): Hole {
+export function pane(shift: number, y: number, width: number, height: number): Hole {
   const edge = 0.24;
   const deep = 0.22;
   const box = (e: number): Array<[number, number]> => [[shift - width / 2 - e, y - height / 2 - e], [shift + width / 2 + e, y - height / 2 - e], [shift + width / 2 + e, y + height / 2 + e], [shift - width / 2 - e, y + height / 2 + e]];
