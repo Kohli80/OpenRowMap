@@ -117,3 +117,101 @@ The finish screen SHALL lead to the start screen.
 
 - **WHEN** the user presses the button of the finish screen
 - **THEN** the start screen appears with the choice of the route
+
+### Requirement: Light mood choice
+The start screen SHALL offer the light moods and SHALL remember the choice on the device.
+
+#### Scenario: Choosing evening
+- **WHEN** the user taps "Abend" and reloads the app
+- **THEN** the world is shown in the evening mood
+
+### Requirement: Tell when no rowing machine can be connected
+
+When the app starts, it SHALL test whether this browser can connect to a rowing machine. If not, a window SHALL tell what is missing here, what to do about it, and the system requirements. It shows once per visit and again on request from the second menu.
+
+#### Scenario: Browser without Web Bluetooth
+
+- **WHEN** the app is opened in Firefox on Windows
+- **THEN** the window names Firefox, advises Chrome or Edge and lists the requirements; the simulation can still be started
+
+#### Scenario: Bluetooth is off
+
+- **WHEN** the browser fits but no Bluetooth is available
+- **THEN** the window says so, and after switching it on "Noch einmal prüfen" closes the window
+
+#### Scenario: Everything there
+
+- **WHEN** a connection is possible
+- **THEN** no window shows
+
+### Requirement: Fullscreen by double tap
+
+A double tap or double click on the picture SHALL switch between fullscreen and window, besides bringing the camera back. While the app is in fullscreen the screen MUST stay on, with or without a ride, where the browser allows it.
+
+#### Scenario: Fullscreen without a ride
+
+- **WHEN** the user double taps the picture in the menu
+- **THEN** the app fills the screen and the display does not turn off
+
+#### Scenario: Back to the window
+
+- **WHEN** the user double taps again and no ride is under way
+- **THEN** fullscreen ends and the display may turn off again
+
+### Requirement: Power and pulse
+
+The HUD SHALL show power in watts above the time and the pulse above the pace, each only when the rowing machine sends it.
+
+#### Scenario: Only one of the two
+
+- **WHEN** the machine sends watts but no pulse
+- **THEN** the watts stand above the time, nothing stands for the pulse, and no other value moves
+
+#### Scenario: Pulse lost
+
+- **WHEN** there was a pulse and none has come for 10 s, or the machine sends 0
+- **THEN** a dash stands in its place
+
+#### Scenario: Finish
+
+- **WHEN** a ride with power or pulse reaches the end of the route
+- **THEN** the finish shows the average of each that was sent
+
+### Requirement: Live metrics display
+The system SHALL show session distance, current pace per 500 m, stroke rate and elapsed time during a session, updated as new rower data arrives.
+
+#### Scenario: Rowing in progress
+- **WHEN** the rower reports a pace of 2:10 /500m and 22 strokes per minute
+- **THEN** the HUD shows "2:10 /500m" and "22 spm" alongside distance and elapsed time
+
+#### Scenario: Metric unavailable
+- **WHEN** the rower does not provide a metric
+- **THEN** the HUD shows a placeholder for it instead of a misleading zero
+
+### Requirement: Route progress display
+The system SHALL show the remaining distance to the end of the route and the route's name.
+
+#### Scenario: Mid-route
+- **WHEN** session distance is 4000 m on a route of 13000 m
+- **THEN** the HUD shows 9.0 km remaining
+
+### Requirement: Session timing follows rowing activity
+Elapsed time SHALL start with the first stroke of the session and SHALL be paused while the rower is disconnected.
+
+#### Scenario: Waiting before the first stroke
+- **WHEN** the rower is connected but no stroke has been made
+- **THEN** elapsed time stays at 0:00
+
+### Requirement: Finish screen
+The system SHALL show a finish screen when session distance reaches the route length, with total distance, total time, average pace and average stroke rate, and SHALL offer to start a new session.
+
+#### Scenario: Reaching Ottensheim
+- **WHEN** session distance reaches the end of the Linz to Ottensheim route
+- **THEN** the boat stops at the end point and the finish screen shows the session summary
+
+### Requirement: Tablet session mode
+The system SHALL let the user enter fullscreen landscape mode and SHALL keep the screen awake during a session where the browser allows it.
+
+#### Scenario: Session started on the tablet
+- **WHEN** the user starts a session on the Android tablet
+- **THEN** the app goes fullscreen and the screen does not turn off while rowing
