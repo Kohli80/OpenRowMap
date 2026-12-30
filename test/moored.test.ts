@@ -22,7 +22,7 @@ const outline = (s: (typeof moored)[number]) => {
 };
 
 describe('ships at anchor and at the pier in Geiranger', () => {
-  const { group } = buildShips(route);
+  const { group } = buildShips(route, () => 0);
   group.updateMatrixWorld(true);
   const drawn = group.children.filter((o) => o.visible).map((o) => new THREE.Vector3().setFromMatrixPosition(o.matrixWorld));
 

@@ -5,7 +5,7 @@ import { shoreSegments } from './bank';
 import { placeSwans, waterWidth } from './birds';
 import { pointOnLine, toLine } from './cyclists';
 import { FINE_LAYER } from './fineDetail';
-import { bridgeDistances, laneAt, ownSpans, routeShips, type ShipKind, type ShipPose } from './traffic';
+import { narrows, laneAt, ownSpans, routeShips, type ShipKind, type ShipPose } from './traffic';
 
 // Ducks, herons, cormorants, dogs with their people, and now and then a beaver or a seal (add-animals). Their places
 // follow from the route alone, so every ride has the same ones.
@@ -33,7 +33,7 @@ const hash = (n: number) => frac(Math.sin(n * 91.7 + 4.3) * 24634.6345);
 /** Tells whether something at route distance d and `offset` metres to the right of the path is never in a ship's way. */
 export function shipFree(route: Pick<LoadedRoute, 'path' | 'crossings' | 'meta'>): (d: number, offset: number, room?: number) => boolean {
   const types = routeShips(route.meta.ships);
-  const bridges = bridgeDistances(route);
+  const bridges = narrows(route);
   const spans = ownSpans(route, bridges);
   return (d, offset, room = SHIP_ROOM) => {
     if (Math.abs(offset) < NEAREST || bridges.some((b) => Math.abs(b - d) < 40)) return false;
@@ -105,7 +105,7 @@ export function placePerches(route: Way): Placed[] {
 /** Herons at the water's edge, in each stretch where the bank comes nearest to the boat. */
 export function placeHerons(route: Way): Placed[] {
   const segments = shoreSegments(route.water.positions, route.water.indices);
-  const bridges = bridgeDistances(route);
+  const bridges = narrows(route);
   const out: Placed[] = [];
   for (let g = 0; (g + 1) * HERON_STEP < route.path.length; g++) {
     let best: (Placed & { away: number }) | undefined;

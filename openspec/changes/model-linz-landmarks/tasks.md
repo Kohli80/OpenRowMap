@@ -52,11 +52,11 @@ Every building, and the light of the bridge, is a group of its own and is publis
 
 ## 8. Cable ferry at Ottensheim
 
-- [ ] 8.1 Places of landings, towers and cable, measures of the ferry from the aerial picture, laser scan and photographs. Verify: they stand as constants with their sources; the line crosses the rowing path once, on water only.
-- [ ] 8.2 Timetable (D8). Verify: unit tests in both directions at 1 to 6 m/s, with sudden stops and sprints, a boat standing on the line, and the simulation at 100 times: never closer than 25 m; at rowing speeds it crosses in sight of the boat.
-- [ ] 8.3 Other ships and the ferry keep clear of each other and pass under the cable. Verify: unit tests; `test/clearance.test.ts`.
-- [ ] 8.4 Model: hull, ramps, wheelhouse, cars and people on deck; cable, towers and landings. Check: `npm run check:models -- "Ottensheim ferry"`. Verify: it says `sound`, and the sheet of pictures agrees with photographs.
-- [ ] 8.5 In the app: a crossing from both directions; Readme. Verify: pictures agree with the spec; all tests pass.
+- [x] 8.1 Places of landings, towers and cable, measures of the ferry from the aerial picture, laser scan and photographs. Verify: they stand as constants with their sources; the line crosses the rowing path once, on water only.
+- [x] 8.2 Timetable (D8). Verify: unit tests in both directions at 1 to 6 m/s, with sudden stops and sprints, a boat standing on the line, and the simulation at 100 times: never closer than 25 m; at rowing speeds it crosses in sight of the boat.
+- [x] 8.3 Other ships and the ferry keep clear of each other and pass under the cable. Verify: unit tests; `test/clearance.test.ts`.
+- [x] 8.4 Model: hull, ramps, wheelhouse, cars and people on deck; cable, towers and landings. Check: `npm run check:models -- "Ottensheim ferry"`. Verify: it says `sound`, and the sheet of pictures agrees with photographs.
+- [x] 8.5 In the app: a crossing from both directions; Readme. Verify: pictures agree with the spec; all tests pass.
 
 ## 9. Whole
 

@@ -245,7 +245,7 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
   const boat = buildBoat(await rowerModel);
   scene.add(boat.group);
   await breathe();
-  const ships = buildShips(route);
+  const ships = buildShips(route, terrain.heightAt);
   const birds = buildBirds(route);
   await breathe();
   const asphalt = asphaltAt(route.streets);

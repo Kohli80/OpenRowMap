@@ -9,6 +9,7 @@ import { INTERNATIONAL_TOWERS, appendCrownSydney, appendInternationalTower } fro
 import { appendAuroraPlace, appendChifleyTower, appendSydneyTower } from '../../src/world/skyline';
 import { MUSEUM_SHIPS } from '../../src/world/museumShips';
 import { belfastModel, isBelfast } from '../../src/world/belfast';
+import { ferryModel, ferryPlace, landingsModel } from '../../src/world/cableFerry';
 import { buildBoat } from '../../src/world/boat';
 import { appendBuilding, emptyArrays, wallPaint } from '../../src/world/buildings';
 import { buildCrossings } from '../../src/world/crossings';
@@ -139,6 +140,13 @@ function ships(): Entry[] {
       }, near(kind)),
     ),
     ship('cruiser for low bridges', () => [shipModel('cruiser', true)], near('cruiser')),
+    ship('Ottensheim ferry', () => [ferryModel()], 25),
+    { name: 'Ottensheim ferry landings', family: 'ship', build: () => {
+      const route = routeFromDisk('linz-ottensheim');
+      const at = groundOf(route);
+      const ground = (u: number, v: number) => at(...ferryPlace(u, v));
+      return { name: 'Ottensheim ferry landings', meshes: [landingsModel(ground, 252.6)], ground: 0, from: 25, land: (u: number, v: number) => ground(u, v) - 252.6 };
+    } },
     ship('HMS Belfast', () => [belfastModel()], 40),
     ...MUSEUM_SHIPS.map((s) => ship(s.name, () => [s.model()], 40)),
     ship('rowing boat', () => solidsOf(buildBoat(decodeRower(bytes('public/models/rower.bin'))).group), 3),

@@ -85,7 +85,7 @@ describe('the route Sydney Harbour (add-sydney-route)', () => {
         expect(blocked(x, z), `${s.kind} at ${x.toFixed(0)}, ${z.toFixed(0)}`).toBe(false);
       }
     }
-    expect(buildShips(route).group.children.filter((o) => o.visible)).toHaveLength(moored.length);
+    expect(buildShips(route, () => 0).group.children.filter((o) => o.visible)).toHaveLength(moored.length);
   });
 });
 

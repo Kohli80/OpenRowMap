@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { LoadedRoute } from '../route/route';
 import type { MooredShip, RouteMeta } from '../route/routeFormat';
+import { FERRY_WATER, buildCableFerry, ferryCrossing, ferryLine } from './cableFerry';
 import { pierPlaces } from './cityBridges';
 import { Mesher } from './mesher';
 import { CURRENT } from './ripples';
@@ -118,6 +119,12 @@ export function bridgeDistances(route: Pick<LoadedRoute, 'path' | 'crossings'>):
     last = p;
   }
   return out;
+}
+
+/** Places where ships keep close to the path: bridges, and the line of a cable ferry, whose landings reach far into the river. */
+export function narrows(route: Pick<LoadedRoute, 'path' | 'crossings' | 'meta'>): number[] {
+  const ferry = ferryCrossing(route);
+  return [...bridgeDistances(route), ...(ferry ? [ferry.at] : [])];
 }
 
 /** Spans narrower than this (half, metres) are for the boat alone; ships take the next one. */
@@ -291,7 +298,10 @@ export interface Ships {
   update(dt: number, boat: number, time: number, way: 1 | -1): readonly ShipPose[];
 }
 
-export function buildShips(route: LoadedRoute): Ships {
+/** The cable ferry is drawn up to this far from its line, metres. */
+const FERRY_RANGE = 2500;
+
+export function buildShips(route: LoadedRoute, heightAt: (x: number, z: number) => number): Ships {
   const group = new THREE.Group();
   group.name = 'ships';
   const types = routeShips(route.meta.ships);
@@ -335,7 +345,11 @@ export function buildShips(route: LoadedRoute): Ships {
     mesh.matrixAutoUpdate = false;
     return { kind: s.kind === 'explorer' ? 'liner' : s.kind, x: s.x, z: s.z, y, dirX: Math.sin(heading), dirZ: Math.cos(heading), heading, ...MOORED[s.kind], speed: 0, waterSpeed: 0 };
   });
-  const bridges = bridgeDistances(route);
+  const bridges = narrows(route);
+  const crossing = ferryCrossing(route);
+  const ferryY = crossing ? route.path.poseAt(crossing.at).y : 0;
+  const ferry = crossing && buildCableFerry(crossing, ferryY, heightAt);
+  if (ferry) group.add(ferry.group);
   const traffic = new Traffic(route, bridges, Math.random, types, ownSpans(route, bridges), route.meta.shipMargin);
   return {
     group,
@@ -349,6 +363,16 @@ export function buildShips(route: LoadedRoute): Ships {
         const small = s.kind === 'motorboat' || s.kind === 'rib';
         mesh.position.set(s.x, s.y + (small ? 0.05 * Math.sin(time * 2.7) : 0), s.z);
         mesh.rotation.set(small ? -0.05 + 0.015 * Math.sin(time * 2.3) : 0, s.heading, 0, 'YXZ');
+      }
+      if (ferry) {
+        const passing = ships.map((s) => {
+          const [, v] = ferryLine(s.x, s.z);
+          const [, ahead] = ferryLine(s.x + s.dirX, s.z + s.dirZ);
+          return { before: -v * Math.sign(ahead - v), speed: s.speed, length: s.length };
+        });
+        const gap = (crossing.at - boat) * way;
+        const place = ferry.update(dt, gap, passing, Math.abs(gap) < FERRY_RANGE);
+        if (Math.abs(gap) < MOORED_RANGE) ships.push({ kind: 'ferry', ...place, y: ferryY, heading: Math.atan2(place.dirX, place.dirZ), ...FERRY_WATER });
       }
       if (!still.length) return ships;
       const p = route.path.poseAt(boat);
