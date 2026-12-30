@@ -5,8 +5,10 @@ import type { LoadedRoute } from '../route/route';
 import { minAreaRect, type Rect } from '../route/footprint';
 import type { Landmark, Tower } from '../route/routeFormat';
 import { appendArsElectronica, arsFacadeMaterial, setArsTime } from './arsElectronica';
+import { appendBrucknerhaus } from './brucknerhaus';
 import { addWallGrid } from './facade';
 import { Frame, SIDES, appendMariendom, appendPoestling, clockInset, inset, opening, panel, upright } from './greatChurches';
+import { appendLentos } from './lentos';
 import { appendLinzCastle } from './linzCastle';
 import { Mesher, insideRing, type Ring, type Vec3 } from './mesher';
 import { clipStrip } from './parts';
@@ -14,21 +16,15 @@ import { SURFACE, addSurfaces } from './surfaces';
 import { wingRoof } from './wingRoof';
 
 // Colours (add-linz-landmarks L5).
-const GLASS = new THREE.Color(0x7f98a6);
-const FRAME = new THREE.Color(0xc9ccc8);
 const ROOF_TILE = new THREE.Color(0x9c6d60);
 const ROOF_SLATE = new THREE.Color(0x646a6e);
 const COPPER = new THREE.Color(0x74867d);
 const GREEN_ROOF = new THREE.Color(0x707c5e);
 const CONCRETE = new THREE.Color(0xbdb8ad);
-const SHADOW = new THREE.Color(0x3a3d40);
 const LOUVRE = new THREE.Color(0x2a2c2e);
 const TURQUOISE = new THREE.Color(0x3f9a9a);
 const TURQUOISE_GLASS = new THREE.Color(0x5f9ea2);
-const METAL = new THREE.Color(0x8d9498);
 
-/** Lentos: height of the open passage under the middle part. */
-const LENTOS_PASSAGE = 8;
 /** Neues Rathaus: number of terrace steps and inset per step. */
 const RATHAUS_STEPS = 4;
 const RATHAUS_INSET = 7;
@@ -300,17 +296,6 @@ function rectRing(r: Rect, halfLength = r.halfLength, halfWidth = r.halfWidth, o
   return [c(-halfLength, -halfWidth), c(halfLength, -halfWidth), c(halfLength, halfWidth), c(-halfLength, halfWidth)];
 }
 
-/** Glass walls have a frame line at every storey (3.6 m): thin frame bands between glass bands. */
-function glassBands(y0: number, y1: number, band: (y0: number, y1: number, color: THREE.Color) => void): void {
-  const storey = 3.6;
-  for (let y = y0; y < y1 - 0.01; y += storey) {
-    const top = Math.min(y1, y + storey);
-    const line = Math.max(y, top - 0.35);
-    if (line > y) band(y, line, GLASS);
-    band(line, top, FRAME);
-  }
-}
-
 /** Splits a simple ring into triangles. */
 function triangles(ring: Ring): Array<[Ring[number], Ring[number], Ring[number]]> {
   const t = earcut(ring.flat());
@@ -397,44 +382,18 @@ export function appendLandmark(l: Landmark, opaque: Mesher, glass: Mesher, glow:
       opaque.cap(l.rings, eave, roof ?? CONCRETE);
       return;
     }
-    case 'lentos': {
-      // A long glass box; the middle third is lifted to leave the passage (L5).
-      const r = minAreaRect(footprintFlat(l));
-      const passage = Math.min(l.params?.passage ?? LENTOS_PASSAGE, (eave - l.base) * 0.6);
-      const third = r.halfLength / 3;
-      const f = new Frame(r.cx, r.cz, r.ux, r.uz, l.base);
-      /** A wall across or along the building between two corners. */
-      const wallOf = (a: [number, number], b: [number, number], facing: Vec3, y0: number) =>
-        glassBands(l.base + y0, eave, (lo, hi, color) => glass.face([f.at(...a, lo - l.base), f.at(...b, lo - l.base), f.at(...b, hi - l.base), f.at(...a, hi - l.base)], facing, color));
-      const [hl, hw] = [r.halfLength, r.halfWidth];
-      for (const s of [-1, 1]) {
-        wallOf([s * hl, -hw], [s * hl, hw], f.dir(s, 0), 0);
-        for (const e of [-1, 1]) wallOf([e * third, s * hw], [e * hl, s * hw], f.dir(0, s), 0);
-        wallOf([-third, s * hw], [third, s * hw], f.dir(0, s), passage);
-        // Inner faces of the end blocks inside the passage.
-        opaque.face([f.at(s * third, -hw, 0), f.at(s * third, hw, 0), f.at(s * third, hw, passage), f.at(s * third, -hw, passage)], f.dir(-s, 0), SHADOW);
-      }
-      opaque.cap([rectRing(r)], eave, CONCRETE);
-      opaque.cap([rectRing(r, third, hw)], l.base + passage, SHADOW, false);
+    case 'lentos':
+      appendLentos(l, opaque, glow, detail);
       return;
-    }
     case 'aec':
       appendArsElectronica(l, opaque, glass, glow);
       return;
     case 'linzCastle':
       appendLinzCastle(l, opaque, glass, detail, far);
       return;
-    case 'bruckner': {
-      // The curved glass foyer around the great hall, whose walls rise set back above its roof.
-      const foyer = l.base + (eave - l.base) * 0.73;
-      glassBands(l.base, foyer - 1, (y0, y1, color) => glass.walls(l.rings, y0, y1, color));
-      const middle = l.rings[0].reduce((s, [x, z]) => [s[0] + x / l.rings[0].length, s[1] + z / l.rings[0].length], [0, 0]);
-      const scaled = (k: number): Ring => l.rings[0].map(([x, z]) => [middle[0] + (x - middle[0]) * k, middle[1] + (z - middle[1]) * k]);
-      opaque.prism([scaled(1.015)], foyer - 1, foyer, METAL, CONCRETE, true);
-      opaque.prism([scaled(0.68)], foyer, eave, FRAME, METAL);
-      opaque.prism([scaled(0.7)], eave - 0.7, eave + 0.1, METAL, CONCRETE, true);
+    case 'bruckner':
+      appendBrucknerhaus(l, opaque, glow, detail);
       return;
-    }
     case 'rathaus': {
       // Stepped terraces with green roofs (L5) around a courtyard; low wings cover the rest of the outline.
       const steps = l.params?.steps ?? RATHAUS_STEPS;

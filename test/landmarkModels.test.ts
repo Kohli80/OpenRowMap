@@ -50,17 +50,6 @@ describe('landmark kinds (add-linz-landmarks 3.2)', () => {
     // Terrace tops at 265, 270, 275 and 280.
     for (const y of [265, 270, 275, 280]) expect(yValues(opaque)).toContain(y);
   });
-
-  it('lifts the middle of the Lentos to leave the passage', () => {
-    const opaque = new Mesher();
-    const glass = new Mesher();
-    appendLandmark(landmark('lentos', { params: { passage: 8 } }), opaque, glass, new Mesher());
-    // The passage ceiling faces down at 268.
-    const down = opaque.normals.findIndex((n, i) => i % 3 === 1 && n < -0.99 && Math.abs(opaque.positions[i] - 268) < 1e-6);
-    expect(down).toBeGreaterThanOrEqual(0);
-    expect(glass.indices.length).toBeGreaterThan(0);
-  });
-
 });
 
 describe('bridge types (add-linz-landmarks 4.1, 4.2)', () => {

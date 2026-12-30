@@ -11,17 +11,17 @@ Every building, and the light of the bridge, is a group of its own and is publis
 
 ## 2. Lentos
 
-- [ ] 2.1 Measure outline and heights in the laser scan, look at photographs, take pictures from the boat in both directions as they are now. Verify: measures with their sources stand as constants in `src/world/lentos.ts`.
-- [ ] 2.2 Model `lentos`: panes with joints and print that fade with distance, passage open to the town, evening light that the water mirrors (D3, D4); entry in the hand list and route files built again. Verify: unit tests of heights (at most 2 m from the scan) and main parts; `npm run build:seen -- linz-ottensheim`; `test/optimised.test.ts`.
-- [ ] 2.3 Check of the model: `npm run check:models -- "Lentos"`. Verify: it says `sound`, and the sheet of pictures agrees with photographs.
-- [ ] 2.4 In the app: pictures from both directions, camera moved as far as it goes, noon and evening; name of the sight at the right height. Readme. Verify: pictures agree with the spec, no holes, no trees in walls; all tests pass.
+- [x] 2.1 Measure outline and heights in the laser scan, look at photographs, take pictures from the boat in both directions as they are now. Verify: measures with their sources stand as constants in `src/world/lentos.ts`.
+- [x] 2.2 Model `lentos`: panes with joints and print that fade with distance, passage open to the town, evening light that the water mirrors (D3, D4); entry in the hand list and route files built again. Verify: unit tests of heights (at most 2 m from the scan) and main parts; `npm run build:seen -- linz-ottensheim`; `test/optimised.test.ts`.
+- [x] 2.3 Check of the model: `npm run check:models -- "Lentos"`. Verify: it says `sound`, and the sheet of pictures agrees with photographs.
+- [x] 2.4 In the app: pictures from both directions, camera moved as far as it goes, noon and evening; name of the sight at the right height. Readme. Verify: pictures agree with the spec, no holes, no trees in walls; all tests pass.
 
 ## 3. Brucknerhaus
 
-- [ ] 3.1 Measure outline and heights in the laser scan, look at photographs, take pictures from the boat in both directions as they are now. Verify: measures with their sources stand as constants in `src/world/brucknerhaus.ts`.
-- [ ] 3.2 Model `bruckner`: smooth curve of glass, supports, roof edge, depth behind the glass, hall; entry in the hand list and route files built again. Verify: unit tests of heights (at most 2 m from the scan) and main parts; `npm run build:seen -- linz-ottensheim`; `test/optimised.test.ts`.
-- [ ] 3.3 Check of the model: `npm run check:models -- "Brucknerhaus"`. Verify: it says `sound`, and the sheet of pictures agrees with photographs.
-- [ ] 3.4 In the app: pictures from both directions, camera moved as far as it goes, noon and evening; name of the sight at the right height. Readme. Verify: pictures agree with the spec, no holes, no trees in walls; all tests pass.
+- [x] 3.1 Measure outline and heights in the laser scan, look at photographs, take pictures from the boat in both directions as they are now. Verify: measures with their sources stand as constants in `src/world/brucknerhaus.ts`.
+- [x] 3.2 Model `bruckner`: smooth curve of glass, supports, roof edge, depth behind the glass, hall; entry in the hand list and route files built again. Verify: unit tests of heights (at most 2 m from the scan) and main parts; `npm run build:seen -- linz-ottensheim`; `test/optimised.test.ts`.
+- [x] 3.3 Check of the model: `npm run check:models -- "Brucknerhaus"`. Verify: it says `sound`, and the sheet of pictures agrees with photographs.
+- [x] 3.4 In the app: pictures from both directions, camera moved as far as it goes, noon and evening; name of the sight at the right height. Readme. Verify: pictures agree with the spec, no holes, no trees in walls; all tests pass.
 
 ## 4. Neues Rathaus
 

@@ -24,9 +24,9 @@ interface SightOfRoute extends Pick<Sight, 'name' | 'x' | 'y' | 'z'> {
  */
 export const SIGHTS: Record<RouteId, SightOfRoute[]> = {
   'linz-ottensheim': [
-    { name: 'Brucknerhaus', x: -782.6, y: 275.4, z: 1177.3, there: [700, 960], back: [11680, 11850] },
+    { name: 'Brucknerhaus', x: -782.6, y: 276.9, z: 1177.3, there: [700, 960], back: [11680, 11850] },
     { name: 'Mariendom', x: -1288, y: 385, z: 2279, there: [1000, 1250] },
-    { name: 'Lentos', x: -1082.2, y: 277.6, z: 1418.5, there: [1150, 1420], back: [11575, 11640] },
+    { name: 'Lentos', x: -1082.2, y: 275.6, z: 1418.5, there: [1150, 1420], back: [11575, 11640] },
     { name: 'Ars Electronica Center', x: -1365, y: 285, z: 1250.7, there: [1270, 1480] },
     { name: 'Linzer Schloss', x: -1539.7, y: 312.9, z: 1748.7, there: [1450, 1750], back: [10150, 10700] },
     { name: 'Kalvarienbergkirche', x: -3253.5, y: 315, z: 1656.9, there: [3050, 3400], back: [8700, 9250] },

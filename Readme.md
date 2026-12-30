@@ -87,10 +87,10 @@ npm run build:route -- linz-ottensheim
 - **Start:** the route starts on the Danube 2 km below the Nibelungenbrücke, just below the VOEST-Brücke, so the rower passes under the VOEST-Brücke, the Eisenbahnbrücke and the Nibelungenbrücke along the Linz river front. The check "bridge order" requires the VOEST-Brücke within the first 600 m and the Nibelungenbrücke at 1.8–2.2 km.
 - **Landmarks:** [tools/build-route/routes/linz-ottensheim.landmarks.json](tools/build-route/routes/linz-ottensheim.landmarks.json) is a hand-written list:
   - **`buildings`:** OSM elements (`w<id>` or `r<id>`) drawn with their own model instead of the generic building (up to 2.5 km from the river):
-    - `lentos`: a glass box with an open passage;
+    - `lentos`: the Lentos, a model of its own ([src/world/lentos.ts](src/world/lentos.ts)): a long block behind panes printed with the name of the museum, an open passage under it, and blue light behind the glass in the evening;
     - `aec`: the Ars Electronica Center, a model of its own ([src/world/arsElectronica.ts](src/world/arsElectronica.ts)), placed by `main` (the corners of the cube): the leaning cube, the forecourt with its ramps and the hall under the stairs. Every pane of the facade has its own light; four light shows of 18 s follow each other (one flowing colour, a rainbow with waves, a mosaic, rising columns), stronger in the evening and under clouds;
     - `linzCastle`: the Linzer Schloss, a model of its own ([src/world/linzCastle.ts](src/world/linzCastle.ts)): four wings under one hipped roof without towers, windows in the fronts to the river and to the town, the sloping foot of the corner, the end of the south wing of 2009 and the wall of the terrace. Heights are absolute, from the laser scan; courtyards and far sides are plain, because nobody on the river sees them;
-    - `bruckner`: a curved glass foyer with the hall set back above it;
+    - `bruckner`: the Brucknerhaus, a model of its own ([src/world/brucknerhaus.ts](src/world/brucknerhaus.ts)): the curved foyer, whose glass shows columns, gallery and wall behind it and is lit in the evening, and the hall with bronze ribs;
     - `rathaus`: stepped terraces with green roofs around a courtyard;
     - `bands`: storeys of white bands and turquoise windows (Tabakfabrik);
     - `stone`: walls in the given colour with a hipped roof over each wing, also around courtyards.

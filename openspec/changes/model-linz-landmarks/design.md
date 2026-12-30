@@ -34,6 +34,8 @@ Outline from OpenStreetMap, heights of roofs, terraces and towers from the laser
 ### D3: Existing meshes, no new ones
 The models draw into the meshes that are there. The evening light of the Lentos needs a material that follows the light mood; the glow mesh of the Ars Electronica Center is extended for it if its shader allows a still colour per building, otherwise the Lentos gets one mesh more. Its colour comes from photographs; if they show several, one still colour is chosen. It does not move, so that the Ars Electronica Center opposite stays the one with a show.
 
+Result: the shader allows it. Of the photographs at night three show the Lentos in blue and three in red; blue was chosen, because the Ars Electronica Center often is red and violet. The foyer of the Brucknerhaus is lit in the evening by the same material, as photographs show it.
+
 ### D4: Print and pane joints in the shader or as a small pattern
 1,800 panes as geometry would cost triangles for something visible only nearby. Joints and print come from the material and fade with distance, so that they do not flicker.
 

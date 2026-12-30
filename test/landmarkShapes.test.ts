@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { decodeTreeChunk, type BuildingPart, type Landmark, type RouteMeta, type Tower } from '../src/route/routeFormat';
 import { appendLandmark, appendTower } from '../src/world/landmarks';
+import { CIRCLE } from '../src/world/brucknerhaus';
 import { Mesher } from '../src/world/mesher';
 import { appendPart } from '../src/world/parts';
 import { appendSign } from '../src/world/signs';
@@ -108,6 +109,37 @@ describe('sights of Linz (correct-landmarks)', () => {
     expect(points(opaque).some(([, y]) => Math.abs(y - 302.8) < 0.01)).toBe(true);
     // The wall of the terrace stands at 289 m.
     expect(points(opaque).some(([x, y, z]) => Math.hypot(x + 1575, z - 1697) < 2 && Math.abs(y - 289.3) < 0.01)).toBe(true);
+  });
+
+  it('Lentos is a level block of panes over an open passage, at the heights of the laser scan (model-linz-landmarks)', () => {
+    const l = byName('Lentos Kunstmuseum Linz');
+    const { opaque, glow, detail } = draw(l);
+    const all = [...points(opaque), ...points(glow), ...points(detail)];
+    // The scan shows the roof at 274.7 m and the floor of the passage at 257.6 m.
+    expect(Math.abs(Math.max(...all.map(([, y]) => y)) - 274.7)).toBeLessThan(2);
+    expect(Math.abs(l.top - 274.7)).toBeLessThan(2);
+    // Nothing stands in the passage between its floor and its ceiling.
+    const [a, b] = [l.rings[0][5], l.rings[0][8]];
+    const along = ([x, , z]: number[]) => ((x - a[0]) * (b[0] - a[0]) + (z - a[1]) * (b[1] - a[1])) / Math.hypot(b[0] - a[0], b[1] - a[1]);
+    expect(all.filter((p) => along(p) > 20 && along(p) < 54 && p[1] > 258 && p[1] < 264)).toEqual([]);
+    // The shell: about 1,800 panes, in its own part of the grid of the material.
+    expect(glow.grid.filter((_, i) => i % 2 === 0).every((v) => v > 900)).toBe(true);
+    const front = glow.grid.filter((_, i) => i % 2 === 0).filter((v) => v < 1100);
+    expect(Math.max(...front) - 1000).toBeGreaterThan(90);
+  });
+
+  it('Brucknerhaus has a smooth front of glass on one circle, and the hall rises behind it (model-linz-landmarks)', () => {
+    const l = byName('Brucknerhaus');
+    const { opaque, glow, detail } = draw(l);
+    const [cx, cz] = [CIRCLE.x, CIRCLE.z];
+    // The glass lies on the front of the mapped outline, and its normals turn evenly.
+    for (const [x, , z] of points(glow)) expect(Math.hypot(x - cx, z - cz)).toBeCloseTo(CIRCLE.radius, 2);
+    for (const [x, z] of [...l.rings[0].slice(8), l.rings[0][0]]) expect(Math.abs(Math.hypot(x - cx, z - cz) - CIRCLE.radius)).toBeLessThan(0.3);
+    glow.normals.forEach((n, i) => i % 3 === 0 && expect(n).toBeCloseTo((glow.positions[i] - cx) / CIRCLE.radius, 3));
+    // Laser scan: roof of the foyer 271.8 m at its edge, hall 276.9 m and at least 9 m behind the glass.
+    const all = [...points(opaque), ...points(detail)];
+    expect(Math.abs(Math.max(...all.map(([, y]) => y)) - 276.9)).toBeLessThan(0.2);
+    for (const [x, y, z] of all) if (y > 272) expect(Math.hypot(x - cx, z - cz)).toBeLessThan(CIRCLE.radius - 9);
   });
 
   it('nothing of the Linzer Schloss is drawn a second time as a house', () => {

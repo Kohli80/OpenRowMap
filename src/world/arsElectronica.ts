@@ -175,7 +175,7 @@ export function appendArsElectronica(l: Landmark, opaque: Mesher, glass: Mesher,
 }
 
 /** Seconds, and how far the lights outshine the daylight, for the facade's shader. */
-const lights = { arsTime: { value: 0 }, arsStrength: { value: 0.6 } };
+const lights = { arsTime: { value: 0 }, arsStrength: { value: 0.6 }, lentosLight: { value: 0 } };
 
 export function setArsTime(seconds: number): void {
   lights.arsTime.value = seconds;
@@ -184,6 +184,8 @@ export function setArsTime(seconds: number): void {
 /** The lights stand out more when the sun is low or hidden. */
 export function setArsLight(mood: LightMood, overcast: number): void {
   lights.arsStrength.value = Math.min(0.95, { noon: 0.56, morning: 0.72, evening: 0.88 }[mood] + 0.12 * overcast);
+  // The Lentos opposite shines in the evening only, in one still colour.
+  lights.lentosLight.value = mood === 'evening' ? 1 : 0;
 }
 
 /** Emblem and name on the second and third row of panes at the bridge; white on black, as a mask. */
@@ -204,10 +206,29 @@ function nameTexture(): THREE.Texture {
   return t;
 }
 
+/** The name that is printed on all panes of the Lentos, line under line; white on black, as a mask. */
+function printTexture(): THREE.Texture {
+  if (typeof document === 'undefined') return new THREE.Texture();
+  const canvas = document.createElement('canvas');
+  [canvas.width, canvas.height] = [1024, 128];
+  const c = canvas.getContext('2d')!;
+  c.fillRect(0, 0, 1024, 128);
+  c.fillStyle = '#fff';
+  c.font = '600 112px "Barlow Semi Condensed", "Arial Narrow", Arial, sans-serif';
+  c.textBaseline = 'alphabetic';
+  c.fillText('kunstmuseum lentos', 20, 100, 960);
+  const t = new THREE.CanvasTexture(canvas);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = 8;
+  return t;
+}
+
 const LIGHT_GLSL = /* glsl */ `
 uniform float arsTime;
 uniform float arsStrength;
+uniform float lentosLight;
 uniform sampler2D arsName;
+uniform sampler2D lentosPrint;
 varying vec2 vPane;
 varying vec3 vPanePos;
 varying vec3 vPaneNormal;
@@ -275,10 +296,56 @@ if (vPane.x < 10.0) {
   float ink = texture2D(arsName, n).r;
   paneInk = ink * step(0.0, n.x) * step(n.x, 1.0) * step(0.0, n.y) * step(n.y, 1.0);
 }
+// The Lentos (lentos.ts) has its panes from column 1000 on, and windows from row 100 on; from row 200 on it is the
+// foyer of the Brucknerhaus (brucknerhaus.ts), both directions in metres.
+bool paneLentos = vPane.x > 900.0;
+bool paneWindow = vPane.y > 90.0;
+bool paneFoyer = vPane.y > 190.0;
+float lentosFin = 0.0;
+float lentosInk = texture2D(lentosPrint, vPane * vec2(0.13, 2.0)).r;
+if (paneLentos) {
+  // Fins hold the panes, at every other joint, from row to row by turns; behind the glass stands dark concrete.
+  lentosFin = paneWindow ? 0.0 : (1.0 - arsBand(paneAt.x, 0.06, 0.94, paneSize.x)) * step(0.5, mod(floor(vPane.x + 0.5) + paneId.y, 2.0));
+  float joint = 1.0 - arsBand(paneAt.y, 0.02, 0.98, paneSize.y);
+  vec3 wall = vec3(0.115, 0.135, 0.132) * (0.85 + 0.3 * paneTone);
+  vec3 near = mix(mix(wall, vec3(0.045), 0.6 * joint), vec3(0.42, 0.47, 0.46), max(0.8 * lentosFin, 0.5 * lentosInk));
+  diffuseColor.rgb = mix(vec3(0.165, 0.19, 0.187), near, paneNear);
+  if (paneWindow) diffuseColor.rgb = mix(vec3(0.03, 0.036, 0.038), vec3(0.3), paneLine * paneNear);
+}
 `;
 
 const GLOW_GLSL = /* glsl */ `
-{
+if (paneLentos) {
+  vec3 toEye = normalize(cameraPosition - vPanePos);
+  vec3 tilted = normalize(vPaneNormal + (vec3(paneTone, fract(paneTone * 7.3), fract(paneTone * 3.7)) - 0.5) * 0.02);
+  float fresnel = 0.17 + 0.83 * pow(1.0 - clamp(dot(toEye, tilted), 0.0, 1.0), 5.0);
+  outgoingLight = mix(outgoingLight, glassSky(reflect(-toEye, tilted)), fresnel * (1.0 - 0.6 * lentosFin * paneNear));
+  // In the evening the space behind the glass is lit in blue, the fins brightest; rooms are lit warm.
+  vec3 light = vec3(0.012, 0.13, 0.86) * (0.8 + 0.3 * paneTone * paneNear) + vec3(0.12, 0.3, 0.3) * lentosFin * paneNear + vec3(0.05, 0.12, 0.12) * lentosInk * paneNear;
+  if (paneWindow) light = vec3(1.0, 0.7, 0.36) * (0.45 + 0.3 * paneTone) * (1.0 - 0.8 * paneLine * paneNear);
+  outgoingLight = mix(outgoingLight, light, lentosLight * 0.88);
+  if (paneFoyer) {
+    // One looks through the glass at columns, and past them at the wall of the hall with a gallery in front of it.
+    vec3 out1 = normalize(vPaneNormal);
+    vec3 right = cross(vec3(0.0, 1.0, 0.0), out1);
+    float deep = 1.0 / max(dot(toEye, out1), 0.12);
+    vec2 slide = -vec2(dot(toEye, right), toEye.y) * deep;
+    vec2 wallAt = vec2(vPane.x, vPane.y - 200.0) + slide * 9.0;
+    vec2 railAt = vec2(vPane.x, vPane.y - 200.0) + slide * 5.0;
+    float postAt = fract((vPane.x - 1000.0 + slide.x * 1.4) / 6.52);
+    float soft = paneSize.x / 6.52;
+    vec3 room = vec3(0.17, 0.115, 0.075) * (0.75 + 0.25 * arsBand(fract(wallAt.x / 2.2), 0.04, 0.96, paneSize.x / 2.2));
+    // Doors to the hall in the wall, on both storeys.
+    float door = arsBand(fract(wallAt.x / 13.0), 0.3, 0.52, paneSize.x / 13.0) * (arsBand(wallAt.y, 0.0, 2.5, paneSize.y) + arsBand(wallAt.y, 4.2, 6.8, paneSize.y));
+    room = mix(room, vec3(0.035, 0.028, 0.024), 0.8 * door);
+    room = mix(room, vec3(0.3, 0.27, 0.23), arsBand(railAt.y, 3.0, 4.4, paneSize.y));
+    room = mix(room, vec3(0.26, 0.245, 0.22), smoothstep(9.6, 9.6 + 2.0 * paneSize.y, wallAt.y));
+    room = mix(room, vec3(0.1, 0.085, 0.07), 1.0 - smoothstep(-2.0 * paneSize.y, 0.0, wallAt.y));
+    room = mix(room, vec3(0.36, 0.33, 0.29), arsBand(postAt, 0.0, 0.085, soft));
+    vec3 day = mix(room * (skyHorizon * 0.55 + 0.1), glassSky(reflect(-toEye, tilted)), 0.12 + 0.88 * pow(1.0 - clamp(dot(toEye, tilted), 0.0, 1.0), 5.0));
+    outgoingLight = mix(day, room * vec3(3.3, 2.75, 2.0) + vec3(0.05, 0.04, 0.025), lentosLight * 0.85);
+  }
+} else {
   vec3 toEye = normalize(cameraPosition - vPanePos);
   vec3 tilted = normalize(vPaneNormal + (vec3(paneTone, fract(paneTone * 7.3), fract(paneTone * 3.7)) - 0.5) * 0.014);
   float fresnel = 0.12 + 0.88 * pow(1.0 - clamp(dot(toEye, tilted), 0.0, 1.0), 5.0);
@@ -296,10 +363,11 @@ const GLOW_GLSL = /* glsl */ `
 }
 #include <opaque_fragment>`;
 
-/** Panes of frosted glass with coloured lights behind them, that change over time. */
+/** Panes of frosted glass with coloured lights behind them, that change over time; also the glass of the Lentos and of the Brucknerhaus. */
 export function arsFacadeMaterial(): THREE.MeshLambertMaterial {
   const material = new THREE.MeshLambertMaterial({ vertexColors: true });
   const arsName = { value: nameTexture() };
+  const lentosPrint = { value: printTexture() };
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec2 wallGrid;\nvarying vec2 vPane;\nvarying vec3 vPanePos;\nvarying vec3 vPaneNormal;')
@@ -308,8 +376,8 @@ export function arsFacadeMaterial(): THREE.MeshLambertMaterial {
       .replace('#include <common>', `#include <common>\n${GLASS_SKY_GLSL}${LIGHT_GLSL}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n${PANE_GLSL}`)
       .replace('#include <opaque_fragment>', GLOW_GLSL);
-    Object.assign(shader.uniforms, glassSkyUniforms(), lights, { arsName });
+    Object.assign(shader.uniforms, glassSkyUniforms(), lights, { arsName, lentosPrint });
   };
-  material.customProgramCacheKey = () => 'ars-electronica-v1';
+  material.customProgramCacheKey = () => 'ars-electronica-v3';
   return material;
 }
