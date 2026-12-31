@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { FINE_LAYER } from './fineDetail';
 import { Mesher } from './mesher';
 
 // Cyclists on the cycle paths along the river (improve-water-sky-and-life).
@@ -108,6 +109,8 @@ export function buildCyclists(paths: Array<Array<[number, number]>>, heightAt: (
   for (const mesh of [bikes, shirts]) {
     mesh.count = 0;
     mesh.frustumCulled = false;
+    // Not in the water's mirror: small and behind the edge of the bank.
+    mesh.layers.set(FINE_LAYER);
     group.add(mesh);
   }
   const color = new THREE.Color();

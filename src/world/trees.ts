@@ -367,7 +367,7 @@ export interface Trees {
   /** Call every frame; rebuilds the trees when the boat enters another tile, the range changes or chunks arrive. */
   update(x: number, z: number, waterLevel: number): void;
   setRange(range: number): void;
-  /** Limit drawn trees to this distance from the camera (Infinity for all). */
+  /** Limit drawn trees to this distance from the camera for the water's mirror (Infinity for all). */
   setMaxDistance(d: number): void;
   /** Time in seconds, for the wind. */
   setTime(t: number): void;
@@ -402,6 +402,8 @@ export function buildTrees(
   /** Middle of the tile around which the trees stand now. */
   let [centreX, centreZ] = [0, 0];
   let total = 0;
+  /** Distance of each drawn tree from that middle, in the order of drawing. */
+  const distances = new Float32Array(CAPACITY);
   const matrix = new THREE.Matrix4();
   const quat = new THREE.Quaternion(); // no rotation: the shader turns the quads
   const scale = new THREE.Vector3();
@@ -418,6 +420,7 @@ export function buildTrees(
       : undefined;
   const all = [treeMesh, shrubMesh];
 
+  let drawn = 0;
   const finish = (counts: Map<THREE.InstancedMesh, number>) => {
     total = 0;
     for (const m of all) {
@@ -427,6 +430,7 @@ export function buildTrees(
       uploadFirst(m.geometry.getAttribute('treeCell') as THREE.BufferAttribute, m.count);
       uploadFirst(m.instanceColor, m.count);
     }
+    drawn = treeMesh.count;
   };
   const put = (counts: Map<THREE.InstancedMesh, number>, mesh: THREE.InstancedMesh, cell: number) => {
     const n = counts.get(mesh) ?? 0;
@@ -474,6 +478,7 @@ export function buildTrees(
       color.setRGB(mixed(r * warm, 0.52), mixed(g, 0.58), mixed(b / warm, 0.42), THREE.SRGBColorSpace);
       // Low wide trees use the bush picture; a tall tree squashed to their shape looks wrong.
       const bushy = !city && !t.conifer && t.height < 3 * w;
+      distances[counts.get(treeMesh) ?? 0] = distance;
       put(counts, treeMesh, bushy ? shrubCellOf(seed) : cellOf(t.conifer, seed));
     }
     for (const { item: s, fade } of shrubs) {
@@ -515,6 +520,10 @@ export function buildTrees(
       maxDistance.value = Number.isFinite(d) ? d : 1e9;
       // The reflection pass (finite distance) leaves out the shrubs: low, and hidden by the bank edge.
       shrubMesh.visible = !Number.isFinite(d);
+      // Those further away are not sent at all. The camera may be anywhere in its tile and a little behind the boat.
+      let n = drawn;
+      if (loader && Number.isFinite(d)) while (n > 0 && distances[n - 1] > d + TILE) n--;
+      treeMesh.count = n;
     },
     setTime(t) {
       windTime.value = t;

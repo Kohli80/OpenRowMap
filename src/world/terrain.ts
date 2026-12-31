@@ -26,8 +26,12 @@ export const FINE_TOLERANCE = 0.1;
 const FINE_BEND = 0.3;
 /** Cells from the water's edge in which nothing is left out. */
 const SHORE_CELLS = 2;
-/** In the water's mirror, full-resolution ground is only drawn up to this distance. */
-const MIRROR_FINE_RANGE = 300;
+/** In the water's mirror, full-resolution ground is only drawn up to this distance … */
+const MIRROR_FINE_RANGE = 150;
+/** … and from this one on two steps coarser instead of one. The last step, off by so many metres, serves the mirror alone. */
+const MIRROR_COARSE_RANGE = 600;
+const MIRROR_OFF = 6;
+const OFFS = [...THIN_LEVELS.map((l) => l.off), MIRROR_OFF];
 
 export interface TerrainChunk {
   key: string;
@@ -393,11 +397,11 @@ export function* buildTerrain(route: LoadedRoute, baseTexture: THREE.Texture | n
         if (fixed.shore[q] || fixed.shore[q + 1] || fixed.shore[q + width - 1] || fixed.shore[q + width]) own[i] = CELL.FIXED;
       }
       if (openBelow !== undefined) openCells(positions, side, openBelow, own);
-      lists = thinGround(positions, side, THIN_LEVELS.map((l) => l.off), own);
+      lists = thinGround(positions, side, OFFS, own);
     } else {
       // At the edge of the terrain; the simpler way does not know the openings of a quay.
       const all = plain.index!.array;
-      lists = THIN_LEVELS.map((l) => (l.from === 0 || quay ? all : thinnedIndex(positions, lattice(cells.rows, 2).length, lattice(cells.cols, 2).length, l.off)));
+      lists = OFFS.map((off, i) => (i === 0 || quay ? all : thinnedIndex(positions, lattice(cells.rows, 2).length, lattice(cells.cols, 2).length, off)));
     }
     return lists.map((index) => order(sharing(plain), index, cells, 2));
   };
@@ -472,8 +476,8 @@ export function* buildTerrain(route: LoadedRoute, baseTexture: THREE.Texture | n
   const show = (s: ChunkState) => {
     const { mesh } = s.chunk;
     if (s.fine && !(mirrored && s.distance > MIRROR_FINE_RANGE)) mesh.geometry = s.fine;
-    // The waves hide more than one step less detail does.
-    else mesh.geometry = s.coarse[mirrored && !s.fine ? Math.min(s.level + 1, THIN_LEVELS.length - 1) : s.level];
+    // The waves hide more than less detail does.
+    else mesh.geometry = s.coarse[mirrored ? Math.min(s.level + (s.distance > MIRROR_COARSE_RANGE ? 2 : 1), OFFS.length - 1) : s.level];
     drawPart(mesh.geometry, part);
     mesh.visible = mesh.geometry.drawRange.count > 0;
   };

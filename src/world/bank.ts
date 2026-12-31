@@ -10,6 +10,9 @@ import { shoreEdges } from './water';
 export const BANK_RANGE = 400;
 /** The set is rebuilt when the boat enters another tile. */
 const TILE = 100;
+/** The water's mirror shows stones and reeds only this close to the middle of the tile. */
+const MIRROR_STONES = 150;
+const MIRROR_REEDS = 220;
 /** Metres of shore per stone and per reed tuft. */
 const STONE_STEP = 0.7;
 const REED_STEP = 0.42;
@@ -104,6 +107,8 @@ export function placeBank(
 export interface Bank {
   group: THREE.Group;
   update(x: number, z: number, time: number): void;
+  /** Call before and after drawing the water's mirror image. */
+  setMirrored(on: boolean): void;
 }
 
 /** Riprap stones and reeds along the waterline near the boat, where the photo alone looks smeared. */
@@ -139,6 +144,8 @@ export function buildBank(route: LoadedRoute, heightAt: (x: number, z: number) =
   const scale = new THREE.Vector3();
   const color = new THREE.Color();
   let tile = '';
+  let counts = [0, 0];
+  let mirrorCounts = [0, 0];
   return {
     group,
     update(x, z, time) {
@@ -146,7 +153,12 @@ export function buildBank(route: LoadedRoute, heightAt: (x: number, z: number) =
       const key = `${Math.floor(x / TILE)},${Math.floor(z / TILE)}`;
       if (key === tile) return;
       tile = key;
-      const items = placeBank(segments, (Math.floor(x / TILE) + 0.5) * TILE, (Math.floor(z / TILE) + 0.5) * TILE, BANK_RANGE, heightAt, rock);
+      const [cx, cz] = [(Math.floor(x / TILE) + 0.5) * TILE, (Math.floor(z / TILE) + 0.5) * TILE];
+      const items = placeBank(segments, cx, cz, BANK_RANGE, heightAt, rock);
+      // Nearest first, so the water's mirror can stop early.
+      const away = (s: BankItem) => Math.hypot(s.x - cx, s.z - cz);
+      for (const list of [items.stones, items.reeds]) list.sort((a, b) => away(a) - away(b));
+      mirrorCounts = [items.stones.filter((s) => away(s) < MIRROR_STONES).length, items.reeds.filter((s) => away(s) < MIRROR_REEDS).length];
       stones.count = Math.min(items.stones.length, STONE_CAPACITY);
       for (let i = 0; i < stones.count; i++) {
         const s = items.stones[i];
@@ -171,6 +183,10 @@ export function buildBank(route: LoadedRoute, heightAt: (x: number, z: number) =
       uploadFirst(cells, reeds.count);
       uploadFirst(reeds.instanceMatrix, reeds.count);
       uploadFirst(reeds.instanceColor, reeds.count);
+      counts = [stones.count, reeds.count];
+    },
+    setMirrored(on) {
+      [stones, reeds].forEach((m, i) => (m.count = on ? Math.min(counts[i], mirrorCounts[i]) : counts[i]));
     },
   };
 }

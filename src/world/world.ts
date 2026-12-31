@@ -54,7 +54,7 @@ const FJORD_HAZE = { clear: 0.42, mist: 0.85, rain: 0.6 };
  * there, even grey in grey, the ridges stand out against the sky and would appear all at once.
  */
 const HAZE_END = 2.766;
-/** Trees drawn in the water reflection, metres from the camera (design R7). */
+/** Trees drawn in the water reflection, metres from the camera (design R7): fewer would leave islands and far banks without theirs. */
 const REFLECTED_TREES = 1000;
 /** Time for the picture to follow when a menu opens or closes, ms. */
 const INSET_MS = 220;
@@ -525,6 +525,7 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
         before: () => {
           trees.setMaxDistance(REFLECTED_TREES);
           terrain.setMirrored(true);
+          bank?.setMirrored(true);
           // From a high camera one sees further round the houses in the mirror as well.
           draw(part === 'low' ? 'mirror' : part);
           mirroredBuildings.hide(camera.position.x, camera.position.z, pose.y, reflection?.leastHeight ?? 0);
@@ -532,6 +533,7 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
         after: () => {
           trees.setMaxDistance(Infinity);
           terrain.setMirrored(false);
+          bank?.setMirrored(false);
           mirroredBuildings.restore();
           draw(part);
         },

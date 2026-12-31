@@ -294,6 +294,19 @@ export function spansCliff(b: Building, heightAt: (x: number, z: number) => numb
   return high - low > MAX_GROUND_RANGE;
 }
 
+/** The water's mirror leaves out a house that rises less above the river than this, per metre of its distance from the way. */
+const MIRROR_LEAST_HEIGHT = 0.05;
+
+function centreOf(b: Building): [number, number] {
+  const outer = b.rings[0];
+  let [x, z] = [0, 0];
+  for (let k = 0; k < outer.length; k += 2) {
+    x += outer[k];
+    z += outer[k + 1];
+  }
+  return [(x * 2) / outer.length, (z * 2) / outer.length];
+}
+
 /** Shows only the houses that a view needs; see `Part`. */
 export function drawBuildings(group: THREE.Group, part: Part): void {
   for (const o of group.children) {
@@ -324,22 +337,22 @@ export function* buildBuildings(route: LoadedRoute, terrain: Terrain): Steps<THR
     path.push([p.x, p.z]);
   }
   const fromPath = (x: number, z: number) => path.reduce((d, p) => Math.min(d, Math.hypot(p[0] - x, p[1] - z)), Infinity);
-  // Houses that never show from the river come last in each mesh. Before them those with a flat roof: the water's
-  // mirror shows everything from below, so no flat roofs.
-  const kind = (b: Building, i: number) => (route.seen && !route.seen.houses[i] ? 2 : b.roof === 'flat' ? 1 : 0);
+  const middle = route.path.poseAt(route.path.length / 2).y;
+  const fromRiver = new Map<Building, number>();
+  // Houses that never show from the river come last in each mesh, before them those too low and far away for the
+  // water's mirror, and before these the ones with a flat roof: the mirror shows everything from below, so no flat roofs.
+  const kind = (b: Building, i: number) => {
+    const [x, z] = centreOf(b);
+    const away = fromPath(x, z);
+    fromRiver.set(b, away);
+    if (route.seen && !route.seen.houses[i]) return 3;
+    return b.top - middle < MIRROR_LEAST_HEIGHT * away ? 2 : b.roof === 'flat' ? 1 : 0;
+  };
   const ordered = route.buildings.map((b, i) => ({ b, kind: kind(b, i) })).sort((p, q) => p.kind - q.kind);
   for (const { b, kind } of ordered) {
     yield;
     if (spansCliff(b, terrain.heightAt)) continue;
-    const outer = b.rings[0];
-    let cx = 0;
-    let cz = 0;
-    for (let k = 0; k < outer.length; k += 2) {
-      cx += outer[k];
-      cz += outer[k + 1];
-    }
-    cx /= outer.length / 2;
-    cz /= outer.length / 2;
+    const [cx, cz] = centreOf(b);
     const key = chunkKey(Math.floor((cz - ortho.minZ) / chunkSize), Math.floor((cx - ortho.minX) / chunkSize));
     if (!byChunk.has(key)) byChunk.set(key, emptyArrays());
     const arrays = byChunk.get(key)!;
@@ -349,14 +362,15 @@ export function* buildBuildings(route: LoadedRoute, terrain: Terrain): Steps<THR
     const { walls, roofs } = parts;
     walls.high = walls.all = arrays.wallIndices.length;
     roofs.high = roofs.all = arrays.roofIndices.length;
-    if (kind < 2) walls.low = walls.mirror = walls.all;
-    if (kind < 2) roofs.low = roofs.all;
+    if (kind < 3) walls.low = walls.all;
+    if (kind < 2) walls.mirror = walls.all;
+    if (kind < 3) roofs.low = roofs.all;
     if (kind < 1) roofs.mirror = roofs.all;
     if (b.roofColor !== undefined) {
       const c = new THREE.Color(b.roofColor);
       while (arrays.roofColors.length < arrays.roofPositions.length) arrays.roofColors.push(c.r, c.g, c.b);
     }
-    const away = fromPath(cx, cz);
+    const away = fromRiver.get(b)!;
     if (away < ROOF_DETAIL_RANGE) {
       const tile = `${Math.floor(cx / DETAIL_TILE)}_${Math.floor(cz / DETAIL_TILE)}`;
       let details = roofParts.get(tile);

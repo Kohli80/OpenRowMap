@@ -423,7 +423,7 @@ export function buildCrossings(route: LoadedRoute, groundAt: (x: number, z: numb
   }));
   appendBridgeStructures(structures, route.crossings.filter((c) => !isCity(c)), groundAt, (x, z) => distanceToPath(x, z) > PIER_CLEARANCE, lit);
   if (structures.indices.length > 0) group.add(new THREE.Mesh(structures.geometry(), material));
-  group.add(...buildLitBridges(lit));
+  for (const mesh of buildLitBridges(lit)) group.add(mesh);
   for (const m of details) if (m.indices.length > 0) group.add(fineDetail(new THREE.Mesh(m.geometry(), material), DECK_DETAIL_RANGE));
   if (cities.indices.length > 0) group.add(new THREE.Mesh(cities.geometry(false, SURFACE.stone), material));
   if (solids.indices.length > 0) parts.push(solids.geometry().toNonIndexed());
