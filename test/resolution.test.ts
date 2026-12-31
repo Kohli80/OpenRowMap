@@ -51,12 +51,40 @@ describe('ResolutionController', () => {
     expect(c.scale).toBe(1);
   });
 
+  it('is back at full resolution within 15 seconds, also far below the best frame rate seen', () => {
+    const c = new ResolutionController(0);
+    let t = run(c, 0, 6000, () => 120);
+    t = run(c, t, 8000, (s) => (s > 0.75 ? 30 : 50));
+    expect(c.scale).toBe(LOWEST);
+    run(c, t, 15_000, (s) => 55 / (s * s));
+    expect(c.scale).toBe(1);
+  });
+
+  it('does not wait long again once a step up has held', () => {
+    const c = new ResolutionController(0);
+    // Many tries in vain, then room for good, then another heavy stretch.
+    let t = run(c, 0, 120_000, (s) => (s > 0.95 ? 36 : 60));
+    t = run(c, t, 110_000, () => 60);
+    expect(c.scale).toBe(1);
+    t = run(c, t, 8000, (s) => (s > 0.75 ? 30 : 60));
+    // It may be trying the next step at this moment.
+    expect(c.scale).toBeLessThanOrEqual(0.8);
+    run(c, t, 15_000, () => 60);
+    expect(c.scale).toBe(1);
+  });
+
+  it('leaves 41 frames per second alone', () => {
+    const c = new ResolutionController(0);
+    run(c, 0, 30_000, () => 41);
+    expect(c.scale).toBe(1);
+  });
+
   it('tries a step that is too much less and less often', () => {
     const changes: number[] = [];
     const c = new ResolutionController(0, (s) => changes.push(s));
-    run(c, 0, 300_000, (s) => (s > 0.95 ? 40 : 60));
-    // Without the growing wait there would be about 25 tries in 5 minutes.
-    expect(changes.filter((s) => s === 1).length).toBeLessThanOrEqual(5);
+    run(c, 0, 300_000, (s) => (s > 0.95 ? 36 : 60));
+    // Without the growing wait there would be about 60 tries in 5 minutes.
+    expect(changes.filter((s) => s === 1).length).toBeLessThanOrEqual(7);
     expect(c.scale).toBe(0.9);
   });
 

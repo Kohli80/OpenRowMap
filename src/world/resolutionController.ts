@@ -1,13 +1,13 @@
 /** Render resolution steps relative to the quality level's pixel ratio. */
 export const RESOLUTION_STEPS: readonly number[] = [0.7, 0.8, 0.9, 1];
 /** Below this frame rate the resolution goes down one step. */
-export const TARGET_FPS = 45;
+export const TARGET_FPS = 40;
 const WINDOW_MS = 1000;
 /** Frames right after a reset are not judged: shaders compile and textures upload then. */
 const SETTLE_MS = 3000;
-/** First wait at a good frame rate before trying a higher step; doubles whenever the try fails. */
-export const RAISE_AFTER_MS = 10_000;
-const RAISE_AFTER_MAX_MS = 160_000;
+/** First wait at a good frame rate before trying a higher step; doubles whenever the try fails, and starts anew once one has held. */
+export const RAISE_AFTER_MS = 3000;
+const RAISE_AFTER_MAX_MS = 96_000;
 /** Going all the way down must bring at least this much, otherwise pixels are not what costs the time. */
 const MIN_GAIN = 1.1;
 const TOP = RESOLUTION_STEPS.length - 1;
@@ -29,6 +29,7 @@ export class ResolutionController {
   private raiseAfter = RAISE_AFTER_MS;
   /** The last change was a step up that has not proven itself yet. */
   private trying = false;
+  private triedAt = 0;
   private useless = false;
 
   constructor(
@@ -91,8 +92,14 @@ export class ResolutionController {
       }
       return;
     }
-    // Close to the best seen: probably room to spare. (The display's refresh rate hides how much.)
-    if (this.step === TOP || fps < this.best * 0.92) {
+    if (this.trying && now - this.triedAt >= RAISE_AFTER_MS) {
+      this.trying = false;
+      this.raiseAfter = RAISE_AFTER_MS;
+    }
+    // Room to spare: enough frames even if each took longer by all the pixels of the next step, or close to the best
+    // seen, because the display's refresh rate hides how much room there is.
+    const more = this.step === TOP ? 1 : (RESOLUTION_STEPS[this.step + 1] / this.scale) ** 2;
+    if (this.step === TOP || (fps < TARGET_FPS * more && fps < this.best * 0.92)) {
       this.goodSince = undefined;
       return;
     }
@@ -100,6 +107,7 @@ export class ResolutionController {
     if (now - this.goodSince < this.raiseAfter) return;
     this.goodSince = undefined;
     this.trying = true;
+    this.triedAt = now;
     this.set(this.step + 1);
   }
 

@@ -301,7 +301,7 @@ The system SHALL fade distant scenery into a haze that builds up faster for blue
 The system SHALL lower the rendering resolution in steps when the frame rate is too low, SHALL lower the quality level only when the resolution can do no more, and SHALL raise the resolution again when there is room.
 
 #### Scenario: Heavy stretch
-- **WHEN** the frame rate falls below 45 fps for a while and recovers later
+- **WHEN** the frame rate falls below 40 fps for a while and recovers later
 - **THEN** the picture gets slightly softer and then sharp again, with the same scenery
 
 #### Scenario: Forced quality

@@ -363,7 +363,7 @@ Night (Linz only): `src/world/nightLight.ts` switches everything that shines, an
 
 Haze: it scatters blue light most, so distant hills turn blue before they fade, and it is warmer towards the sun (`installHaze` in `src/world/atmosphere.ts`). Sky and haze share the formula.
 
-Resolution: below 45 fps the app draws fewer pixels, in steps down to 70 %, and returns to full resolution when there is room (`src/world/resolutionController.ts`). If fewer pixels do not help, it goes back to 100 %.
+Resolution: below 40 fps the app draws fewer pixels, in steps down to 70 %, and goes up again a step every 3 seconds when there is room; after a step that was too much it waits twice as long (`src/world/resolutionController.ts`). If fewer pixels do not help, it goes back to 100 %.
 
 Quality levels: the app starts at **medium** on touch devices and **high** otherwise. If the frame rate stays below 30 fps for 5 seconds although the resolution can do no more, it drops one level (never back up during a session). **high** has a fine mirror image in the water, 12 detail images and trees up to 1,600 m; **medium** a smaller mirror image, 8 images and 1,100 m; **basic** is medium with only the sky's colours in the water; **low** has 5 images, 400 m and a pixel ratio of 1. At medium, low buildings far away are not mirrored (`src/world/mirrored.ts`).
 
