@@ -303,6 +303,31 @@ describe('BleRowerSource: where it fails', () => {
     expect(err.hint).toMatch(/Bluetooth/);
   });
 
+  it('asks in simpler words when the browser refuses at once with a bare number, as Bluefy does', async () => {
+    const { device } = ftmsDevice();
+    const requests = installBluetooth(device, (o) => ('filters' in o ? 2 : undefined));
+    const source = new BleRowerSource();
+    await settle(source.connect({ pick: true }));
+    expect(source.state).toBe('connected');
+    expect(requests).toHaveLength(3);
+    expect(JSON.stringify(requests[0])).toMatch(/6182/);
+    for (const r of requests.slice(1)) for (const s of r.optionalServices!) expect(s).toMatch(/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
+    expect(requests[2]).toMatchObject({ acceptAllDevices: true });
+    source.disconnect();
+  });
+
+  it('gives up with a hint when every request is refused, and does not repeat after a proper error', async () => {
+    const { device } = ftmsDevice();
+    const requests = installBluetooth(device, () => 2);
+    const err = (await settle(new BleRowerSource().connect({ pick: true }))) as ConnectError;
+    expect(requests).toHaveLength(4);
+    expect(err.message).toMatch(/Fehler 2/);
+    expect(err.hint).toMatch(/Datenschutz/);
+    const once = installBluetooth(new DOMException('Bluetooth adapter not available.', 'NotFoundError'));
+    await settle(new BleRowerSource().connect({ pick: true }));
+    expect(once).toHaveLength(1);
+  });
+
   it('tries the radio link again before it gives up', async () => {
     const { device } = ftmsDevice();
     const failed = () => new DOMException('Connection attempt failed.', 'NetworkError');

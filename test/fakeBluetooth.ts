@@ -92,7 +92,7 @@ export class FakeDevice extends EventTarget {
 }
 
 /** Puts a Web Bluetooth into the page whose picker returns `device` or fails; returns the picker's requests. */
-export function installBluetooth(device: FakeDevice | DOMException): RequestDeviceOptions[] {
+export function installBluetooth(device: FakeDevice | DOMException, refuse: (options: RequestDeviceOptions) => unknown = () => undefined): RequestDeviceOptions[] {
   const requests: RequestDeviceOptions[] = [];
   Object.defineProperty(window, 'isSecureContext', { value: true, configurable: true });
   Object.defineProperty(navigator, 'bluetooth', {
@@ -101,6 +101,9 @@ export function installBluetooth(device: FakeDevice | DOMException): RequestDevi
       getAvailability: async () => true,
       requestDevice: async (options: RequestDeviceOptions) => {
         requests.push(options);
+        const refusal = refuse(options);
+        // As Bluefy does: not an Error, only a number.
+        if (refusal !== undefined) throw refusal;
         if (device instanceof DOMException) throw device;
         return device;
       },

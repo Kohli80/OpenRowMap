@@ -2,6 +2,7 @@ import { concept2 } from './concept2';
 import { cyclingPower } from './cyclingPower';
 import { fitShow } from './fitShow';
 import { ftms, ftmsBike } from './ftms';
+import { fullUuid } from '../gattLink';
 import { iConsole } from './iConsole';
 import type { ProtocolId, RowerProtocol } from './protocol';
 import { smartRow } from './smartRow';
@@ -34,6 +35,21 @@ export function pickerOptions(choice: ProtocolChoice, allDevices: boolean): Requ
   const chosen = choice === 'auto' ? PROTOCOLS : PROTOCOLS.filter((p) => p.id === choice);
   const filters = new Map(chosen.flatMap((p) => p.filters).map((f) => [JSON.stringify(f), f]));
   return { filters: [...filters.values()], optionalServices };
+}
+
+/**
+ * The same request in simpler forms, for browsers that refuse the usual one at once: Bluefy on iPad and iPhone does so
+ * with a bare number. First all UUIDs in full, then no filter, at last nothing but the wish for a device.
+ */
+export function simplerOptions(options: RequestDeviceOptions): Array<{ what: string; options: RequestDeviceOptions }> {
+  const full = (list: readonly BluetoothServiceUUID[] = []) => list.map(fullUuid);
+  const optionalServices = full(options.optionalServices);
+  const filters = 'filters' in options ? options.filters : undefined;
+  return [
+    ...(filters ? [{ what: 'mit ausgeschriebenen Kennungen', options: { filters: filters.map((f) => (f.services ? { ...f, services: full(f.services) } : f)), optionalServices } }] : []),
+    { what: 'alle Geräte, ausgeschriebene Kennungen', options: { acceptAllDevices: true, optionalServices } },
+    { what: 'alle Geräte, ohne Angabe von Diensten', options: { acceptAllDevices: true } },
+  ];
 }
 
 /** Protocols to try on a device, best first. A chosen one is tried whatever the device says. */

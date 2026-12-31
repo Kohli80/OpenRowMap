@@ -2,7 +2,7 @@ import { ConnectionLog, type ConnectionStage } from './connectionLog';
 import { ConnectAbortedError, ConnectError, MissingPartError, PickerCancelledError, StepTimeoutError, describeError, hintFor, isPickerCancelled } from './connectError';
 import { GattLink, ProtocolLink, fullUuid, shortUuid, uuidName } from './gattLink';
 import { MetricsCompleter } from './metricsCompleter';
-import { candidates, pickerOptions, protocolLabel, type ProtocolChoice, type RowerProtocol } from './protocols';
+import { candidates, pickerOptions, protocolLabel, simplerOptions, type ProtocolChoice, type RowerProtocol } from './protocols';
 import { Emitter, type ConnectionState, type RowerSource } from './rowerSource';
 import type { RowerMetrics } from './types';
 
@@ -10,6 +10,8 @@ export { ConnectAbortedError, ConnectError, PickerCancelledError } from './conne
 
 const AVAILABILITY_TIMEOUT_MS = 1500;
 /** Android often fails the first connection to a device it has just found. */
+/** A picker that fails this fast was never shown. */
+const REFUSED_WITHIN_MS = 300;
 const CONNECT_TRIES = 3;
 const CONNECT_TIMEOUT_MS = 12000;
 const RETRY_PAUSE_MS = 800;
@@ -249,7 +251,7 @@ export class BleRowerSource implements RowerSource {
     this.log.add('picker', 'info', `Geräteauswahl geöffnet, ${describeFilters(options)}`);
     let device: BluetoothDevice;
     try {
-      device = await navigator.bluetooth.requestDevice(options);
+      device = await this.requestDevice(id, options);
     } catch (err) {
       const hint = hintFor('picker', err);
       this.log.setStage('picker', 'failed');
@@ -270,6 +272,24 @@ export class BleRowerSource implements RowerSource {
     }
     this.winner = undefined;
     this.log.add('picker', 'ok', `Gewählt: „${device.name ?? 'ohne Namen'}“`);
+  }
+
+  /** Asks the browser for a device, in simpler words if it refuses at once and without a proper error (Bluefy on iPad and iPhone). */
+  private async requestDevice(id: number, options: RequestDeviceOptions): Promise<BluetoothDevice> {
+    const simpler = simplerOptions(options);
+    for (let next: RequestDeviceOptions = options; ; ) {
+      const asked = performance.now();
+      try {
+        return await navigator.bluetooth.requestDevice(next);
+      } catch (err) {
+        // Nobody closes a picker that fast; a proper error says itself what is wrong.
+        const refused = !(err instanceof Error || err instanceof DOMException) && performance.now() - asked < REFUSED_WITHIN_MS;
+        const other = refused && id === this.attempt ? simpler.shift() : undefined;
+        if (!other) throw err;
+        this.log.add('picker', 'warn', `Der Browser lehnt die Anfrage sofort ab (${describeError(err)}). Neuer Versuch: ${other.what}`);
+        next = other.options;
+      }
+    }
   }
 
   /** Connects and reads the services, with a few tries, as the radio link often fails at first. */

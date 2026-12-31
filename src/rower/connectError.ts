@@ -75,7 +75,11 @@ export function connectErrorText(err: unknown): string {
 export function describeError(err: unknown): string {
   if (err instanceof MissingPartError || err instanceof StepTimeoutError) return err.message;
   if (err instanceof Error || err instanceof DOMException) return err.name && err.name !== 'Error' ? `${err.name}: ${err.message}` : err.message;
-  return String(err);
+  if (typeof err === 'object' && err !== null) {
+    const { code, name, message } = err as { code?: unknown; name?: unknown; message?: unknown };
+    return [name, code, message].filter((v) => v !== undefined && v !== '').join(' ') || JSON.stringify(err);
+  }
+  return typeof err === 'number' || /^\d+$/.test(String(err)) ? `Fehler ${String(err)} ohne Beschreibung` : String(err);
 }
 
 const PAIRING_HINT = 'Das Gerät erlaubt diesen Zugriff nicht. Vielleicht verlangt es eine Kopplung in den Android-Einstellungen.';
@@ -92,6 +96,7 @@ export function hintFor(stage: ConnectionStage, err: unknown): string | undefine
   const name = errorName(err);
   const message = err instanceof Error || err instanceof DOMException ? err.message : '';
   if (stage === 'picker') {
+    if (err !== undefined && name === '') return 'Der Browser nennt keinen Grund. Ist Bluetooth eingeschaltet, und darf der Browser es verwenden? Auf iPad und iPhone: Einstellungen → Datenschutz & Sicherheit → Bluetooth.';
     if (/denied.*permission/i.test(message) || name === 'NotAllowedError') return 'Erlaube Chrome in den Android-Einstellungen „Geräte in der Nähe“ und den Standort.';
     if (/disabled/i.test(message)) return 'Web Bluetooth ist in diesem Browser gesperrt.';
     if (/adapter|not available|low energy/i.test(message)) return 'Schalte Bluetooth am Tablet ein.';
