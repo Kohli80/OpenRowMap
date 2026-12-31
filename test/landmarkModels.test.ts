@@ -2,7 +2,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import type { Crossing, Tower } from '../src/route/routeFormat';
-import { eveningLight, setArsLight } from '../src/world/arsElectronica';
+import { LIGHT_MOODS } from '../src/world/atmosphere';
+import { eveningLight, nightLight, setNightLight } from '../src/world/nightLight';
 import { LitBridges } from '../src/world/bridgeLight';
 import { appendBridgeStructures, bridgeAxis, waterSpan } from '../src/world/bridgeStyles';
 import { appendTower, spireHeight } from '../src/world/landmarks';
@@ -96,17 +97,19 @@ describe('bridge types (add-linz-landmarks 4.1, 4.2)', () => {
     }
   });
 
-  it('gives light to the Eisenbahnbrücke in Linz only, and only in the evening', () => {
+  it('gives light to the Eisenbahnbrücke in Linz only, and lights go on with the mood', () => {
     for (const id of ['linz-ottensheim', 'london-thames', 'geirangerfjord', 'sydney-harbour']) {
       const file = `public/routes/${id}/crossings.json`;
       const lit = (existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as Crossing[]) : []).filter((c) => c.params?.light);
       expect(new Set(lit.map((c) => c.group)).size).toBe(id === 'linz-ottensheim' ? 1 : 0);
       expect(lit.every((c) => c.style === 'arch')).toBe(true);
     }
-    for (const mood of ['morning', 'noon', 'evening'] as const) {
-      setArsLight(mood, 0);
-      expect(eveningLight.value).toBe(mood === 'evening' ? 1 : 0);
-    }
+    const on = LIGHT_MOODS.map((mood) => {
+      setNightLight(mood);
+      return [mood, eveningLight.value, nightLight.value];
+    });
+    expect(on).toEqual([['noon', 0, 0], ['morning', 0, 0], ['evening', 1, 0], ['night', 1, 1]]);
+    setNightLight('noon');
   });
 
   it('puts the cable-stayed pylon on the bank with the longer land part, clear of the path', () => {

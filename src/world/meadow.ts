@@ -221,6 +221,11 @@ export function addMeadowDetail(material: THREE.MeshLambertMaterial): void {
           '  diffuseColor.rgb *= mix(0.42, 1.0, smoothstep(0.1, 0.7, overWater));',
           '}',
           '#endif',
+          // After sunset the shadows of midday in the photo recede and its colours fade (add-night-mode D6).
+          'if (nightLight > 0.0) {',
+          '  float duskLum = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));',
+          '  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(duskLum), 0.35) * pow(max(duskLum, 0.012) / 0.12, -0.45);',
+          '}',
         ].join('\n'),
       );
   };

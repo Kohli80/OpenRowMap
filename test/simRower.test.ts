@@ -159,7 +159,8 @@ describe('parseAppParams', () => {
   it('reads a forced quality level and ignores unknown ones (8.1)', () => {
     expect(parseAppParams('?quality=low').quality).toBe('low');
     expect(parseAppParams('?light=Evening').light).toBe('evening');
-    expect(parseAppParams('?light=night').light).toBeUndefined();
+    expect(parseAppParams('?light=night').light).toBe('night');
+    expect(parseAppParams('?light=dusk').light).toBeUndefined();
     expect(parseAppParams('?quality=HIGH').quality).toBe('high');
     expect(parseAppParams('?quality=ultra').quality).toBeUndefined();
     expect(parseAppParams('').quality).toBeUndefined();

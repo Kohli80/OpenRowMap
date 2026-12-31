@@ -5,7 +5,7 @@ import { RoutePath } from '../src/route/route';
 import { PATH_STRIDE, type Crossing } from '../src/route/routeFormat';
 import { parseAppParams } from '../src/appParams';
 import { buildRain } from '../src/world/rain';
-import { LIGHT_MOODS, MOODS, BASE_FOG, HORIZON_COLOR, SUN_COLOR, WEATHERS, conditions, isWeather, setMoodColours } from '../src/world/atmosphere';
+import { LIGHT_MOODS, MOODS, BASE_FOG, HORIZON_COLOR, STARS, SUN_COLOR, WEATHERS, conditions, isLightMood, isWeather, moodOn, moodsOf, setMoodColours } from '../src/world/atmosphere';
 import { placeSwans, waterWidth } from '../src/world/birds';
 import { PIER_CLEARANCE } from '../src/world/crossings';
 import { pointOnLine, toLine } from '../src/world/cyclists';
@@ -211,5 +211,61 @@ describe('light moods', () => {
     }
     setMoodColours('noon');
     expect(MOODS.morning.fog).toBeGreaterThan(BASE_FOG);
+  });
+
+  // add-night-mode 1.2
+  it('keeps the day as it was: horizon, sun and haze of the three moods in all weathers', () => {
+    const seen = (['noon', 'morning', 'evening'] as const).map((mood) => WEATHERS.map((w) => {
+      const c = conditions(mood, w);
+      return `${c.horizon.toString(16)} ${c.sunIntensity.toFixed(3)} ${c.fog} ${c.overcast} ${c.disc}`;
+    }));
+    expect(seen).toMatchInlineSnapshot(`
+      [
+        [
+          "c6d8e6 2.850 0.0003 0 1",
+          "d1d8dc 1.710 0.0012 0.45 0.35",
+          "aab6be 0.855 0.0008 1 0",
+        ],
+        [
+          "e6d9cf 2.450 0.00042 0 1",
+          "dbd8d5 1.470 0.0012 0.45 0.35",
+          "b2b6b9 0.735 0.0008 1 0",
+        ],
+        [
+          "f7d0a4 2.650 0.00034 0 1",
+          "e1d6ca 1.590 0.0012 0.45 0.35",
+          "b6b4b1 0.795 0.0008 1 0",
+        ],
+      ]
+    `);
+  });
+
+  it('stays dark at night in every weather, with stars only when it is clear', () => {
+    const light = (hex: number) => new THREE.Color(hex).getHSL({ h: 0, s: 0, l: 0 }).l;
+    for (const w of WEATHERS) {
+      const [evening, night] = [conditions('evening', w), conditions('night', w)];
+      for (const k of ['horizon', 'zenith', 'cloudLit', 'cloudShade', 'skyLight', 'groundLight'] as const) expect(light(night[k])).toBeLessThan(light(evening[k]));
+      expect(night.sunIntensity).toBeLessThan(evening.sunIntensity / 3);
+      // No sun, no shadows, no light thrown back by the ground.
+      expect([night.disc, night.overcast, night.bounce]).toEqual([0, 1, 0]);
+      expect(night.stars).toBe(w === 'clear' ? 1 : 0);
+      expect(evening.stars).toBe(0);
+    }
+    setMoodColours('night');
+    expect([STARS.value, SUN_COLOR.getHex()]).toEqual([1, 0]);
+    setMoodColours('noon');
+    expect(STARS.value).toBe(0);
+  });
+
+  it('offers the night in Linz only; other routes show the evening instead', () => {
+    expect(moodsOf('linz-ottensheim')).toEqual(LIGHT_MOODS);
+    for (const id of ['london-thames', 'geirangerfjord', 'sydney-harbour'] as const) {
+      expect(moodsOf(id)).toEqual(['noon', 'morning', 'evening']);
+      expect(moodOn(id, 'night')).toBe('evening');
+      expect(moodOn(id, 'morning')).toBe('morning');
+    }
+    expect(moodOn('linz-ottensheim', 'night')).toBe('night');
+    // A stored value that is none counts as not chosen.
+    expect([isLightMood('night'), isLightMood('midnight'), isLightMood(null)]).toEqual([true, false, false]);
   });
 });

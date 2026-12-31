@@ -17,7 +17,7 @@ export interface AppParams {
   debug: boolean;
   /** Force a quality level (`?quality=low|basic|medium|high`); undefined means automatic. */
   quality: QualityLevel | undefined;
-  /** Light mood (`?light=noon|morning|evening`); undefined means the one chosen last. */
+  /** Light mood (`?light=noon|morning|evening|night`); undefined means the one chosen last. */
   light: LightMood | undefined;
   /** Weather (`?weather=clear|mist|rain`); undefined means the one chosen last. */
   weather: Weather | undefined;

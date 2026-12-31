@@ -25,7 +25,7 @@ import { TabletMode } from './tabletMode';
 import { DistanceSmoother } from './world/distanceSmoother';
 import { QualityController, defaultQuality } from './world/qualityController';
 import { ResolutionController } from './world/resolutionController';
-import { LIGHT_MOODS, WEATHERS, isLightMood, isWeather, type LightMood, type Weather } from './world/atmosphere';
+import { WEATHERS, isLightMood, isWeather, moodOn, moodsOf, type LightMood, type Weather } from './world/atmosphere';
 import { SightGuide, sightsOf, type Sight } from './world/sights';
 import { createWorld, primeWorld, type World } from './world/world';
 
@@ -44,7 +44,7 @@ const NAMES_KEY = 'openrowmap.names';
 /** For this visit: the window about missing Bluetooth was shown; choosing a route loads the page again. */
 const TOLD_KEY = 'openrowmap.bluetoothTold';
 const AUTO_HINT = 'Erkennt am Gerät, welches Protokoll es spricht';
-const LIGHT_LABELS: Record<LightMood, string> = { morning: 'Morgen', noon: 'Mittag', evening: 'Abend' };
+const LIGHT_LABELS: Record<LightMood, string> = { morning: 'Morgen', noon: 'Mittag', evening: 'Abend', night: 'Nacht' };
 const WEATHER_LABELS: Record<Weather, string> = { clear: 'Klar', mist: 'Nebel', rain: 'Regen' };
 
 /** The light mood chosen last on this device; storage may be blocked. */
@@ -140,7 +140,9 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
   const back = params.reverse ?? (params.sim || params.at !== undefined ? false : stored(BACK_KEY + routeId, '1'));
   const trip: Trip = { route: routeId, back };
   hud.setRoute(trip);
+  /** As chosen; `shownLight` is what this route shows of it. */
   let light = params.light ?? storedLight();
+  const shownLight = () => moodOn(routeId, light);
   let weather = params.weather ?? storedWeather();
   let protocol = storedProtocol();
   /** Whether sights are named in the picture. */
@@ -234,8 +236,8 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
       bluetooth,
       message,
       light: {
-        options: (['morning', 'noon', 'evening'] as const).map((id) => ({ id, label: LIGHT_LABELS[id] })),
-        selected: light,
+        options: (['morning', 'noon', 'evening', 'night'] as const).filter((id) => moodsOf(routeId).includes(id)).map((id) => ({ id, label: LIGHT_LABELS[id] })),
+        selected: shownLight(),
         onSelect: (id) => {
           if (isLightMood(id)) setLight(id);
         },
@@ -299,13 +301,13 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
   try {
     primeWorld();
     route = await loadRoute(routeId, (meta) => primeAsset(routeDir(routeId) + meta.ortho.base.file));
-    const [startLight, startWeather] = [light, weather];
-    world = await createWorld(canvas, route, { dir: routeDir(routeId), quality: startQuality, mood: light, weather, reversed: back, view: params.view, onDoubleTap: () => void tablet.toggleFullscreen() });
+    const [startLight, startWeather] = [shownLight(), weather];
+    world = await createWorld(canvas, route, { dir: routeDir(routeId), quality: startQuality, mood: startLight, weather, reversed: back, view: params.view, onDoubleTap: () => void tablet.toggleFullscreen() });
     world.setInset(hud.boardWidth, true);
     hud.onBoard = (width) => world.setInset(width);
-    applyMood = () => world.setMood(light, weather);
+    applyMood = () => world.setMood(shownLight(), weather);
     // Chosen while the world was being built.
-    if (light !== startLight || weather !== startWeather) applyMood();
+    if (shownLight() !== startLight || weather !== startWeather) applyMood();
   } catch (err) {
     hud.setLoading('failed');
     throw err;
@@ -533,7 +535,8 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
       e.preventDefault();
       changeSimSpeed(e.key === 'ArrowUp' ? 1 : -1);
     } else if ((e.key === 'l' || e.key === 'L') && !e.ctrlKey && !e.metaKey && !e.altKey) {
-      setLight(LIGHT_MOODS[(LIGHT_MOODS.indexOf(light) + 1) % LIGHT_MOODS.length]);
+      const moods = moodsOf(routeId);
+      setLight(moods[(moods.indexOf(shownLight()) + 1) % moods.length]);
       if (screen === 'connect') showConnect(connectMessage);
     } else if ((e.key === 'w' || e.key === 'W') && !e.ctrlKey && !e.metaKey && !e.altKey) {
       setWeather(WEATHERS[(WEATHERS.indexOf(weather) + 1) % WEATHERS.length]);

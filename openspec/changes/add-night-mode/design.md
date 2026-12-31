@@ -32,8 +32,11 @@ The sky stays deep blue, about 20 minutes after sunset. All lights already shine
 ### D2: "Nacht" is a mood of its own beside "Abend"
 Alternative: turn "Abend" into the night. Rejected, because the low warm sun is liked and the lights of "Abend" have just been built. What shines at "Abend" stays as it is there and also shines at night.
 
+### D2a: Linz first
+The night is offered only on routes named in one list (`NIGHT_ROUTES`), at first Linz – Ottensheim. On other routes the choice has three entries as before, and a night chosen in Linz shows there as "Abend"; the stored choice is kept, so the night is back with the next ride in Linz. Lights in shared materials (house windows, streets) work on every route, but their looks are only checked in Linz. Another route joins the list once its bridges and sights have their light.
+
 ### D3: One module for lights that depend on the mood
-A new `src/world/nightLight.ts` holds the live values `eveningLight` (evening and night) and `nightLight` (night only) and is set by `setMood`. The materials take both by reference, as they do today. `arsElectronica.ts` no longer owns the switch. With `nightLight` at 0 each shader skips its night part, so the other moods look the same to the pixel and cost the same.
+A new `src/world/nightLight.ts` holds the live values `eveningLight` (evening and night) and `nightLight` (night only) and is set by `setMood`. The materials take both by reference, as they do today. `arsElectronica.ts` no longer owns the switch. The Eisenbahnbrücke takes `nightLight`: it was lit at "Abend" until now and is to shine at night only. With `nightLight` at 0 each shader skips its night part, so the other moods look the same to the pixel and cost the same.
 
 ### D4: Surfaces glow by themselves, no light sources
 Real light sources cost time for every pixel of every material, dozens of them far too much for a tablet. Lit windows, steel and walls are instead added after the lighting, as with the Eisenbahnbrücke.
@@ -45,7 +48,7 @@ Real light sources cost time for every pixel of every material, dozens of them f
 All lamps of a route (bridges, streets, landings) lie in one or a few sets of points, cut into stretches so that far ones are left out. They keep a least size in pixels and grow fainter with haze. The street's material brightens the asphalt around each lamp from the distance along the street, without any extra geometry. Grass and pavement beside it stay dark.
 
 ### D6: The ground
-The aerial photograph is darkened, turned towards blue and given less contrast, so that the midday shadows in it recede. No sun means no shadows drawn by the app either: the night counts as overcast for `shade.ts`. Whether the photograph passes as a landscape at dusk is the greatest risk, so it is the first thing to be looked at, with trial pictures of all four routes, before anything else is built.
+The aerial photograph is darkened, turned towards blue and given less contrast, so that the midday shadows in it recede. No sun means no shadows drawn by the app either: the night counts as overcast for `shade.ts`. Whether the photograph passes as a landscape at dusk is the greatest risk, so it is the first thing to be looked at, with trial pictures of the route in Linz, before anything else is built.
 
 ### D7: Weather mixes towards dark greys at night
 `conditions` takes the target colours for fog and rain from the mood instead of fixed values. The three moods of the day get today's values.
@@ -65,7 +68,7 @@ Window areas and lamps of the models get an attribute that says how strongly the
 - [Thousands of small lights flicker in the distance] → least size for points, averages for windows; check moving pictures, not only still ones.
 - [Bright windows look like stickers] → strength below white, different tones, a little of the pane's reflection stays.
 - [The night costs time on the tablet] → no light sources, everything behind one switch; measured before the last group is finished.
-- [White text of the display over bright windows] → check at the brightest places of London and Sydney.
+- [White text of the display over bright windows] → check at the brightest places of Linz.
 - [Measuring frame times on the developer's laptop varied by several percent] → old and new open side by side in one browser, by turns, with many turns.
 
 ## Migration Plan

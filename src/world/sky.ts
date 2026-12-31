@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CLOUD_COVER, CLOUD_LIT_COLOR, CLOUD_SHADE_COLOR, HORIZON_COLOR, SUN_COLOR, SUN_DIRECTION, SUN_HAZE_COLOR, ZENITH_COLOR, hazeTintGlsl } from './atmosphere';
+import { CLOUD_COVER, CLOUD_LIT_COLOR, CLOUD_SHADE_COLOR, HAZE_DIRECTION, HORIZON_COLOR, STARS, SUN_COLOR, SUN_DIRECTION, SUN_HAZE_COLOR, ZENITH_COLOR, hazeTintGlsl } from './atmosphere';
 
 const RADIUS = 8000;
 /** Cloud layer (G7): height above the camera, metres, and how fast it drifts, m/s. */
@@ -39,6 +39,8 @@ export function buildSky(): THREE.Mesh {
       noise: { value: cloudNoiseTexture() },
       cloudOffset: { value: new THREE.Vector2() },
       closed: CLOUD_COVER,
+      hazeDirection: HAZE_DIRECTION,
+      stars: STARS,
     },
     defines: { CLOUD_HEIGHT: CLOUD_HEIGHT.toFixed(1) },
     vertexShader: /* glsl */ `
@@ -59,6 +61,7 @@ export function buildSky(): THREE.Mesh {
       uniform sampler2D noise;
       uniform vec2 cloudOffset;
       uniform float closed; // 0: fine day, 1: no gap in the clouds
+      uniform float stars;
       varying vec3 vDir;
       ${hazeTintGlsl()}
       // The noise texture with rounded instead of linear steps between its texels, one per unit of p.
@@ -75,6 +78,18 @@ export function buildSky(): THREE.Mesh {
       // Cloud density at p (metres on the layer), without the finest detail.
       float billow(vec2 p) {
         return smoothNoise(p / 1150.0) * 0.52 + smoothNoise(p / 470.0 + 17.3) * 0.27 + smoothNoise(p / 200.0 + 5.1) * 0.13;
+      }
+
+      // A few stars, each in the middle of its cell of a grid through which the sphere of the sky cuts.
+      float starlight(vec3 dir) {
+        vec3 p = dir * 46.0;
+        vec3 cell = floor(p);
+        vec4 r = fract(sin(vec4(dot(cell, vec3(127.1, 311.7, 74.7)), dot(cell, vec3(269.5, 183.3, 246.1)), dot(cell, vec3(113.5, 271.9, 124.6)), dot(cell, vec3(57.3, 97.1, 351.7)))) * 43758.5453);
+        if (r.w < 0.9) return 0.0;
+        vec3 star = normalize(cell + 0.3 + 0.4 * r.xyz);
+        // Never smaller than a pixel, or they would twinkle with every move of the camera.
+        float size = max(length(fwidth(dir)) * 0.75, 0.0009);
+        return (1.0 - smoothstep(0.4, 1.0, length(dir - star) / size)) * (0.25 + 0.75 * r.x * r.x);
       }
 
       void main() {
@@ -110,6 +125,7 @@ export function buildSky(): THREE.Mesh {
             cloud = mix(horizon, cloud, smoothstep(0.0, 0.3, dir.y) * 0.75 + 0.25);
             color = mix(color, cloud, cover * 0.94);
           }
+          if (stars > 0.0) color += vec3(0.75, 0.83, 1.0) * (starlight(dir) * stars * (1.0 - cover) * smoothstep(0.08, 0.4, dir.y));
         }
         gl_FragColor = vec4(color, 1.0);
         #include <colorspace_fragment>

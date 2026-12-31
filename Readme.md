@@ -87,12 +87,12 @@ npm run build:route -- linz-ottensheim
 - **Start:** the route starts on the Danube 2 km below the Nibelungenbrücke, just below the VOEST-Brücke, so the rower passes under the VOEST-Brücke, the Eisenbahnbrücke and the Nibelungenbrücke along the Linz river front. The check "bridge order" requires the VOEST-Brücke within the first 600 m and the Nibelungenbrücke at 1.8–2.2 km.
 - **Landmarks:** [tools/build-route/routes/linz-ottensheim.landmarks.json](tools/build-route/routes/linz-ottensheim.landmarks.json) is a hand-written list:
   - **`buildings`:** OSM elements (`w<id>` or `r<id>`) drawn with their own model instead of the generic building (up to 2.5 km from the river):
-    - `lentos`: the Lentos, a model of its own ([src/world/lentos.ts](src/world/lentos.ts)): a long block behind panes printed with the name of the museum, an open passage under it, and blue light behind the glass in the evening;
-    - `aec`: the Ars Electronica Center, a model of its own ([src/world/arsElectronica.ts](src/world/arsElectronica.ts)), placed by `main` (the corners of the cube): the leaning cube, the forecourt with its ramps and the hall under the stairs. Every pane of the facade has its own light; four light shows of 18 s follow each other (one flowing colour, a rainbow with waves, a mosaic, rising columns), stronger in the evening and under clouds;
+    - `lentos`: the Lentos, a model of its own ([src/world/lentos.ts](src/world/lentos.ts)): a long block behind panes printed with the name of the museum, an open passage under it, and blue light behind the glass in the evening and at night;
+    - `aec`: the Ars Electronica Center, a model of its own ([src/world/arsElectronica.ts](src/world/arsElectronica.ts)), placed by `main` (the corners of the cube): the leaning cube, the forecourt with its ramps and the hall under the stairs. Every pane of the facade has its own light; four light shows of 18 s follow each other (one flowing colour, a rainbow with waves, a mosaic, rising columns), stronger in the evening, at night and under clouds;
     - `linzCastle`: the Linzer Schloss, a model of its own ([src/world/linzCastle.ts](src/world/linzCastle.ts)): four wings under one hipped roof without towers, windows in the fronts to the river and to the town, the sloping foot of the corner, the end of the south wing of 2009 and the wall of the terrace. Heights are absolute, from the laser scan; courtyards and far sides are plain, because nobody on the river sees them;
     - `ottensheimCastle`: Schloss Ottensheim, a model of its own ([src/world/ottensheimCastle.ts](src/world/ottensheimCastle.ts)): the round tower with its lantern, the square tower with battlements and four turrets, two wings, the garden house and the wall of the terrace;
-    - `bruckner`: the Brucknerhaus, a model of its own ([src/world/brucknerhaus.ts](src/world/brucknerhaus.ts)): the curved foyer, whose glass shows columns, gallery and wall behind it and is lit in the evening, and the hall with bronze ribs;
-    - `quadrill`: the Quadrill Tower, a model of its own ([src/world/quadrill.ts](src/world/quadrill.ts)): overlapping mirroring panes, each row moved by half a pane, bronze strips between them, a dark cut around the corner to the river and a lobby on columns; in the evening some panes are lit;
+    - `bruckner`: the Brucknerhaus, a model of its own ([src/world/brucknerhaus.ts](src/world/brucknerhaus.ts)): the curved foyer, whose glass shows columns, gallery and wall behind it and is lit in the evening and at night, and the hall with bronze ribs;
+    - `quadrill`: the Quadrill Tower, a model of its own ([src/world/quadrill.ts](src/world/quadrill.ts)): overlapping mirroring panes, each row moved by half a pane, bronze strips between them, a dark cut around the corner to the river and a lobby on columns; in the evening and at night some panes are lit;
     - `rathaus`: the Neues Rathaus, a model of its own ([src/world/linzTownHall.ts](src/world/linzTownHall.ts)), with `main` as the corners of its high block: storeys of concrete and glass that step back like terraces, plants on their edges, a roof of black ribs, an open courtyard;
     - `bands`: storeys of white bands and turquoise windows (Tabakfabrik);
     - `stone`: walls in the given colour with a hipped roof over each wing, also around courtyards.
@@ -110,7 +110,7 @@ npm run build:route -- linz-ottensheim
     - `cableStayed`: pylons with parallel cables (VOEST-Brücke and its bypass bridges);
     - `suspension`: cables anchored in the slopes, without pylons (Donautalbrücke);
     - `weir`: gate houses on the weir (Kraftwerk Ottensheim-Wilhering).
-    - An `arch` with the parameter `light` (only the Eisenbahnbrücke) is lit white in the light mood "Abend" ([src/world/bridgeLight.ts](src/world/bridgeLight.ts)): its steel glows, brightest near the deck, and 84 lamps line its paths. No light sources are added.
+    - An `arch` with the parameter `light` (only the Eisenbahnbrücke) is lit white in the light mood "Nacht" only ([src/world/bridgeLight.ts](src/world/bridgeLight.ts)): its steel glows, brightest near the deck, and 84 lamps line its paths. No light sources are added.
 
   - **`layouts`:** known places of piers and pylons, in metres along and across an axis (`tools/build-route/lib/bridgeLayout.ts`). The VOEST-Brücke has one river pier, which carries its pylon, and each bypass two; positions and heights are read off the laser scan and agree with the published spans (215 + 72 + 60 + 60 m, bypass main span 132 m). `npm run build:bridges` applies them.
 
@@ -263,7 +263,7 @@ All menus are a white board at the left edge; the river stays in sight beside it
 
 - **Start screen:** all routes with the course of their river (all drawn to the same scale), length and usual time (at 2:10 /500 m). The chosen route has the button **Diese Strecke rudern**. Choosing another one loads the app again with it, and the device remembers it; a connected rowing machine and fullscreen stay (see [Two pages](#two-pages)). The start screen comes at once and the route loads behind it, in small pieces, so that the page answers taps meanwhile (`src/breathe.ts`).
 - **Umgekehrt fahren** turns the chosen route round, for example Ottensheim to Linz, on the Danube then with the current. The direction is remembered for each route. Only the boat goes the other way: ships keep their directions, and distance counts from the other end (`backwards` in `src/route/route.ts`).
-- **Second menu:** light (**Morgen**, **Mittag**, **Abend**), weather (**Klar**, **Nebel**, **Regen**), the switch **Namen im Bild zeigen**, then **Rudergerät verbinden** (Web Bluetooth) or **Simulation starten**. While a rowing machine is connected, **Losrudern mit …** takes the place of connecting, and **Trennen** ends the connection. All choices are remembered. With another light only colours, haze and brightness change; the sun direction stays, because the shadows in the orthophoto fit only that one.
+- **Second menu:** light (**Morgen**, **Mittag**, **Abend**, in Linz also **Nacht**), weather (**Klar**, **Nebel**, **Regen**), the switch **Namen im Bild zeigen**, then **Rudergerät verbinden** (Web Bluetooth) or **Simulation starten**. While a rowing machine is connected, **Losrudern mit …** takes the place of connecting, and **Trennen** ends the connection. All choices are remembered. With another light only colours, haze and brightness change; the sun direction stays, because the shadows in the orthophoto fit only that one. **Nacht** is the blue hour after sunset, without sun and shadows; a route without it shows **Abend** when **Nacht** was chosen on another one (`NIGHT_ROUTES` in [src/world/atmosphere.ts](src/world/atmosphere.ts)).
 - **While rowing:** pace /500 m and stroke rate at the bottom left, distance and time at the bottom right, all in one size; the pulse above the pace and the power above the time, each only once the machine has sent it (`src/rower/effort.ts`), a dash when the pulse is lost; at the top left the river with the boat on it, the way still to go and the next bridge from 1 km on. Starting a ride switches to fullscreen and landscape and keeps the screen awake, where the browser allows it. The screen also stays on in fullscreen without a ride (`src/tabletMode.ts`).
 - **Names in the picture:** sights are named one at a time for 6 seconds, each once in a ride, in white without a plate, with a thin line to the place (`src/world/sights.ts` lists them with the stretch on which they can be seen, for each direction; `src/hud/sightName.ts` finds the place for the name).
 - **Pause:** the button at the top right stops distance and time. On a rowing machine the next stroke goes on, in the simulation the button **Weiterrudern**.
@@ -334,7 +334,7 @@ Keyboard:
 | Key | Effect |
 |---|---|
 | Arrow Up / Arrow Down | Simulation faster / slower, in the steps 1×, 2×, 5×, 10×, 20×, 50×, 100×. The connection label shows the factor (e.g. "Simulation ×10"). Session time and distance continue without a jump. No effect with a real rower. |
-| L | Next light: Mittag, Morgen, Abend |
+| L | Next light: Mittag, Morgen, Abend, in Linz also Nacht |
 | W | Next weather: Klar, Nebel, Regen |
 | Esc | Ends the session, stops the simulation or the Bluetooth connection and shows the start screen. In fullscreen the first Esc only leaves fullscreen. |
 
@@ -347,7 +347,7 @@ Keyboard:
 | `&speed=N` | Simulation N times faster (1-100) |
 | `?at=3500` | Show the world standing at 3500 m along the route, without a rower, to check views |
 | `?route=london-thames` | Route for this visit: `linz-ottensheim`, `london-thames`, `geirangerfjord` or `sydney-harbour`; without it the one chosen last, at first the Danube |
-| `?light=morning` | Light mood for this visit: `morning`, `noon` or `evening` |
+| `?light=morning` | Light mood for this visit: `morning`, `noon`, `evening` or (Linz only) `night` |
 | `?weather=rain` | Weather for this visit: `clear`, `mist` or `rain` |
 | `?debug=1` | Overlay with frames per second, resolution (pixels drawn, share of the quality level's full resolution), screen size and pixel ratio, quality level, detail textures held, draw calls and triangles of the whole frame and of each pass (shade from above, mirror with the ships' shadows, main picture), trees, session state and raw rower data; panel **Bluetooth-Diagnose** with every step of the connection |
 | `?quality=low\|basic\|medium\|high` | Force a quality level and turn off the automatic adjustment of quality and resolution |

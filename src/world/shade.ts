@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { HAZE_CLEAR, HORIZON_COLOR, SUN_COLOR, SUN_DIRECTION } from './atmosphere';
+import { HAZE_CLEAR, HAZE_DIRECTION, HORIZON_COLOR, SUN_COLOR, SUN_DIRECTION } from './atmosphere';
+import { nightLight } from './nightLight';
 
 // Shadows of the sun and open sky for everything that stands still (add-shadows-and-sky-light). The sun never moves,
 // so for every spot there is one height above which the sun reaches it. A picture of the world from above gives that
@@ -46,6 +47,9 @@ export const shadeUniforms = {
   /** What wet ground mirrors. */
   shadeWetSky: { value: HORIZON_COLOR },
   hazeClear: HAZE_CLEAR,
+  hazeDirection: HAZE_DIRECTION,
+  /** 1 in the light mood "Nacht", for all that shines or looks different then. */
+  nightLight,
   /** Height the sun reaches down to over the whole route, for shadows of mountains (add-geirangerfjord-route). */
   shadeLand: { value: empty as THREE.Texture },
   /** West and north edge, 1 / width, 1 / depth; all 0 when the land is too low to matter. */
@@ -59,6 +63,7 @@ uniform float shadeBase;
 uniform vec3 shadeBounce;
 uniform float shadeOvercast;
 uniform float shadeWet;
+uniform float nightLight;
 uniform vec3 shadeWetSky;
 uniform highp sampler2D shadeLand;
 uniform highp vec4 shadeLandFrame;
@@ -132,6 +137,14 @@ vec3 shadeBack = vec3( 0.0 );
 		shadeSun = shadeTint( shade.x );
 		shadeSky = shade.y;
 	#endif
+	// In the dusk the eye sees less colour; fresh green would shine as if lit.
+	if ( nightLight > 0.0 ) {
+		#ifdef SHADE_LEAVES
+			material.diffuseColor = mix( material.diffuseColor, vec3( 0.75, 0.95, 0.85 ) * dot( material.diffuseColor, vec3( 0.2126, 0.7152, 0.0722 ) ), 0.72 );
+		#else
+			material.diffuseColor = mix( material.diffuseColor, vec3( dot( material.diffuseColor, vec3( 0.2126, 0.7152, 0.0722 ) ) ), 0.25 );
+		#endif
+	}
 	#ifndef SHADE_LEAVES
 		// Wet ground, decks and roofs are darker and mirror the sky at a flat angle.
 		float wet = shadeWet * smoothstep( 0.3, 0.9, shadeN.y ) * smoothstep( 0.3, 0.7, shadeSky );

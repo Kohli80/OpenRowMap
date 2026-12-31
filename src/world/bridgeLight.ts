@@ -1,10 +1,10 @@
 import * as THREE from 'three';
-import { eveningLight } from './arsElectronica';
+import { nightLight } from './nightLight';
 import type { BridgeAxis } from './bridgeStyles';
 import { Mesher, type Vec3 } from './mesher';
 import { SURFACE, addSurfaces } from './surfaces';
 
-// Light of a bridge in the evening, for bridges with the parameter `light` (the Eisenbahnbrücke in Linz): floodlights in
+// Light of a bridge at night, for bridges with the parameter `light` (the Eisenbahnbrücke in Linz): floodlights in
 // the ground shine up its arches, which are therefore brightest near the deck, and small lamps line its outer paths.
 // The steel glows by itself, without light sources of its own, which would cost time for every pixel (D7).
 
@@ -44,17 +44,17 @@ export class LitBridges {
   }
 }
 
-/** Steel that glows white in the evening, brighter on the faces that look down to the floodlights. */
+/** Steel that glows white at night, brighter on the faces that look down to the floodlights. */
 function litSteel(): THREE.MeshLambertMaterial {
   const material = new THREE.MeshLambertMaterial({ vertexColors: true });
   material.onBeforeCompile = (shader) => {
-    shader.uniforms.eveningLight = eveningLight;
+    shader.uniforms.litNow = nightLight;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float glow;\nvarying float vGlow;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGlow = glow * (0.86 - 0.14 * normal.y);');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float eveningLight;\nvarying float vGlow;')
-      .replace('#include <opaque_fragment>', 'outgoingLight = mix(outgoingLight, vec3(1.0, 0.985, 0.94), eveningLight * vGlow);\n#include <opaque_fragment>');
+      .replace('#include <common>', '#include <common>\nuniform float litNow;\nvarying float vGlow;')
+      .replace('#include <opaque_fragment>', 'outgoingLight = mix(outgoingLight, vec3(1.0, 0.985, 0.94), litNow * vGlow);\n#include <opaque_fragment>');
   };
   material.customProgramCacheKey = () => 'lit-steel-v1';
   addSurfaces(material);
@@ -65,12 +65,12 @@ function litSteel(): THREE.MeshLambertMaterial {
 function lampMaterial(): THREE.PointsMaterial {
   const material = new THREE.PointsMaterial({ color: 0xfff6e6, size: 0.7 });
   material.onBeforeCompile = (shader) => {
-    shader.uniforms.eveningLight = eveningLight;
+    shader.uniforms.litNow = nightLight;
     shader.vertexShader = shader.vertexShader.replace('#include <fog_vertex>', 'gl_PointSize = clamp(gl_PointSize, 4.6, 14.0);\n#include <fog_vertex>');
     // By day they are not drawn at all. Solid points: the sky is painted over everything that is see-through.
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float eveningLight;')
-      .replace('#include <color_fragment>', '#include <color_fragment>\nif (eveningLight < 0.5 || length(gl_PointCoord - 0.5) > 0.5) discard;');
+      .replace('#include <common>', '#include <common>\nuniform float litNow;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\nif (litNow < 0.5 || length(gl_PointCoord - 0.5) > 0.5) discard;');
   };
   return material;
 }

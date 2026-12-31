@@ -1,16 +1,26 @@
 import * as THREE from 'three';
+import type { RouteId } from '../route/routes';
 import { meadowNoiseTexture } from './meadow';
+import { nightLight, setNightLight } from './nightLight';
 import { sunDirection } from './sun';
 
 // Light moods, the shared sky colours, haze with mist over the water, and the sky as glass mirrors it
 // (improve-water-sky-and-life).
 
-export type LightMood = 'noon' | 'morning' | 'evening';
-export const LIGHT_MOODS: readonly LightMood[] = ['noon', 'morning', 'evening'];
+export type LightMood = 'noon' | 'morning' | 'evening' | 'night';
+export const LIGHT_MOODS: readonly LightMood[] = ['noon', 'morning', 'evening', 'night'];
 
 export function isLightMood(v: unknown): v is LightMood {
   return typeof v === 'string' && (LIGHT_MOODS as readonly string[]).includes(v);
 }
+
+/** Routes whose bridges and sights have their light for the night; the others do not offer it yet. */
+export const NIGHT_ROUTES: readonly RouteId[] = ['linz-ottensheim'];
+
+export const moodsOf = (route: RouteId): LightMood[] => LIGHT_MOODS.filter((m) => m !== 'night' || NIGHT_ROUTES.includes(route));
+
+/** The mood a route is shown in: where there is no night, the evening takes its place. */
+export const moodOn = (route: RouteId, chosen: LightMood): LightMood => (moodsOf(route).includes(chosen) ? chosen : 'evening');
 
 /** Weather goes with every light mood (add-weather). */
 export type Weather = 'clear' | 'mist' | 'rain';
@@ -48,6 +58,8 @@ export interface Conditions extends MoodSettings {
   disc: number;
   /** 0: dry, 1: it rains. */
   rain: number;
+  /** Share of the stars that show. */
+  stars: number;
 }
 
 /** Exponential haze of a clear day: about 9 % at 1 km, 43 % at 2.5 km, 76 % at 4 km, hiding the terrain edge. */
@@ -69,6 +81,17 @@ export const MOODS: Record<LightMood, MoodSettings> = {
     horizon: 0xf7d0a4, zenith: 0x4670b4, sun: 0xffc88c, sunHaze: 0xffb873, cloudLit: 0xffdcb8, cloudShade: 0xa08e9c,
     sunIntensity: 2.65, skyLight: 0xbcc0e0, groundLight: 0x685444, skyIntensity: 1.0, bounce: 0.7, fog: 0.00034,
   },
+  // The blue hour, about 20 minutes after sunset (add-night-mode D1). `sun` is no sun but the brighter side of the sky, which gives things their form.
+  night: {
+    horizon: 0x40567f, zenith: 0x0c1a3e, sun: 0x8fa6da, sunHaze: 0x8d7f92, cloudLit: 0x44557c, cloudShade: 0x1b2746,
+    sunIntensity: 0.42, skyLight: 0x8ea4d8, groundLight: 0x2c3448, skyIntensity: 0.72, bounce: 0, fog: 0.00034,
+  },
+};
+
+/** What fog and rain mix the colours of a mood with; at night they stay dark (add-night-mode D7). */
+const GREYS = {
+  day: { mist: 0xd6d8d8, mistSun: 0xf2efe8, mistLight: 0xd8dde0, rain: 0xa3adb4, rainZenith: 0x727d87, rainSun: 0xe4e9ee, rainLit: 0xa9b2ba, rainShade: 0x6d7882, rainLight: 0xcdd5db },
+  night: { mist: 0x3a4658, mistSun: 0x8c98b4, mistLight: 0x8494b4, rain: 0x28324a, rainZenith: 0x131b2c, rainSun: 0x7c8aa8, rainLit: 0x2c374e, rainShade: 0x151d2e, rainLight: 0x7486ac },
 };
 
 const blend = (a: number, b: number, t: number) => new THREE.Color(a).lerp(new THREE.Color(b), t).getHex();
@@ -76,26 +99,29 @@ const blend = (a: number, b: number, t: number) => new THREE.Color(a).lerp(new T
 /** Colours and light of a mood in the given weather. */
 export function conditions(mood: LightMood, weather: Weather): Conditions {
   const m = MOODS[mood];
+  const night = mood === 'night';
+  const grey = night ? GREYS.night : GREYS.day;
   if (weather === 'mist') {
     // Light fog: about 30 % haze at 500 m, 75 % at 1 km. The sun still comes through, pale.
-    const horizon = blend(m.horizon, 0xd6d8d8, 0.7);
+    const horizon = blend(m.horizon, grey.mist, 0.7);
     return {
-      ...m, horizon, zenith: blend(m.zenith, horizon, 0.8), sun: blend(m.sun, 0xf2efe8, 0.4), sunHaze: blend(m.sunHaze, horizon, 0.4),
+      ...m, horizon, zenith: blend(m.zenith, horizon, 0.8), sun: blend(m.sun, grey.mistSun, 0.4), sunHaze: blend(m.sunHaze, horizon, 0.4),
       cloudLit: blend(m.cloudLit, horizon, 0.65), cloudShade: blend(m.cloudShade, horizon, 0.8),
-      sunIntensity: m.sunIntensity * 0.6, skyLight: blend(m.skyLight, 0xd8dde0, 0.6), skyIntensity: m.skyIntensity * 1.3, bounce: m.bounce * 0.6,
-      fog: 0.0012, overcast: 0.45, clouds: 0.1, disc: 0.35, rain: 0,
+      sunIntensity: m.sunIntensity * 0.6, skyLight: blend(m.skyLight, grey.mistLight, 0.6), skyIntensity: m.skyIntensity * 1.3, bounce: m.bounce * 0.6,
+      fog: 0.0012, overcast: night ? 1 : 0.45, clouds: 0.1, disc: night ? 0 : 0.35, rain: 0, stars: 0,
     };
   }
   if (weather === 'rain') {
-    const horizon = blend(m.horizon, 0xa3adb4, 0.82);
+    const horizon = blend(m.horizon, grey.rain, 0.82);
     return {
-      ...m, horizon, zenith: blend(m.zenith, 0x727d87, 0.88), sun: blend(m.sun, 0xe4e9ee, 0.75), sunHaze: horizon,
-      cloudLit: blend(m.cloudLit, 0xa9b2ba, 0.85), cloudShade: blend(m.cloudShade, 0x6d7882, 0.85),
-      sunIntensity: m.sunIntensity * 0.3, skyLight: blend(m.skyLight, 0xcdd5db, 0.75), skyIntensity: m.skyIntensity * 1.35, bounce: 0,
-      fog: 0.0008, overcast: 1, clouds: 1, disc: 0, rain: 1,
+      ...m, horizon, zenith: blend(m.zenith, grey.rainZenith, 0.88), sun: blend(m.sun, grey.rainSun, 0.75), sunHaze: horizon,
+      cloudLit: blend(m.cloudLit, grey.rainLit, 0.85), cloudShade: blend(m.cloudShade, grey.rainShade, 0.85),
+      sunIntensity: m.sunIntensity * 0.3, skyLight: blend(m.skyLight, grey.rainLight, 0.75), skyIntensity: m.skyIntensity * 1.35, bounce: 0,
+      fog: 0.0008, overcast: 1, clouds: 1, disc: 0, rain: 1, stars: 0,
     };
   }
-  return { ...m, overcast: 0, clouds: 0, disc: 1, rain: 0 };
+  // After sunset nothing throws a shadow, as under clouds.
+  return { ...m, overcast: night ? 1 : 0, clouds: 0, disc: night ? 0 : 1, rain: 0, stars: night ? 1 : 0 };
 }
 
 /** Sun position (design R8, G1): shared with the route build through `sun.ts`. */
@@ -106,6 +132,15 @@ export const SUN_DIRECTION = new THREE.Vector3(sun.x, sun.y, sun.z).normalize();
 export function setSunAzimuth(degrees?: number): void {
   const { x, y, z } = sunDirection(degrees);
   SUN_DIRECTION.set(x, y, z).normalize();
+  aimHaze();
+}
+
+/** Where the haze low in the sky is warmer, on the ground plane: towards the sun, at night where it has set. */
+export const HAZE_DIRECTION = { value: new THREE.Vector2() };
+const AFTERGLOW = new THREE.Vector2(Math.sin((285 * Math.PI) / 180), -Math.cos((285 * Math.PI) / 180));
+function aimHaze(): void {
+  if (nightLight.value > 0) HAZE_DIRECTION.value.copy(AFTERGLOW);
+  else HAZE_DIRECTION.value.set(SUN_DIRECTION.x, SUN_DIRECTION.z).normalize();
 }
 
 // Live colours: shaders hold these objects as uniform values, so `setMoodColours` changes them everywhere.
@@ -118,10 +153,15 @@ export const CLOUD_SHADE_COLOR = new THREE.Color();
 
 /** How far the clouds close, for the sky's shader. */
 export const CLOUD_COVER = { value: 0 };
+/** Share of the stars that show, for the sky's shader. */
+export const STARS = { value: 0 };
 
 export function setMoodColours(mood: LightMood, weather: Weather = 'clear'): void {
   const m = conditions(mood, weather);
+  setNightLight(mood);
+  aimHaze();
   CLOUD_COVER.value = m.clouds;
+  STARS.value = m.stars;
   HORIZON_COLOR.set(m.horizon);
   ZENITH_COLOR.set(m.zenith);
   SUN_COLOR.set(m.sun).multiplyScalar(m.disc);
@@ -147,10 +187,10 @@ const HAZE_SPREAD = 'vec3( 0.85, 1.0, 1.4 )';
 
 /** GLSL: `hazeTint(dir)` is the share of the warm sun haze at the horizon in direction dir. Sky and fog share it, so they meet. */
 export function hazeTintGlsl(): string {
-  const across = new THREE.Vector2(SUN_DIRECTION.x, SUN_DIRECTION.z).normalize();
   return /* glsl */ `
+uniform vec2 hazeDirection;
 float hazeTint(vec3 dir) {
-  float toSun = max(dot(dir.xz, vec2(${across.x.toFixed(6)}, ${across.y.toFixed(6)})) / max(length(dir.xz), 1e-4), 0.0);
+  float toSun = max(dot(dir.xz, hazeDirection) / max(length(dir.xz), 1e-4), 0.0);
   return toSun * toSun * toSun * 0.45;
 }
 `;
@@ -207,6 +247,7 @@ uniform vec3 skySun;
 uniform vec3 skySunDirection;
 uniform vec3 skyCloud;
 uniform sampler2D skyNoise;
+uniform float skyNight;
 vec3 glassSky(vec3 R) {
   float h = max(R.y, 0.0);
   vec3 c = mix(skyHorizon, skyZenith, pow(h, 0.55));
@@ -216,6 +257,7 @@ vec3 glassSky(vec3 R) {
   float bank = texture2D(skyNoise, vec2(atan(R.z, R.x) * 0.6, 0.5)).r * 0.07;
   // The far bank, hazy and out of focus: a sharp dark edge would look like a painted forest on high towers.
   vec3 low = mix(vec3(0.09, 0.12, 0.12), mix(vec3(0.15, 0.18, 0.15), skyHorizon, 0.18), smoothstep(-0.12, 0.02, R.y));
+  low *= 1.0 - 0.8 * skyNight;
   c = mix(low, c, smoothstep(0.0, 0.05 + bank, R.y));
   return c + skySun * pow(max(dot(R, skySunDirection), 0.0), 500.0) * 3.0;
 }
@@ -230,5 +272,6 @@ export function glassSkyUniforms(): Record<string, THREE.IUniform> {
     skySunDirection: { value: SUN_DIRECTION },
     skyCloud: { value: CLOUD_LIT_COLOR },
     skyNoise: { value: meadowNoiseTexture() },
+    skyNight: nightLight,
   };
 }

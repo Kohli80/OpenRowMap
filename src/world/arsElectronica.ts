@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Landmark } from '../route/routeFormat';
 import { GLASS_SKY_GLSL, glassSkyUniforms, type LightMood } from './atmosphere';
+import { eveningLight } from './nightLight';
 import type { Mesher, Ring, Vec3 } from './mesher';
 import { clipStrip } from './parts';
 
@@ -175,10 +176,7 @@ export function appendArsElectronica(l: Landmark, opaque: Mesher, glass: Mesher,
 }
 
 /** Seconds, and how far the lights outshine the daylight, for the facade's shader. */
-const lights = { arsTime: { value: 0 }, arsStrength: { value: 0.6 }, lentosLight: { value: 0 } };
-
-/** 1 in the light mood "Abend", otherwise 0: lights of houses and bridges that shine only then. */
-export const eveningLight = lights.lentosLight;
+const lights = { arsTime: { value: 0 }, arsStrength: { value: 0.6 }, lentosLight: eveningLight };
 
 export function setArsTime(seconds: number): void {
   lights.arsTime.value = seconds;
@@ -186,9 +184,7 @@ export function setArsTime(seconds: number): void {
 
 /** The lights stand out more when the sun is low or hidden. */
 export function setArsLight(mood: LightMood, overcast: number): void {
-  lights.arsStrength.value = Math.min(0.95, { noon: 0.56, morning: 0.72, evening: 0.88 }[mood] + 0.12 * overcast);
-  // The Lentos opposite shines in the evening only, in one still colour.
-  lights.lentosLight.value = mood === 'evening' ? 1 : 0;
+  lights.arsStrength.value = Math.min(0.95, { noon: 0.56, morning: 0.72, evening: 0.88, night: 0.95 }[mood] + 0.12 * overcast);
 }
 
 /** Emblem and name on the second and third row of panes at the bridge; white on black, as a mask. */

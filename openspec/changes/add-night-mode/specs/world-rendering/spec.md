@@ -3,7 +3,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: Light moods
-The system SHALL offer the light moods midday, morning, evening and night, changeable at runtime, that set sky, haze, mist over the water and light colour consistently while keeping the sun direction.
+The system SHALL offer the light moods midday, morning and evening, on the route Linz – Ottensheim also night, changeable at runtime, that set sky, haze, mist over the water and light colour consistently while keeping the sun direction.
 
 #### Scenario: Morning
 - **WHEN** the morning mood is chosen
@@ -15,7 +15,7 @@ The system SHALL offer the light moods midday, morning, evening and night, chang
 
 #### Scenario: Other moods stay
 - **WHEN** morning, midday or evening is chosen after the night
-- **THEN** the world looks exactly as it did before the night mood existed
+- **THEN** the world looks as it did before the night mood existed, without any light that belongs to the night
 
 ### Requirement: Filmic light
 The system SHALL use tone mapping that rolls off highlights without crushing dark areas, and in the moods of the day SHALL light the world mainly from the sun, so that slopes, crowns and building walls show their form while the photo colours keep their overall brightness.
@@ -24,26 +24,28 @@ The system SHALL use tone mapping that rolls off highlights without crushing dar
 - **WHEN** the camera looks at a wooded slope by day
 - **THEN** sunlit and shaded sides of the crowns differ clearly, and bright areas do not clip to white
 
-### Requirement: Eisenbahnbrücke lit in the evening
-In the light moods "Abend" and "Nacht" the arches of the Eisenbahnbrücke in Linz SHALL be lit white from below, and small lamps SHALL shine along its paths. The light SHALL stand still.
+## REMOVED Requirements
 
-#### Scenario: In the evening
-- **WHEN** the light mood is "Abend" and the boat approaches the bridge
+### Requirement: Eisenbahnbrücke lit in the evening
+**Reason**: The bridge is to shine in the light mood "Nacht" only.
+**Migration**: Replaced by "Eisenbahnbrücke lit at night".
+
+## ADDED Requirements
+
+### Requirement: Eisenbahnbrücke lit at night
+In the light mood "Nacht", and only then, the arches of the Eisenbahnbrücke in Linz SHALL be lit white from below, and small lamps SHALL shine along its paths. The light SHALL stand still.
+
+#### Scenario: At night
+- **WHEN** the light mood is "Nacht" and the boat approaches the bridge
 - **THEN** the arches stand out white from the sky, brighter near the deck than at their tops, lamps line the paths, and the water mirrors both
 
 #### Scenario: By day
-- **WHEN** the light mood is "Morgen" or "Mittag"
-- **THEN** the bridge looks as it did before, without light of its own
+- **WHEN** the light mood is "Morgen", "Mittag" or "Abend"
+- **THEN** the bridge stands in the light of the sun alone, without light of its own
 
 #### Scenario: Light mood changed during the ride
 - **WHEN** the user changes the light mood while the bridge is in sight
 - **THEN** its light goes on or off with it, without loading the route again
-
-#### Scenario: Other bridges
-- **WHEN** another bridge is in sight in the evening
-- **THEN** it looks as it did before
-
-## ADDED Requirements
 
 ### Requirement: Blue hour
 The mood "Nacht" SHALL show the time shortly after sunset: a deep blue sky that is a little lighter where the sun has set, a few stars, no sun and no shadows thrown by it. Banks, bridges and rower SHALL stay recognisable without any lamp near them.
@@ -75,7 +77,7 @@ At night part of the windows of houses, offices and towers SHALL be lit, in diff
 At night bridges that are floodlit in reality SHALL be lit in the way photographs show it, and other bridges for road or foot traffic SHALL have rows of lamps. The light SHALL stand still.
 
 #### Scenario: Known bridges
-- **WHEN** the boat comes at night towards the Nibelungenbrücke, Tower Bridge, Westminster Bridge or the Sydney Harbour Bridge
+- **WHEN** the boat comes at night towards the Nibelungenbrücke or the Eisenbahnbrücke
 - **THEN** its shape stands out by its light, in the colour photographs show
 
 #### Scenario: Other road bridge
@@ -100,9 +102,9 @@ At night the sights that are floodlit in reality SHALL be lit, brightest where t
 - **WHEN** the boat passes the river front of Linz at night
 - **THEN** the castle stands lit above the town, and Ars Electronica Center and Lentos shine on both banks
 
-#### Scenario: Route without sights that are lit
-- **WHEN** the Geirangerfjord is rowed at night
-- **THEN** windows of the village and lights of ships are the only lights, below stars
+#### Scenario: Ottensheim
+- **WHEN** the boat reaches Ottensheim at night
+- **THEN** its castle stands lit above the houses
 
 ### Requirement: Lights of ships and vehicles
 At night ships SHALL show lit windows and navigation lights, red to port, green to starboard and white at mast and stern, and cars SHALL show white light ahead and red light behind. The rowing boat SHALL carry one small white light.
@@ -130,7 +132,7 @@ At night the water SHALL mirror lights as streaks that waves lengthen towards th
 The night SHALL NOT raise the drawing time of a frame noticeably, and SHALL cost nothing in the other moods.
 
 #### Scenario: Night against midday
-- **WHEN** drawing times of the mood "Nacht" and "Mittag" are measured by turns at the same places of Linz, London and Sydney, at medium quality
+- **WHEN** drawing times of the mood "Nacht" and "Mittag" are measured by turns at the same places of Linz, at medium quality
 - **THEN** the night takes on average at most 10 % longer
 
 #### Scenario: Other moods
