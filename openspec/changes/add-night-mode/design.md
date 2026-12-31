@@ -90,6 +90,10 @@ Window areas and lamps of the models get an attribute that says how strongly the
 - [White text of the display over bright windows] → check at the brightest places of Linz.
 - [Measuring frame times on the developer's laptop varied by several percent] → old and new open side by side in one browser, by turns, with many turns.
 
+## Measured
+
+Time of the graphics card per frame, medium, 1920 × 1200, two pages in the same browser by turns, on a laptop. Midday against the version before the night mode (which already includes the smaller mirror image): +1.2, +2.4, +0.3 and 0.0 % at 600, 1650, 4000 and 9000 m, on average 1 %. Night against midday: -2.6, +2.5 and +0.8 % at 600, 1650 and 9000 m, on average 0.2 %.
+
 ## Migration Plan
 
 Each group is published by itself. A stored choice of the light mood stays valid. To go back, take the entry "Nacht" out of the choice; an unknown stored mood already falls back to "Mittag".
