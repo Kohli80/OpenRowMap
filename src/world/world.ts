@@ -24,7 +24,8 @@ import { decodeRower, type RowerModel } from './rowerFormat';
 import { StrokeAnimator } from './strokeAnimator';
 import { OrthoStreamer, loadImageTexture } from './orthoStreamer';
 import { QUALITY_SETTINGS, type QualityLevel } from './quality';
-import { BASE_FOG, HAZE_CLEAR, HORIZON_COLOR, SUN_DIRECTION, conditions, installHaze, setMoodColours, setSunAzimuth, type LightMood, type Weather } from './atmosphere';
+import { Lamps, homesNear, nearWater, setLampTime } from './lamps';
+import { BASE_FOG, HAZE_CLEAR, HORIZON_COLOR, NIGHT_ROUTES, SUN_DIRECTION, conditions, installHaze, setMoodColours, setSunAzimuth, type LightMood, type Weather } from './atmosphere';
 import { buildAnimals } from './animals';
 import { buildBirds } from './birds';
 import { loadSurfaces, setSurfaceWater } from './surfaces';
@@ -207,7 +208,9 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
   const buildings = await inPieces(buildBuildings(route, terrain));
   scene.add(buildings);
   await breathe();
-  const crossings = buildCrossings(route, terrain.heightAt);
+  // Only where bridges and sights have their light for the night.
+  const lamps = (NIGHT_ROUTES as readonly string[]).includes(route.meta.id) ? new Lamps(nearWater(terrain.heightAt, route.path.poseAt(route.path.length / 2).y)) : undefined;
+  const crossings = buildCrossings(route, terrain.heightAt, lamps);
   scene.add(crossings);
   await breathe();
   const parts = await inPieces(buildParts(route));
@@ -239,7 +242,12 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
   await breathe();
   const traffic = buildBridgeTraffic(route.crossings, quay ? (route.meta.vehicles ?? true) : false, quay ? promenades(route.water, 3) : [], quay?.top, route.streets);
   await breathe();
-  scene.add(buildStreets(route.streets, terrain.heightAt, bridgeRoads(route.crossings)));
+  scene.add(buildStreets(route.streets, terrain.heightAt, bridgeRoads(route.crossings), lamps, lamps && homesNear(route.buildings)));
+  const lights = lamps?.build();
+  if (lights) {
+    lights.onWater.visible = !quality.reflection;
+    scene.add(lights.group);
+  }
   scene.add(traffic.group);
   await breathe();
   const boat = buildBoat(await rowerModel);
@@ -379,6 +387,7 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
       trees.setRange(quality.treeRange);
       rain.setQuality(next);
       water.setReflection(quality.reflection);
+      if (lights) lights.onWater.visible = !quality.reflection;
     },
     setResolution(scale) {
       if (scale === resolution) return;
@@ -469,6 +478,7 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
       birds.update(pose.x, pose.z, pose.y, pose.dirX, pose.dirZ, dt, time);
       cyclists.update(pose.x, pose.z, time);
       landmarks.update(time, pose.x, pose.z);
+      setLampTime(time);
       falls.update(time);
       bank?.update(pose.x, pose.z, time);
       // Far below, so the ground shows no riprap in a city.

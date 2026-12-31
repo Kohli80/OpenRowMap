@@ -11,15 +11,15 @@ Route Linz – Ottensheim only (design D2a). Each group is published when it is 
 
 ## 2. Houses
 
-- [ ] 2.1 Lit windows in the facade material, near and far, by kind of house (D4). Verify: pictures of Linz near and far; a series of pictures from a moving boat shows no flicker and no border; tanks, halls and churches stay without flat windows.
-- [ ] 2.2 The same for towers and models of their own that have materials or windows of their own (glass towers, Neues Rathaus, Brucknerhaus foyer, Quadrill). Verify: a picture of each from the river.
+- [x] 2.1 Lit windows in the facade material, near and far, by kind of house (D4). Verify: pictures of Linz near and far; a series of pictures from a moving boat shows no flicker and no border; tanks, halls and churches stay without flat windows.
+- [x] 2.2 The same for towers and models of their own that have materials or windows of their own (glass towers, Neues Rathaus, Brucknerhaus foyer, Quadrill). Verify: a picture of each from the river.
 
 ## 3. Lamps, bridges and streets
 
-- [ ] 3.1 Lamps as shared sets of points, cut into stretches (D5). Verify: unit test of number and spacing; far stretches are not drawn.
-- [ ] 3.2 How the bridges of Linz are lit, from photographs, with sources, in the hand lists and `crossings.json` (D9). Verify: tests: every bridge has an entry or falls under the rule; railway-only bridges have no lamps.
-- [ ] 3.3 Floodlight of these bridges. Verify: pictures against photographs from both directions and from below; no lamp hangs free; "Abend" shows no lit bridge.
-- [ ] 3.4 Lamps along the streets and light on the asphalt. Verify: pictures of the quays in Linz and Ottensheim; lamps stand beside the street, not on it.
+- [x] 3.1 Lamps as shared sets of points, cut into stretches (D5). Verify: unit test of number and spacing; far stretches are not drawn.
+- [x] 3.2 How the bridges of Linz are lit, from photographs, with sources, in the hand lists and `crossings.json` (D9). Verify: tests: every bridge has an entry or falls under the rule; railway-only bridges have no lamps.
+- [x] 3.3 Floodlight of these bridges. Verify: pictures against photographs from both directions and from below; no lamp hangs free; "Abend" shows no lit bridge.
+- [x] 3.4 Lamps along the streets and light on the asphalt. Verify: pictures of the quays in Linz and Ottensheim; lamps stand beside the street, not on it.
 
 ## 4. Sights
 

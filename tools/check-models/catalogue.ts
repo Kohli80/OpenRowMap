@@ -13,6 +13,7 @@ import { ferryModel, ferryPlace, landingsModel } from '../../src/world/cableFerr
 import { buildBoat } from '../../src/world/boat';
 import { appendBuilding, emptyArrays, wallPaint } from '../../src/world/buildings';
 import { buildCrossings } from '../../src/world/crossings';
+import { appendLampPost } from '../../src/world/lamps';
 import { appendLandmark } from '../../src/world/landmarks';
 import { findLofts } from '../../src/world/loft';
 import { Mesher } from '../../src/world/mesher';
@@ -376,6 +377,18 @@ function vehicles(): Entry[] {
   );
 }
 
+/** Posts of street lamps with one and two arms (add-night-mode). */
+function lampPosts(): Entry[] {
+  return ([1, 2] as const).map((arms): Entry => {
+    const name = `lamp post, ${arms === 1 ? 'one arm' : 'two arms'}`;
+    return { name, family: 'bridge', build: () => {
+      const m = new Mesher();
+      appendLampPost(m, [0, -0.2, 0], 7.5, 1, 0, arms === 1 ? 1.6 : 0.9, arms);
+      return { name, meshes: solidsOf(new THREE.Mesh(m.geometry(), new THREE.MeshLambertMaterial({ vertexColors: true }))), ground: 0, from: 4 };
+    } };
+  });
+}
+
 export function catalogue(): Entry[] {
-  return [...ships(), ...landmarks('linz-ottensheim'), ...city(), ...signs(), ...partShapes(), ...houses(), ...bridges('linz-ottensheim'), ...bridges('london-thames'), ...bridges('sydney-harbour'), ...spareBridges(), ...vehicles()];
+  return [...ships(), ...landmarks('linz-ottensheim'), ...city(), ...signs(), ...partShapes(), ...houses(), ...bridges('linz-ottensheim'), ...bridges('london-thames'), ...bridges('sydney-harbour'), ...spareBridges(), ...lampPosts(), ...vehicles()];
 }

@@ -98,10 +98,10 @@
     [[48.305679, 14.281338], [48.305937, 14.281888], [48.305951, 14.281929], [48.305958, 14.281980], [48.305950, 14.282030], [48.305936, 14.282068], [48.305817, 14.282257], [48.305802, 14.282235], [48.305918, 14.282052], [48.305938, 14.281980], [48.305919, 14.281904], [48.305661, 14.281355]]
   ],
   "bridges": [
-    { "near": [48.30825, 14.2848], "radius": 150, "style": "girder", "params": { "girder": 2.2 } },
+    { "near": [48.30825, 14.2848], "radius": 150, "style": "girder", "params": { "girder": 2.2, "light": 1 } },
     { "near": [48.31714, 14.29529], "radius": 230, "style": "arch", "params": { "arches": 3, "light": 1 } },
-    { "name": "VOEST-Brücke", "style": "cableStayed", "params": {} },
-    { "name": "Bypass VOEST-Brücke", "style": "cableStayed", "split": true, "params": {} },
+    { "name": "VOEST-Brücke", "style": "cableStayed", "params": { "light": 1 } },
+    { "name": "Bypass VOEST-Brücke", "style": "cableStayed", "split": true, "params": { "light": 1 } },
     { "name": "Donautalbrücke", "style": "suspension", "params": { "anchorRise": 25 } },
     { "name": "Kraftwerk Ottensheim-Wilhering", "style": "weir", "params": { "spacing": 24 } }
   ],

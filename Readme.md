@@ -110,7 +110,7 @@ npm run build:route -- linz-ottensheim
     - `cableStayed`: pylons with parallel cables (VOEST-Brücke and its bypass bridges);
     - `suspension`: cables anchored in the slopes, without pylons (Donautalbrücke);
     - `weir`: gate houses on the weir (Kraftwerk Ottensheim-Wilhering).
-    - An `arch` with the parameter `light` (only the Eisenbahnbrücke) is lit white in the light mood "Nacht" only ([src/world/bridgeLight.ts](src/world/bridgeLight.ts)): its steel glows, brightest near the deck, and 84 lamps line its paths. No light sources are added.
+    - Bridges with the parameter `light` are floodlit in the light mood "Nacht", and only then ([src/world/bridgeLight.ts](src/world/bridgeLight.ts)): an `arch` (Eisenbahnbrücke) glows white, brightest near the deck, with 84 lamps along its paths; a `girder` (Nibelungenbrücke) has white panels and warm pier heads; a `cableStayed` bridge (VOEST-Brücke) has lit masts and cables and a white line along the deck. No light sources are added.
 
   - **`layouts`:** known places of piers and pylons, in metres along and across an axis (`tools/build-route/lib/bridgeLayout.ts`). The VOEST-Brücke has one river pier, which carries its pylon, and each bypass two; positions and heights are read off the laser scan and agree with the published spans (215 + 72 + 60 + 60 m, bypass main span 132 m). `npm run build:bridges` applies them.
 
@@ -358,6 +358,8 @@ Rendering: neutral tone mapping, which keeps the photo colours. Near-black slope
 Shadows: the sun never moves, so `src/world/shade.ts` draws the world around the boat from above and works out, for every spot, the height above which the sun reaches it and how much sky is open. All lit materials read this picture; it is renewed every 100 m, a stage per frame. Boat, rower and ships use an ordinary shadow map. Cornices, sills and balconies of houses by the river (`src/world/wallDetails.ts`) follow the same rules as the facade shader (`src/world/facade.ts`); change both together.
 
 Weather: `conditions` in `src/world/atmosphere.ts` turns a light mood into fog or rain. Clouds spread the sun's light, so shadows get soft. Rain (`src/world/rain.ts`) falls in a box around the camera, not under bridges and roofs; the water shows rings where drops fall, and ground, decks and roofs are darker and mirror the sky.
+
+Night (Linz only): `src/world/nightLight.ts` switches everything that shines, and `nightOnly` hides by day what is drawn at night alone. Windows light up in the facade shader (`src/world/facade.ts`), a fixed share of rooms by kind of house. Lamps of bridges and streets are points (`src/world/lamps.ts`) in squares of 400 m; there are no light sources, the asphalt under a lamp is brightened by its own shader. Bridges without the parameter `light` get lamps if people drive or walk on them. Where the water has no mirror image, streaks are drawn for the lamps near it.
 
 Haze: it scatters blue light most, so distant hills turn blue before they fade, and it is warmer towards the sun (`installHaze` in `src/world/atmosphere.ts`). Sky and haze share the formula.
 

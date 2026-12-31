@@ -26,13 +26,22 @@ vGlassPos = position;
 vGlassNormal = normal;
 `;
 
+/** GLSL: light from a room at night (add-night-mode D4). `pane` (0 to 1) differs from window to window. */
+const ROOM_GLSL = /* glsl */ `
+vec3 roomLight(float pane) {
+  float tone = fract(pane * 17.3);
+  vec3 lamp = tone < 0.62 ? vec3(1.0, 0.56, 0.22) : tone < 0.88 ? vec3(1.0, 0.72, 0.42) : vec3(0.72, 0.86, 1.0);
+  return lamp * (0.45 + 0.6 * fract(pane * 41.9));
+}
+`;
+
 const fragmentHead = /* glsl */ `
 varying vec2 vWallUV;
 varying vec4 vFacade;
 varying vec2 vCorner;
 varying vec3 vGlassPos;
 varying vec3 vGlassNormal;
-${GLASS_SKY_GLSL}${SURFACE_GLSL}
+${GLASS_SKY_GLSL}${SURFACE_GLSL}${ROOM_GLSL}
 uniform mat3 normalMatrix;
 // 1 inside [a, b], 0 outside, with an edge about one pixel wide.
 float band(float x, float a, float b, float aa) {
@@ -43,6 +52,7 @@ float band(float x, float a, float b, float aa) {
 const fragmentBody = /* glsl */ `
 float glassPart = 0.0;
 float glassTone = 0.0;
+vec3 windowLight = vec3(0.0);
 vec3 wallTilt = vec3(0.0);
 {
   float storeyH = vFacade.x;
@@ -254,6 +264,26 @@ vec3 wallTilt = vec3(0.0);
   glassPart = mix(winW * winH * 0.6 * has, win * seen * (1.0 - bar) * (1.0 - 0.6 * drape) * (0.45 + 0.55 * step(0.16, pane)) * (1.0 - 0.6 * blind) * (1.0 - 0.35 * shadow), vis);
   glassTone = pane * vis;
 
+  if (nightLight > 0.5 && has > 0.0 && kind < 6.5 && kind != 5.0) {
+    // Which windows are lit: about a third in homes, whole rooms of offices, most shops, few halls. Every house has its own share.
+    bool shop = storey < 0.5 && (kind == 0.0 || kind == 2.0 || kind == 6.0) && seed > 0.4;
+    float room = office ? floor(column / 3.0) : kind == 3.0 ? floor(column / 6.0) : column;
+    float dice = fract(sin(dot(vec2(room, storey), vec2(39.346, 11.135)) + seed * 91.7) * 24634.6345);
+    float share = shop ? 0.7 : (office ? 0.26 : kind == 3.0 ? 0.14 : 0.36) * (0.55 + 0.9 * fract(seed * 51.3));
+    float on = step(dice, share);
+    float colour = office || shop || kind == 3.0 ? fract(dice * 7.1 + 0.25) : pane;
+    vec3 room3 = roomLight(colour);
+    // Brighter towards the ceiling; curtains and blinds let less through.
+    float inside = win * seen * (1.0 - 0.85 * bar) * (0.6 + 0.4 * clamp((iy - bottom) / max(winH, 0.01), 0.0, 1.0));
+    inside *= (1.0 - 0.45 * drape) * (1.0 - 0.6 * blind) * (pane < 0.16 ? 0.6 : 1.0);
+    // Further away the panes melt into their cell, then into the wall.
+    float open = winW * winH * 0.75;
+    float cell = smoothstep(1.2, 2.6, min(cellW / fw.x, rowH / fw.y));
+    if (kind == 3.0) open *= step(wallH - 2.2, uv.y);
+    vec3 far = mix(vec3(0.75, 0.45, 0.2) * share, room3 * on, cell) * open * step(uv.y, floor(wallH / rowH) * rowH);
+    windowLight = mix(far, room3 * on * inside, vis) * (shop ? 1.15 : 0.9);
+  }
+
   // Darker towards the ground and into inside corners.
   float shade = 1.0 - 0.35 * (1.0 - smoothstep(0.0, 1.5, uv.y));
   float nearStart = vCorner.x * (1.0 - smoothstep(0.0, 1.2, uv.x));
@@ -274,6 +304,7 @@ if (${part} > 0.01) {
   float fresnel = ${f0.toFixed(2)} + ${(1 - f0).toFixed(2)} * pow(1.0 - clamp(dot(toEye, paneN), 0.0, 1.0), 5.0);
   outgoingLight = mix(outgoingLight, glassSky(reflect(-toEye, paneN)), fresnel * ${part});
 }
+outgoingLight += windowLight;
 #include <opaque_fragment>`;
 
 /** Wall material for buildings; the geometry must carry wallUV, wallFacade and wallCorner. */
@@ -290,7 +321,7 @@ export function createFacadeMaterial(): THREE.MeshLambertMaterial {
       .replace('#include <opaque_fragment>', mirrorBody('glassPart', 'glassTone', 0.12, 'vGlassPos', 'vGlassNormal'));
     Object.assign(shader.uniforms, glassSkyUniforms(), surfaceUniforms());
   };
-  material.customProgramCacheKey = () => 'facade-v7';
+  material.customProgramCacheKey = () => 'facade-v8';
   return material;
 }
 
@@ -422,6 +453,7 @@ export function addWallGrid(material: THREE.MeshPhongMaterial | THREE.MeshLamber
       : kind === 'glass'
       ? `
   vec2 size = vec2(1.6, 1.8);
+  vec3 tint = diffuseColor.rgb;
   vec2 id = floor(q / size);
   vec2 f = fract(q / size);
   float vis = smoothstep(2.0, 5.0, min(size.x / fw.x, size.y / fw.y));
@@ -433,7 +465,13 @@ export function addWallGrid(material: THREE.MeshPhongMaterial | THREE.MeshLamber
   float line = 1.0 - band(f.x, 0.035, 0.965, fw.x / size.x) * band(f.y, 0.03, 0.97, fw.y / size.y);
   diffuseColor.rgb = mix(mix(diffuseColor.rgb * 0.45, sheen, 0.4), mix(pane, vec3(0.6, 0.62, 0.62) * clear, line), vis);
   glassPart = (1.0 - 0.75 * line * vis) * mix(0.45, 1.0, clear);
-  glassTone = tone * vis;`
+  glassTone = tone * vis;
+  // Behind panes four wide and two high lies one room. Light glass is a railing, with nothing behind it.
+  if (nightLight > 0.5 && dot(tint, vec3(0.333)) < 0.32) {
+    float room = fract(sin(dot(floor(id / vec2(4.0, 2.0)), vec2(39.346, 11.135))) * 24634.6345);
+    float cell = smoothstep(1.0, 2.2, size.x / fw.x);
+    windowLight = mix(vec3(0.75, 0.5, 0.26) * 0.3, roomLight(fract(room * 7.1)) * step(room, 0.38), cell) * (0.62 + 0.2 * tone) * (1.0 - 0.9 * line * vis);
+  }`
       : kind === 'gothic'
         ? `
   vec2 size = vec2(1.7, 5.2);
@@ -489,18 +527,25 @@ export function addWallGrid(material: THREE.MeshPhongMaterial | THREE.MeshLamber
   vec3 detail = mix(mix(stone, mix(stone, vec3(0.78, 0.76, 0.71), 0.45), opening), mix(stone * (g.y > 0.8 ? 0.5 : 0.74), glass, seen), win);
   diffuseColor.rgb = mix(mix(diffuseColor.rgb, glass, 0.18), detail, vis);
   glassPart = mix(0.15, win * seen * (1.0 - bars) * (1.0 - 0.6 * drape), vis);
-  glassTone = tone * vis;`;
+  glassTone = tone * vis;
+  if (nightLight > 0.5) {
+    float on = step(fract(tone * 53.7), 0.3);
+    float cell = smoothstep(1.2, 2.6, min(size.x / fw.x, size.y / fw.y));
+    vec3 far = mix(vec3(0.75, 0.45, 0.2) * 0.3, roomLight(tone) * on, cell) * 0.18;
+    windowLight = mix(far, roomLight(tone) * on * win * seen * (1.0 - 0.85 * bars) * (1.0 - 0.45 * drape), vis) * 0.9;
+  }`;
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec2 wallGrid;\nvarying vec2 vGrid;\nvarying vec3 vGridPos;\nvarying vec3 vGridNormal;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGrid = wallGrid;\nvGridPos = position;\nvGridNormal = normal;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec2 vGrid;\nvarying vec3 vGridPos;\nvarying vec3 vGridNormal;\n${GLASS_SKY_GLSL}\nfloat band(float x, float a, float b, float aa) {\n  return smoothstep(a - aa, a + aa, x) * (1.0 - smoothstep(b - aa, b + aa, x));\n}${ARCHED_GLSL}`)
+      .replace('#include <common>', `#include <common>\nvarying vec2 vGrid;\nvarying vec3 vGridPos;\nvarying vec3 vGridNormal;\n${GLASS_SKY_GLSL}${ROOM_GLSL}\nfloat band(float x, float a, float b, float aa) {\n  return smoothstep(a - aa, a + aa, x) * (1.0 - smoothstep(b - aa, b + aa, x));\n}${ARCHED_GLSL}`)
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
 float glassPart = 0.0;
 float glassTone = 0.0;
+vec3 windowLight = vec3(0.0);
 if (abs(vGridNormal.y) < ${kind === 'glass' ? '0.92' : '0.5'}) {
   vec2 q = vGrid;
   vec2 fw = max(fwidth(q), vec2(1e-4));
@@ -510,5 +555,5 @@ ${body}
       .replace('#include <opaque_fragment>', mirrorBody('glassPart', 'glassTone', kind === 'glass' ? 0.32 : 0.12, 'vGridPos', 'vGridNormal'));
     Object.assign(shader.uniforms, glassSkyUniforms());
   };
-  material.customProgramCacheKey = () => `wall-grid-v6-${kind}`;
+  material.customProgramCacheKey = () => `wall-grid-v7-${kind}`;
 }

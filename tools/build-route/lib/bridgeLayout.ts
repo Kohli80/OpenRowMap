@@ -39,6 +39,7 @@ export function applyLayout(bridges: Crossing[], layout: BridgeLayout, toLocal: 
     const m = masts.sort((p, q) => Math.abs(p.across - v) - Math.abs(q.across - v))[0];
     if (m) {
       c.params = {
+        ...(c.params?.light ? { light: c.params.light } : {}),
         mastX: round(a.x + ux * m.at - uz * m.across), mastZ: round(a.z + uz * m.at + ux * m.across), dirX: round(ux, 5), dirZ: round(uz, 5),
         height: m.height, cable: m.cable, towardsStart: m.towardsStart, towardsEnd: m.towardsEnd, cables: m.cables, thick: m.thick,
       };

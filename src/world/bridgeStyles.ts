@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Crossing } from '../route/routeFormat';
-import type { LitBridges } from './bridgeLight';
+import { bridgeUse } from '../route/bridgeUse';
+import { LAMPS, type LitBridges } from './bridgeLight';
 import { Mesher, insideRing, type Ring, type Vec3 } from './mesher';
 
 /** Deck slab thickness, as in crossings.ts. */
@@ -130,6 +131,13 @@ export function bridgeAxis(crossings: Crossing[]): BridgeAxis {
 /** World position of axis coordinates (t along, v across) at height y. */
 function at(a: BridgeAxis, t: number, v: number, y: number): Vec3 {
   return [a.ox + a.ux * t - a.uz * v, y, a.oz + a.uz * t + a.ux * v];
+}
+
+/** Which lamps bridges without known floodlights have: none where only trains run. */
+export function lampsOf(group: Crossing[]): 'masts' | 'railing' | undefined {
+  const uses = group.filter((c) => c.kind === 'bridge' && !c.area && !/Stadtbahn/.test(c.name ?? '')).map(bridgeUse);
+  if (uses.some((u) => u === 'road' || u === 'bus')) return 'masts';
+  return uses.some((u) => u === 'foot' || u === 'none') ? 'railing' : undefined;
 }
 
 /** Range along the axis over water: where the ground lies below the water level. */
@@ -325,7 +333,7 @@ function suspension(m: Mesher, a: BridgeAxis, rise: number, groundAt: (x: number
 }
 
 /** Gate houses on the part of a dam with water on both sides (weir style). */
-function weir(m: Mesher, c: Crossing, spacing: number, groundAt: (x: number, z: number) => number): void {
+function weir(m: Mesher, c: Crossing, spacing: number, groundAt: (x: number, z: number) => number, lit?: LitBridges): void {
   if (!c.area) return;
   const ring: Ring = c.points;
   const crest = Math.max(...c.heights);
@@ -356,6 +364,7 @@ function weir(m: Mesher, c: Crossing, spacing: number, groundAt: (x: number, z: 
     // The walls of a lock have water on both sides too, but are thin.
     if (covered > area) [best, area] = [houses, covered];
   });
+  lit?.gates(best, crest + 5.5);
   for (const corners of best) {
     m.walls([corners], crest, crest + 7, CONCRETE);
     const eaves = corners.map(([x, z]): Vec3 => [x, crest + 7, z]);
@@ -366,13 +375,23 @@ function weir(m: Mesher, c: Crossing, spacing: number, groundAt: (x: number, z: 
 
 /**
  * Adds the structures of all styled crossings (L6). Returns the number of groups drawn.
- * `clear` says whether a point is far enough from the rowing path for a pier or pylon. Arches with the parameter `light`
- * go to `lit`.
+ * `clear` says whether a point is far enough from the rowing path for a pier or pylon. Bridges with the parameter
+ * `light` go to `lit`, which also takes the lamps of all.
  */
 export function appendBridgeStructures(m: Mesher, crossings: Crossing[], groundAt: (x: number, z: number) => number, clear: Clear, lit?: LitBridges): number {
   const groups = new Map<string, Crossing[]>();
   for (const c of crossings) {
-    if (!c.style) continue;
+    if (!c.style) {
+      // A plain slab: lamps only.
+      const kind = lampsOf([c]);
+      const axis = bridgeAxis([c]);
+      const place = (t: number, v: number, y: number) => at(axis, t, v, y);
+      if (kind && lit) lit.row(axis, place, kind);
+      // The outer paths of the VOEST-Brücke hide the edge of its road, so they carry its line of light.
+      const [mx, mz] = c.points[c.points.length >> 1];
+      if (c.kind === 'bridge' && crossings.some((o) => o.style === 'cableStayed' && o.params?.light && o.points.some(([x, z]) => Math.hypot(x - mx, z - mz) < 25))) lit?.line(axis, place);
+      continue;
+    }
     const key = c.group ?? `${c.style}:${c.name ?? ''}`;
     groups.set(key, [...(groups.get(key) ?? []), c]);
   }
@@ -380,17 +399,29 @@ export function appendBridgeStructures(m: Mesher, crossings: Crossing[], groundA
     const style = group[0].style!;
     const params = group[0].params ?? {};
     if (style === 'weir') {
-      for (const c of group) weir(m, c, params.spacing ?? 24, groundAt);
+      for (const c of group) weir(m, c, params.spacing ?? 24, groundAt, lit);
       continue;
     }
     const a = bridgeAxis(group.filter((c) => !c.area));
     const water = waterSpan(a, groundAt);
-    if (style === 'girder') girder(m, a, water, params.girder ?? 3, clear);
-    else if (style === 'arch' && params.light && lit) {
-      arches(lit.steel, a, water, Math.max(1, Math.round(params.arches ?? 3)), clear);
-      lit.light(a, (t, v, y) => at(a, t, v, y));
-    } else if (style === 'arch') arches(m, a, water, Math.max(1, Math.round(params.arches ?? 3)), clear);
-    else if (style === 'cableStayed' && params.mastX !== undefined) mastBridge(m, a, params, groundAt);
+    const flood = params.light && lit ? lit : undefined;
+    const into = flood?.steel ?? m;
+    const place = (t: number, v: number, y: number) => at(a, t, v, y);
+    const lamps = lampsOf(group);
+    if (style === 'arch' && flood) flood.beads(a, place, LAMPS / 2);
+    else if (lamps && lit) lit.row(a, place, style === 'girder' && flood ? 'doubleMasts' : lamps);
+    if (style === 'girder') {
+      girder(into, a, water, params.girder ?? 3, clear);
+      flood?.light(a, 'girder', STONE);
+      flood?.beads(a, place, Math.round((a.t1 - a.t0) / 12), 1.2, 0.06);
+    } else if (style === 'arch') {
+      arches(into, a, water, Math.max(1, Math.round(params.arches ?? 3)), clear);
+      flood?.light(a, 'arch');
+    } else if (style === 'cableStayed' && params.mastX !== undefined) {
+      mastBridge(into, a, params, groundAt);
+      flood?.light(a, 'mast');
+      flood?.line(a, place);
+    }
     else if (style === 'cableStayed') cableStayed(m, a, water, params.pylon ?? 60, Math.max(2, Math.round(params.cables ?? 8)), (params.mast ?? 0) > 0, clear);
     else if (style === 'suspension') suspension(m, a, params.anchorRise ?? 25, groundAt);
   }

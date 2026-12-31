@@ -3,6 +3,7 @@ import type { Street } from '../route/routeFormat';
 import { toLine, pointOnLine } from './cyclists';
 import { streetWidth } from '../route/bridgeUse';
 import { fineDetail } from './fineDetail';
+import type { Lamps } from './lamps';
 
 // Streets along both banks (add-riverside-streets): asphalt with markings, laid on the ground,
 // which the route build has fitted to them. The traffic on them is
@@ -13,6 +14,9 @@ const GAP = 0.25;
 /** Streets are drawn in squares of this size up to this distance, metres. */
 const CELL = 300;
 const RANGE = 650;
+/** Metres between street lamps, and their height. */
+export const STREET_LAMPS = 36;
+const LAMP_TOP = 7.5;
 
 /** Centre line of a street with its heights, which the route build has made even (build-roads.ts). */
 export function layStreet(s: Pick<Street, 'points' | 'heights'>): { points: Array<[number, number]>; heights: number[] } {
@@ -57,10 +61,19 @@ function streetMaterial(): THREE.MeshLambertMaterial {
   const material = new THREE.MeshLambertMaterial({ color: 0x5e5f62, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 });
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec4 street;\nvarying vec4 vStreet;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvStreet = street;');
+      .replace('#include <common>', '#include <common>\nattribute vec4 street;\nattribute float lamp;\nvarying vec4 vStreet;\nvarying float vLamp;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvStreet = street;\nvLamp = lamp;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec4 vStreet;')
+      .replace('#include <common>', '#include <common>\nvarying vec4 vStreet;\nvarying float vLamp;')
+      .replace(
+        '#include <opaque_fragment>',
+        `if (nightLight > 0.5 && vLamp != 0.0 && vStreet.w != 0.0) {
+  // A patch of light under each lamp, at its side of the street.
+  vec2 off = vec2((fract(vStreet.x / ${STREET_LAMPS}.0) - 0.5) * ${STREET_LAMPS}.0, vStreet.y - sign(vLamp) * (vStreet.z - 1.0));
+  outgoingLight += diffuseColor.rgb * vec3(1.0, 0.6, 0.27) * (1.5 / pow(1.0 + dot(off, off) / 42.0, 2.0));
+}
+#include <opaque_fragment>`,
+      )
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
@@ -93,7 +106,7 @@ function streetMaterial(): THREE.MeshLambertMaterial {
 }`,
       );
   };
-  material.customProgramCacheKey = () => 'street-v2';
+  material.customProgramCacheKey = () => 'street-v3';
   return material;
 }
 
@@ -106,11 +119,39 @@ export interface Lane3D {
   lanes: number;
 }
 
-export function buildStreets(streets: readonly Street[], groundAt: (x: number, z: number) => number, decks: readonly Lane3D[] = []): THREE.Group {
+/** With `lamps`, lamps stand along the streets where `homes` says that people live. */
+export function buildStreets(streets: readonly Street[], groundAt: (x: number, z: number) => number, decks: readonly Lane3D[] = [], lamps?: Lamps, homes: (x: number, z: number) => boolean = () => true): THREE.Group {
   const group = new THREE.Group();
   group.name = 'streets';
   const material = streetMaterial();
-  const cells = new Map<string, { position: number[]; normal: number[]; street: number[]; index: number[] }>();
+  const cells = new Map<string, { position: number[]; normal: number[]; street: number[]; lamp: number[]; index: number[] }>();
+  const onRoad = lamps && asphaltAt(streets);
+  /** Sets the lamps of a street; returns on which side each stands (-1 or 1), 0 where there is none. */
+  const lampsAlong = (points: Array<[number, number]>, heights: number[], width: number): number[] => {
+    const sides: number[] = [];
+    let along = 0;
+    for (let i = 1; i < points.length; i++) {
+      const [[ax, az], [bx, bz]] = [points[i - 1], points[i]];
+      const len = Math.hypot(bx - ax, bz - az);
+      while (len > 0.01 && (sides.length + 0.5) * STREET_LAMPS < along + len) {
+        const t = ((sides.length + 0.5) * STREET_LAMPS - along) / len;
+        const [x, z] = [ax + (bx - ax) * t, az + (bz - az) * t];
+        const [nx, nz] = [-(bz - az) / len, (bx - ax) / len];
+        const road = heights[i - 1] + (heights[i] - heights[i - 1]) * t;
+        // On the side where no other street runs and the ground is about level.
+        const side = homes(x, z) ? [1, -1].find((s) => {
+          const [px, pz] = [x + nx * s * (width / 2 + 0.6), z + nz * s * (width / 2 + 0.6)];
+          return onRoad!(px, pz) === undefined && Math.abs(groundAt(px, pz) - road) < 1.5;
+        }) : undefined;
+        sides.push(side ?? 0);
+        if (!side) continue;
+        const [px, pz] = [x + nx * side * (width / 2 + 0.6), z + nz * side * (width / 2 + 0.6)];
+        lamps!.post([px, groundAt(px, pz) - 0.2, pz], road + LAMP_TOP, -nx * side, -nz * side, 1.6, 1, 'street');
+      }
+      along += len;
+    }
+    return sides;
+  };
   // Main roads last, so they lie over the mouths of side streets.
   const onGround = [...streets]
     .sort((a, b) => a.rank - b.rank)
@@ -120,13 +161,14 @@ export function buildStreets(streets: readonly Street[], groundAt: (x: number, z
       return { points, heights: heights.map((h) => h + s.rank * 0.015), width, lanes: Math.round(width / (s.rank === 2 ? 3.5 : 3)) * (s.rank === 0 ? -1 : 1) };
     });
   for (const { points, heights, width, lanes, ground } of [...onGround.map((l) => ({ ...l, ground: true })), ...decks.map((l) => ({ ...l, ground: false }))]) {
+    const sides = ground && lamps ? lampsAlong(points, heights, width) : [];
     let along = 0;
     for (let i = 1; i < points.length; i++) {
       const [[ax, az], [bx, bz]] = [points[i - 1], points[i]];
       const len = Math.hypot(bx - ax, bz - az);
       if (len < 0.01) continue;
       const key = `${Math.floor(ax / CELL)}_${Math.floor(az / CELL)}`;
-      const c = cells.get(key) ?? cells.set(key, { position: [], normal: [], street: [], index: [] }).get(key)!;
+      const c = cells.get(key) ?? cells.set(key, { position: [], normal: [], street: [], lamp: [], index: [] }).get(key)!;
       const v0 = c.position.length / 3;
       const ends: Array<{ x: number; z: number; top: number; low: number; nx: number; nz: number }> = [];
       // Cross-sections stand on the half angle of a bend, so pieces meet without gaps.
@@ -141,6 +183,7 @@ export function buildStreets(streets: readonly Street[], groundAt: (x: number, z
           c.position.push(x, heights[k], z);
           c.normal.push(0, 1, 0);
           c.street.push(along + d, v, width / 2, lanes);
+          c.lamp.push(sides[Math.floor((along + len / 2) / STREET_LAMPS)] ?? 0);
         }
       }
       c.index.push(v0, v0 + 1, v0 + 3, v0, v0 + 3, v0 + 2);
@@ -155,6 +198,7 @@ export function buildStreets(streets: readonly Street[], groundAt: (x: number, z
           c.position.push(e.x, y, e.z);
           c.normal.push(e.nx, 0, e.nz);
           c.street.push(along + (e === b ? len : 0), e.top - y, 1, 0);
+          c.lamp.push(0);
         }
         c.index.push(v, v + 1, v + 2, v, v + 2, v + 3);
       }
@@ -166,6 +210,7 @@ export function buildStreets(streets: readonly Street[], groundAt: (x: number, z
     g.setAttribute('position', new THREE.Float32BufferAttribute(c.position, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(c.normal, 3));
     g.setAttribute('street', new THREE.Float32BufferAttribute(c.street, 4));
+    g.setAttribute('lamp', new THREE.Float32BufferAttribute(c.lamp, 1));
     g.setIndex(c.index);
     group.add(fineDetail(new THREE.Mesh(g, material), RANGE));
   }

@@ -59,6 +59,16 @@ At medium and high the mirror image already holds the lights. Its small resoluti
 ### D9: Which bridge and which sight is lit how
 A parameter `light` in the hand lists, as with the Eisenbahnbrücke, now with a kind and a colour. The kinds come from photographs of each bridge, with their sources noted beside them. Bridges without an entry get lamps if they carry a road or a path, and none if they carry only trains. Sides that cannot be seen from the river get no light, as everywhere in the world.
 
+The style of the bridge gives the kind of light, so the parameter stays a mere `light: 1`:
+
+| Bridge | Light | Photograph (Wikimedia Commons, looked at only) |
+|---|---|---|
+| Eisenbahnbrücke | arches white from below, 84 lamps | from the change model-linz-landmarks |
+| Nibelungenbrücke | side girders white, panel by panel between the ribs (at times blue), pier heads warm, double-armed warm lamps, white lamps on the railing | "Nibelungenbruecke, Linz (P1130926).jpg", "Nibelungenbrücke in Linz bei Nacht.jpg", "The Danube river at night (8427467516).jpg" |
+| VOEST-Brücke with bypass | masts and cables softly warm white, a white line along the deck, orange street lamps | "Linz Voest Brücke von der neuen Eisenbahnbrücke-5927.jpg" |
+| Donautalbrücke, paths and small bridges | no photograph at night found: lamps by the rule | |
+| Kraftwerk Ottensheim-Wilhering | no photograph at night found: lamps on the gate houses | |
+
 ### D10: Ships and vehicles
 Window areas and lamps of the models get an attribute that says how strongly they shine at night. The models themselves stay as they are, so they need no new check unless a lamp is added as a new part.
 

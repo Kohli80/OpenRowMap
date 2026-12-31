@@ -32,7 +32,7 @@ const flat = () => {
 };
 /** Shared by all materials: plain until the pictures have arrived. */
 const maps = { value: flat() };
-const waterLevel = { value: 0 };
+export const waterLevel = { value: 0 };
 const time = { value: 0 };
 
 /** Water level at the boat and world time, for the wet foot of piers and the light under bridges. */

@@ -8,6 +8,7 @@ import { appendBridgeStructures } from './bridgeStyles';
 import { appendCityBridge } from './cityBridges';
 import { appendBuilding, emptyArrays } from './buildings';
 import { fineDetail } from './fineDetail';
+import type { Lamps } from './lamps';
 import { Mesher, type Vec3 } from './mesher';
 import { SURFACE, addSurfaces } from './surfaces';
 import { SYDNEY_STYLES, appendSydneyBridge } from './sydneyBridges';
@@ -320,7 +321,7 @@ function coveredBy(decks: Line[]): (c: Line, x: number, y: number, z: number) =>
 }
 
 /** Bridges, weirs and dams across the river as simple solids (design R6). */
-export function buildCrossings(route: LoadedRoute, groundAt: (x: number, z: number) => number): THREE.Group {
+export function buildCrossings(route: LoadedRoute, groundAt: (x: number, z: number) => number, lamps?: Lamps): THREE.Group {
   const group = new THREE.Group();
   group.name = 'crossings';
   if (route.crossings.length === 0) return group;
@@ -416,7 +417,10 @@ export function buildCrossings(route: LoadedRoute, groundAt: (x: number, z: numb
 
   const material = new THREE.MeshLambertMaterial({ vertexColors: true });
   addSurfaces(material);
-  const lit = new LitBridges();
+  const lit = new LitBridges(lamps, (x, y, z) => decks.some((d) => {
+    const n = nearest(d, x, z);
+    return n.past < 0.1 && n.distance < d.width / 2 + 2 && Math.abs(n.height - y) < 3;
+  }));
   appendBridgeStructures(structures, route.crossings.filter((c) => !isCity(c)), groundAt, (x, z) => distanceToPath(x, z) > PIER_CLEARANCE, lit);
   if (structures.indices.length > 0) group.add(new THREE.Mesh(structures.geometry(), material));
   group.add(...buildLitBridges(lit));
