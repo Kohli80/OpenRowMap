@@ -518,6 +518,9 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
       renderer.shadowMap.needsUpdate = !shadowsDrawn || (level !== 'low' && overcast < 1);
       shadowsDrawn = true;
       sun.shadow.intensity = level === 'low' ? 0 : 1 - overcast;
+      // Everything stands where it belongs now: work the places out once, not again for each picture (mirror, main).
+      scene.updateMatrixWorld();
+      scene.matrixWorldAutoUpdate = false;
       shade.update(pose.x, pose.z, dirX, dirZ, trees.growth);
       countPass('shade');
       alongRiver.update(camera, pose.y);

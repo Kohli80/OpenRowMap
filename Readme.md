@@ -382,7 +382,7 @@ The graphics card gets only what can show. A new kind of object has to follow th
 - **Order:** boat, ships, water, everything else, the ground from near to far, the sky. What is hidden then costs next to nothing. Set `renderOrder` on meshes, never on groups.
 - **Transparent and double-sided** materials (waterfalls) need `forceSinglePass`, or three.js draws them twice.
 - **Rain** needs no shadow map, because clouds let no clear shadow through. In **mist and rain** the view ends where the haze hides everything, but not in the fjord: there distant ridges stand out against the sky.
-- **Buffers that change** are sent only as far as they are filled (`src/world/upload.ts`). Things that stand still have `matrixAutoUpdate` off.
+- **Buffers that change** are sent only as far as they are filled (`src/world/upload.ts`). Things that stand still have `matrixAutoUpdate` off. The world matrices are worked out once per frame in `src/world/world.ts`, not by three.js for each picture: whatever moves has to be moved before that.
 - **Failed downloads** of trees and detail images are repeated after 2 s, then ever later up to a minute, while others go on (`src/assets/retry.ts`); after 45 s without an answer a download counts as failed.
 
 Start: all shaders are compiled before the first picture (`src/world/warmUp.ts`), so it does not stand still there.
