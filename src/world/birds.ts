@@ -130,6 +130,8 @@ const GULLS = 9;
 
 export interface Birds {
   group: THREE.Group;
+  /** Middle of the gulls' flock. */
+  readonly gulls: { x: number; z: number };
   /** Boat position, water level, direction of travel and time. */
   update(x: number, z: number, y: number, dirX: number, dirZ: number, dt: number, time: number): void;
 }
@@ -175,8 +177,10 @@ export function buildBirds(route: LoadedRoute): Birds {
   const scale = new THREE.Vector3();
   let centreX: number | undefined;
   let centreZ = 0;
+  const gulls = { x: 0, z: 0 };
   return {
     group,
+    gulls,
     update(x, z, y, dirX, dirZ, dt, time) {
       let n = 0;
       for (const s of swans) {
@@ -200,6 +204,8 @@ export function buildBirds(route: LoadedRoute): Birds {
       const follow = 1 - Math.exp(-dt / 2.5);
       centreX += (tx - centreX) * follow;
       centreZ += (tz - centreZ) * follow;
+      gulls.x = centreX;
+      gulls.z = centreZ;
       flapTime.value = time % 10000;
       for (let i = 0; i < GULLS; i++) {
         const h = hash(i + 0.9);

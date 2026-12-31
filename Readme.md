@@ -26,6 +26,7 @@ The plan lives in the OpenSpec change [`add-danube-rowing-mvp`](openspec/changes
 | `npm test` | Run unit tests once (Vitest) |
 | `npm run test:models` | Check all 3D models, about a minute; only by hand, not part of `npm test` or the build |
 | `npm run check:models -- "<name>"` | Look for holes, loose parts and flicker in a new 3D model and write pictures of it ([more](#check-of-the-3d-models)) |
+| `npm run build:sounds` | Cut and encode the sounds again ([more](#sounds)) |
 | `npm run test:watch` | Run unit tests in watch mode |
 
 [CLAUDE.md](CLAUDE.md) describes how to run all tests quickly on Windows, how to serve the built app and how to check it in a browser without a window.
@@ -48,7 +49,7 @@ Web Bluetooth needs a secure context. The tablet opens the PC's dev server as `l
 
 ### Published assets
 
-`npm run build` packs the `.bin` files without loss (differences between neighbouring values, then deflate; `src/assets/packFormat.ts`), because hosts send them uncompressed, and adds a checksum to the names of all files in `models/`, `routes/` and `textures/` (`tools/build-assets/plugin.ts`). Browsers may therefore keep them for good (`public/_headers`). `public/` itself stays unpacked. Load these files with `fetchAsset` or `fetchBinary` from `src/assets/assets.ts`, never with plain `fetch`.
+`npm run build` packs the `.bin` files without loss (differences between neighbouring values, then deflate; `src/assets/packFormat.ts`), because hosts send them uncompressed, and adds a checksum to the names of all files in `models/`, `routes/`, `sounds/` and `textures/` (`tools/build-assets/plugin.ts`). Browsers may therefore keep them for good (`public/_headers`). `public/` itself stays unpacked. Load these files with `fetchAsset` or `fetchBinary` from `src/assets/assets.ts`, never with plain `fetch`.
 
 ### Cloudflare Pages
 
@@ -145,6 +146,24 @@ npm run build:route -- linz-ottensheim
 ### Trees
 
 `npm run build:trees` draws the pictures of the trees (`src/world/treeAtlas.ts`) into `public/textures/trees.bin`. Run it after a change to that file; `test/treeAtlas.test.ts` fails when the two differ.
+
+### Sounds
+
+What is heard follows from what is seen: `world.heard` tells of strokes, speed, ships, gulls and bridges overhead, `src/sound/mixer.ts` makes volumes, sides and single sounds of it (no Web Audio, so all rules are tested), and `src/sound/player.ts` plays them. Files are loaded after the first picture and only when sound is on. Sound must not begin in the tap that asks for the rowing machine: Chrome then does not open its picker (`joined` in `src/app.ts`).
+
+`npm run build:sounds` makes `public/sounds/` (0.7 MB) from the list in [src/sound/soundList.ts](src/sound/soundList.ts): cut, filtered, evened out, loops blended at their ends. It needs [ffmpeg](https://ffmpeg.org/), in the PATH or named by the environment variable `FFMPEG`; the finished files are committed, so nobody else needs it. The recordings are CC0, from [BigSoundBank](https://bigsoundbank.com/). Ship engines are made in code by the same tool, as no free recording was found. A new recording must be CC0 or in the public domain and gets its use in `src/hud/sources.ts`.
+
+### Strokes in time with the rower
+
+Oars, boat and splashes follow the single strokes of the rower, as far as the machine counts them (`src/rower/strokeClock.ts`). A machine tells its count only in its next message, so the clock carries an expected moment from stroke to stroke and corrects it with each new count. Reckoned with strokes that vary by 5 %, picture and pull are typically 0.1 s apart when the machine reports at once and 0.15 to 0.2 s when it reports once a second. The oars catch up by going at most a fifth faster or slower. Without a stroke count they follow the stroke rate alone.
+
+**Not tried on a real machine yet.** It is not known at which point of the stroke a machine counts, so the oars may be early or late by always the same time. To find it:
+
+1. Film handle and tablet together for a minute, and read off how much later than the pull the blades go in.
+2. Try the opposite with `?stroke=<ms>`: `?stroke=300` means that the machine counts 300 ms after the start of the pull, and shows the oars 300 ms earlier.
+3. Enter the value as `strokeShift` of the protocol in `src/rower/protocols/`.
+
+With `?debug=1`, **Kopieren** also gives every packet of the last two and a half minutes with its time. Saved as `test/fixtures/mr380-strokes.txt`, it is checked by `test/strokeClock.test.ts`.
 
 ### Traffic
 
@@ -264,9 +283,10 @@ All menus are a white board at the left edge; the river stays in sight beside it
 
 - **Start screen:** all routes with the course of their river (all drawn to the same scale), length and usual time (at 2:10 /500 m). The chosen route has the button **Diese Strecke rudern**. Choosing another one loads the app again with it, and the device remembers it; a connected rowing machine and fullscreen stay (see [Two pages](#two-pages)). The start screen comes at once and the route loads behind it, in small pieces, so that the page answers taps meanwhile (`src/breathe.ts`).
 - **Umgekehrt fahren** turns the chosen route round, for example Ottensheim to Linz, on the Danube then with the current. The direction is remembered for each route. Only the boat goes the other way: ships keep their directions, and distance counts from the other end (`backwards` in `src/route/route.ts`).
-- **Second menu:** light (**Morgen**, **Mittag**, **Abend**, in Linz also **Nacht**), weather (**Klar**, **Nebel**, **Regen**), the switch **Namen im Bild zeigen**, then **Rudergerät verbinden** (Web Bluetooth) or **Simulation starten**. While a rowing machine is connected, **Losrudern mit …** takes the place of connecting, and **Trennen** ends the connection. All choices are remembered. With another light only colours, haze and brightness change; the sun direction stays, because the shadows in the orthophoto fit only that one. **Nacht** is the blue hour after sunset, without sun and shadows; a route without it shows **Abend** when **Nacht** was chosen on another one (`NIGHT_ROUTES` in [src/world/atmosphere.ts](src/world/atmosphere.ts)).
+- **Second menu:** light (**Morgen**, **Mittag**, **Abend**, in Linz also **Nacht**), weather (**Klar**, **Nebel**, **Regen**), sounds (**Alles**, **Nur Umgebung** without the strokes, **Aus**), the switch **Namen im Bild zeigen**, then **Rudergerät verbinden** (Web Bluetooth) or **Simulation starten**. While a rowing machine is connected, **Losrudern mit …** takes the place of connecting, and **Trennen** ends the connection. All choices are remembered. With another light only colours, haze and brightness change; the sun direction stays, because the shadows in the orthophoto fit only that one. **Nacht** is the blue hour after sunset, without sun and shadows; a route without it shows **Abend** when **Nacht** was chosen on another one (`NIGHT_ROUTES` in [src/world/atmosphere.ts](src/world/atmosphere.ts)).
 - **While rowing:** pace /500 m and stroke rate at the bottom left, distance and time at the bottom right, all in one size; the pulse above the pace and the power above the time, each only once the machine has sent it (`src/rower/effort.ts`), a dash when the pulse is lost; at the top left the river with the boat on it, the way still to go and the next bridge from 1 km on. Starting a ride switches to fullscreen and landscape and keeps the screen awake, where the browser allows it. The screen also stays on in fullscreen without a ride (`src/tabletMode.ts`).
 - **Names in the picture:** sights are named one at a time for 6 seconds, each once in a ride, in white without a plate, with a thin line to the place (`src/world/sights.ts` lists them with the stretch on which they can be seen, for each direction; `src/hud/sightName.ts` finds the place for the name).
+- **Sound:** the button with the loudspeaker beside the pause button turns the sound off and on. The menus and the finish are silent; during a pause only the surroundings are heard. The iPad is silent when its mute switch is on.
 - **Pause:** the button at the top right stops distance and time. On a rowing machine the next stroke goes on, in the simulation the button **Weiterrudern**.
 - **Lost connection:** the ride stands still and the board offers **Neu verbinden**. When it is lost outside a ride, there is no message; the second menu then offers connecting again.
 - **Finish:** a summary, whose button leads back to the start screen.
@@ -339,6 +359,7 @@ Keyboard:
 | Arrow Up / Arrow Down | Simulation faster / slower, in the steps 1×, 2×, 5×, 10×, 20×, 50×, 100×. The connection label shows the factor (e.g. "Simulation ×10"). Session time and distance continue without a jump. No effect with a real rower. |
 | L | Next light: Mittag, Morgen, Abend, in Linz also Nacht |
 | W | Next weather: Klar, Nebel, Regen |
+| G | Sound off and on |
 | Esc | Ends the session, stops the simulation or the Bluetooth connection and shows the start screen. In fullscreen the first Esc only leaves fullscreen. |
 
 ### Debug parameters
@@ -352,6 +373,7 @@ Keyboard:
 | `?route=london-thames` | Route for this visit: `linz-ottensheim`, `london-thames`, `geirangerfjord` or `sydney-harbour`; without it the one chosen last, at first the Danube |
 | `?light=morning` | Light mood for this visit: `morning`, `noon`, `evening` or (Linz only) `night` |
 | `?weather=rain` | Weather for this visit: `clear`, `mist` or `rain` |
+| `?stroke=300` | Ms from the start of the pull to the moment at which the machine counts the stroke ([more](#strokes-in-time-with-the-rower)) |
 | `?debug=1` | Overlay with frames per second, resolution (pixels drawn, share of the quality level's full resolution), screen size and pixel ratio, quality level, detail textures held, draw calls and triangles of the whole frame and of each pass (shade from above, mirror with the ships' shadows, main picture), trees, session state and raw rower data; panel **Bluetooth-Diagnose** with every step of the connection |
 | `?quality=low\|basic\|medium\|high` | Force a quality level and turn off the automatic adjustment of quality and resolution |
 | `?view=x,y,z,tx,ty,tz` | Fixed camera at the boat position plus (x, y, z) metres (east, up, south), looking at the boat plus (tx, ty, tz); combine with `?at=` to look at the banks |

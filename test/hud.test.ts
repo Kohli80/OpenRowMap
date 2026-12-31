@@ -249,6 +249,28 @@ describe('second menu: rowing machine, light and weather (new-hud-and-menus)', (
     expect(q(rare, '.hint').textContent).toMatch(/WaterRower/);
   });
 
+  it('offers the sounds and marks the chosen one', () => {
+    const { hud, root } = makeHud();
+    const onSelect = vi.fn();
+    show(hud, { sound: { options: [{ id: 'all', label: 'Alles' }, { id: 'surroundings', label: 'Nur Umgebung' }, { id: 'off', label: 'Aus' }], selected: 'all', onSelect } });
+    expect(q(root, '[data-sound=all]').getAttribute('aria-pressed')).toBe('true');
+    q(root, '[data-sound=surroundings]').click();
+    expect(onSelect).toHaveBeenCalledWith('surroundings');
+    expect(q(root, '[data-sound=all]').getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('has a sound button in the ride that shows its state', () => {
+    const { hud, root } = makeHud();
+    hud.onSound = vi.fn();
+    const b = q(root, '.hud-sound');
+    b.click();
+    expect(hud.onSound).toHaveBeenCalledOnce();
+    expect(b.getAttribute('aria-pressed')).toBe('true');
+    hud.setSound(false);
+    expect(b.getAttribute('aria-pressed')).toBe('false');
+    expect(b.getAttribute('aria-label')).toBe('Geräusche');
+  });
+
   it('switches light and the names in the picture', () => {
     const { hud, root } = makeHud();
     const onSelect = vi.fn();

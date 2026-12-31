@@ -66,7 +66,7 @@ try {
 }
 ```
 
-Clicks and queries go to `app`, pictures and keys to `page`. Simpler, when the frame does not matter: open `/ride.html?…` directly. Always give waits a time limit: if the route does not load, the page waits for ever. Screens carry `data-screen` (`start`, `connect`, `finish`, `sources`), a ride that stands still `data-notice` (`pause`, `disconnected`, `reconnecting`, `no-data`). Choices carry `data-route`, `data-ride` (`start`, `resume`, `restart`), `data-light`, `data-weather`, `data-action` (`reverse`, `bluetooth`, `row`, `disconnect`, `simulation`, `names`, `sources`); the pause button is `.hud-pause`.
+Clicks and queries go to `app`, pictures and keys to `page`. Simpler, when the frame does not matter: open `/ride.html?…` directly. Always give waits a time limit: if the route does not load, the page waits for ever. Screens carry `data-screen` (`start`, `connect`, `finish`, `sources`), a ride that stands still `data-notice` (`pause`, `disconnected`, `reconnecting`, `no-data`). Choices carry `data-route`, `data-ride` (`start`, `resume`, `restart`), `data-light`, `data-weather`, `data-sound` (`all`, `surroundings`, `off`), `data-action` (`reverse`, `bluetooth`, `row`, `disconnect`, `simulation`, `names`, `sources`); the pause button is `.hud-pause`, the sound button `.hud-sound`.
 
 Names of sights: `.hud-sight.shown .name` is there for only 6 s after `?at=…` has loaded, then the next one comes after 3 s. After a change to `src/world/sights.ts` look at each one in the app, at the start and the end of its stretch; bridges in front of a sight are not in the tests.
 

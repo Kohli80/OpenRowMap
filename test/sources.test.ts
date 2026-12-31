@@ -3,6 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { LICENCE_TEXTS, SOURCE_GROUPS } from '../src/hud/sources';
 import { createSourcesPage } from '../src/hud/sourcesPage';
+import { RECORDINGS, SOUNDS } from '../src/sound/soundList';
 import { SURFACES } from '../src/world/surfaceList';
 
 const all = SOURCE_GROUPS.flatMap((g) => g.sources);
@@ -41,6 +42,17 @@ describe('sources and licences', () => {
 
   it('names every surface taken from Poly Haven', () => {
     for (const { asset } of SURFACES) if (asset) expect(text).toContain(asset);
+  });
+
+  it('names every recording with its author, page and licence, and lists none that is not used', () => {
+    const used = new Set(Object.values(SOUNDS).map((s) => s.from));
+    for (const [id, r] of Object.entries(RECORDINGS)) {
+      const entry = all.find((s) => s.name === r.title);
+      expect(entry, r.title).toMatchObject({ url: r.page, by: r.by });
+      expect(entry!.licence!.label).toBe(r.licence);
+      expect(entry!.use, id).toBeTruthy();
+      expect(used.has(id as keyof typeof RECORDINGS), id).toBe(true);
+    }
   });
 
   it('links only to https pages, in a tab of their own', () => {

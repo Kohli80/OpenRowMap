@@ -3,3 +3,4 @@ dist/
 .vite/
 coverage/
 tools/build-route/cache/
+tools/build-sounds/cache/

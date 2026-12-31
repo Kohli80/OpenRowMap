@@ -136,6 +136,11 @@ export class BleRowerSource implements RowerSource {
     return this.links.map((l) => protocolLabel(l.protocol)).join(', ') || undefined;
   }
 
+  /** Ms from the start of the pull to the count of the stroke, where that was measured for the protocol in use. */
+  get strokeShift(): number {
+    return this.links.find((l) => l.sends)?.protocol.strokeShift ?? 0;
+  }
+
   /** True while the rower is connected but has sent no rowing data for a while. */
   get silent(): boolean {
     return this._silent;

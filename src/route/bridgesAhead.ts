@@ -49,6 +49,17 @@ export function bridgesAlong(path: Pick<RoutePath, 'length' | 'poseAt'>, crossin
   return [...first].map(([name, at]) => ({ name, at })).sort((a, b) => a.at - b.at);
 }
 
+/** Tells whether a place on the water lies under the deck of a bridge. */
+export function deckAbove(crossings: readonly Crossing[]): (x: number, z: number) => boolean {
+  const spans = crossings.filter((c) => c.kind === 'bridge' && !c.area).flatMap((c) => c.points.slice(1).map((b, i) => ({ a: c.points[i], b, half: c.width / 2 })));
+  return (x, z) =>
+    spans.some(({ a, b, half }) => {
+      const [dx, dz] = [b[0] - a[0], b[1] - a[1]];
+      const t = Math.min(1, Math.max(0, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1)));
+      return Math.hypot(a[0] + dx * t - x, a[1] + dz * t - z) < half;
+    });
+}
+
 /** The bridge the boat comes to next, with the metres up to it; undefined while it is far off. */
 export function nextBridge(bridges: BridgeAhead[], distance: number): { name: string; distance: number } | undefined {
   const next = bridges.find((b) => b.at > distance);

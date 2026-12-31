@@ -8,7 +8,7 @@ import type { Plugin } from 'vite';
 import { applyFilter, packHeader, type Filter } from '../../src/assets/packFormat.ts';
 
 /** Folders of public/ that the app loads through src/assets/assets.ts; public/_headers lets browsers keep them for good. */
-const FOLDERS = ['models', 'routes', 'textures'];
+const FOLDERS = ['models', 'routes', 'sounds', 'textures'];
 /** Raise when the packing changes, so that the names change too. */
 const PACK_VERSION = 1;
 

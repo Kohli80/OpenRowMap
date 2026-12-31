@@ -71,6 +71,8 @@ export interface ConnectOptions {
   message?: string;
   light?: Choice;
   weather?: Choice;
+  /** What is heard during a ride. */
+  sound?: Choice;
   /** Whether sights are named in the picture. */
   names?: { on: boolean; onChange(on: boolean): void };
 }
@@ -197,6 +199,10 @@ function facts(items: Array<{ label: string; value: string; key: string }>): HTM
   return list;
 }
 
+const SPEAKER = 'M3 9V15H7L13 20V4L7 9Z';
+const WAVES = 'M16.5 8.5C18.5 10.5 18.5 13.5 16.5 15.5M19 5.5C22.7 9.2 22.7 14.8 19 18.5';
+const CROSS = 'M16.5 9L22 15M22 9L16.5 15';
+
 /** State of the route behind the menus. */
 export type Loading = 'loading' | 'failed' | 'done';
 
@@ -212,6 +218,8 @@ const CONNECT_TEXT: Record<Loading, string> = {
 export class Hud {
   /** The pause button of the ride was pressed. */
   onPause: () => void = () => undefined;
+  /** The sound button of the ride was pressed. */
+  onSound: () => void = () => undefined;
   /** The board has opened, closed or changed its width: it covers so many pixels at the left edge. */
   onBoard: (width: number) => void = () => undefined;
 
@@ -234,6 +242,7 @@ export class Hud {
   private readonly riverBox = el('div', 'hud-river');
   private readonly where = el('div', 'hud-where');
   private readonly pauseButton = button('', () => this.onPause(), 'hud-pause');
+  private readonly soundButton = button('', () => this.onSound(), 'hud-sound');
   private readonly sight = new SightName();
   private river: RiverCourse | undefined;
   private goal = '';
@@ -254,6 +263,9 @@ export class Hud {
     this.pauseButton.setAttribute('aria-label', 'Pause');
     this.pauseButton.append(svg('svg', { viewBox: '0 0 22 24', 'aria-hidden': 'true' }, svg('path', { d: 'M5 2V22M17 2V22' })));
 
+    this.soundButton.setAttribute('aria-label', 'Geräusche');
+    this.setSound(true);
+
     const value = (key: ValueKey, unit: string, icon?: SVGElement) => {
       const box = el('div', 'hud-value');
       box.dataset.metric = key;
@@ -272,7 +284,7 @@ export class Hud {
     const right = el('div', 'hud-values right');
     right.append(this.power, value('distance', 'Meter'), value('time', 'Zeit'));
 
-    this.live.append(this.sight.element, this.where, this.pauseButton, left, right);
+    this.live.append(this.sight.element, this.where, this.soundButton, this.pauseButton, left, right);
     this.live.hidden = true;
     this.overlay.hidden = true;
     root.append(this.live, this.attribution, this.overlay);
@@ -283,6 +295,12 @@ export class Hud {
     });
     // The names were measured in another typeface until this one is there.
     void document.fonts?.ready.then(() => this.forgetLayout());
+  }
+
+  /** Shows on the button of the ride whether sound is on. */
+  setSound(on: boolean): void {
+    this.soundButton.setAttribute('aria-pressed', String(on));
+    this.soundButton.replaceChildren(svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, svg('path', { d: SPEAKER, class: 'body' }), svg('path', { d: on ? WAVES : CROSS })));
   }
 
   setRoute(trip: Trip, attribution: string[] = []): void {
@@ -342,7 +360,7 @@ export class Hud {
 
   private placeOf(name: string, at: { x: number; y: number }) {
     if (!this.layout) {
-      const corners = [this.where, this.pauseButton].map((e) => e.getBoundingClientRect());
+      const corners = [this.where, this.pauseButton, this.soundButton].map((e) => e.getBoundingClientRect());
       const scale = parseFloat(getComputedStyle(this.pauseButton).width) / 60 || 1;
       this.layout = {
         // Room for the longest lines, whatever they say at the moment.
@@ -440,6 +458,7 @@ export class Hud {
     const body = el('div', 'body');
     if (o.light) body.append(choiceRow('Licht', 'light', o.light));
     if (o.weather) body.append(choiceRow('Wetter', 'weather', o.weather));
+    if (o.sound) body.append(choiceRow('Geräusche', 'sound', o.sound));
     if (o.names) {
       const names = switchRow('Namen im Bild zeigen', o.names.on, o.names.onChange);
       names.dataset.action = 'names';

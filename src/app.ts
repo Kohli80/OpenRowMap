@@ -17,6 +17,9 @@ import { platformOf } from './rower/platform';
 import { PROTOCOLS, isProtocolChoice, protocolLabel, type ProtocolChoice } from './rower/protocols';
 import { Effort } from './rower/effort';
 import { MetricsStore, type RowerSource } from './rower/rowerSource';
+import { Mixer, isSoundKind, type SoundKind } from './sound/mixer';
+import { SoundPlayer } from './sound/player';
+import { StrokeClock } from './rower/strokeClock';
 import { SimRowerSource, stepSimSpeed } from './rower/simRower';
 import { SHORTEST_RIDE, clearRide, loadRide, saveRide } from './session/savedRide';
 import { ScaledClock } from './session/scaledClock';
@@ -41,10 +44,14 @@ const ROUTE_KEY = 'openrowmap.route';
 const BACK_KEY = 'openrowmap.back.';
 const PROTOCOL_KEY = 'openrowmap.protocol';
 const NAMES_KEY = 'openrowmap.names';
+/** The kind of sound chosen last, and whether it was switched off since. */
+const SOUND_KEY = 'openrowmap.sound';
+const SOUND_ON_KEY = 'openrowmap.soundOn';
 /** For this visit: the window about missing Bluetooth was shown; choosing a route loads the page again. */
 const TOLD_KEY = 'openrowmap.bluetoothTold';
 const AUTO_HINT = 'Erkennt am Gerät, welches Protokoll es spricht';
 const LIGHT_LABELS: Record<LightMood, string> = { morning: 'Morgen', noon: 'Mittag', evening: 'Abend', night: 'Nacht' };
+const SOUND_CHOICES: ReadonlyArray<{ id: SoundKind; label: string }> = [{ id: 'all', label: 'Alles' }, { id: 'surroundings', label: 'Nur Umgebung' }, { id: 'off', label: 'Aus' }];
 const WEATHER_LABELS: Record<Weather, string> = { clear: 'Klar', mist: 'Nebel', rain: 'Regen' };
 
 /** The light mood chosen last on this device; storage may be blocked. */
@@ -64,6 +71,16 @@ function storedWeather(): Weather {
     return isWeather(v) ? v : 'clear';
   } catch {
     return 'clear';
+  }
+}
+
+/** The kind of sound chosen last on this device; storage may be blocked. */
+function storedSound(): SoundKind {
+  try {
+    const v = localStorage.getItem(SOUND_KEY);
+    return isSoundKind(v) && v !== 'off' ? v : 'all';
+  } catch {
+    return 'all';
   }
 }
 
@@ -147,6 +164,22 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
   let protocol = storedProtocol();
   /** Whether sights are named in the picture. */
   let names = !stored(NAMES_KEY, '0');
+  /** What is heard while the sound is on, and whether it is. */
+  let soundKind = storedSound();
+  let soundOn = !stored(SOUND_ON_KEY, '0');
+  const sound = (): SoundKind => (soundOn ? soundKind : 'off');
+  /** Tells the player at once whether sound is wanted: only within a tap the browser lets it begin. */
+  let syncSound = () => {};
+  const setSound = (kind: SoundKind) => {
+    soundOn = kind !== 'off';
+    if (kind !== 'off') soundKind = kind;
+    store(SOUND_KEY, soundKind);
+    store(SOUND_ON_KEY, soundOn ? '1' : '0');
+    hud.setSound(soundOn);
+    syncSound();
+  };
+  hud.setSound(soundOn);
+  hud.onSound = () => setSound(soundOn ? 'off' : soundKind);
   /** Brings the chosen light and weather into the world, once there is one. */
   let applyMood = () => {};
   /** The ride left unfinished on this route, and whether the next one goes on from there. */
@@ -249,6 +282,13 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
           if (isWeather(id)) setWeather(id);
         },
       },
+      sound: {
+        options: SOUND_CHOICES,
+        selected: sound(),
+        onSelect: (id) => {
+          if (isSoundKind(id)) setSound(id);
+        },
+      },
       names: {
         on: names,
         onChange: (on) => {
@@ -342,6 +382,8 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
   const metrics = new MetricsStore();
   const effort = new Effort();
   const smoother = new DistanceSmoother();
+  /** When the rower pulls, in session time. */
+  let strokeClock = new StrokeClock();
   let source: RowerSource | undefined;
   if (params.debug) gone.addEventListener('abort', new ConnectionPanel(debugRoot, ble.log).close);
   let sim: SimRowerSource | undefined;
@@ -353,6 +395,16 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
     for (const off of unsubscribe) off();
   });
 
+  const player = new SoundPlayer({ signal: gone });
+  const mixer = new Mixer();
+  /**
+   * The ride has had its machine. Not before: sound that begins in the same tap keeps the browser from opening the
+   * picker for the rowing machine.
+   */
+  let joined = false;
+  const riding = () => !inMenu() && session.state !== 'finished' && (joined || params.at !== undefined);
+  syncSound = () => player.setWanted(soundOn && riding());
+
   const newSession = () => {
     const sessionClock = clock;
     session = new Session({ routeLength: route.path.length, from: from(), now: () => sessionClock.now(performance.now()) });
@@ -360,6 +412,7 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
     session.onResume(() => hud.hideOverlay());
     metrics.reset();
     effort.reset();
+    strokeClock = new StrokeClock();
     guide.reset();
     placeBoat();
     session.onFinish((summary) => {
@@ -393,6 +446,7 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
   const useSource = (next: RowerSource, scale: number) => {
     for (const off of unsubscribe) off();
     source = next;
+    joined = next.state === 'connected';
     clock = new ScaledClock(scale, performance.now());
     screen = 'ride';
     backButton.leaveStart();
@@ -401,6 +455,8 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
       next.onMetrics((partial) => {
         const now = performance.now();
         effort.update(partial, now);
+        strokeClock.shift = params.stroke ?? (next === ble ? ble.strokeShift : 0);
+        strokeClock.push(partial, clock.now(now));
         session.update({ ...metrics.merge(partial), heartRate: effort.heartRate(now) });
         // Only readings with a distance drive the boat; stroke-only packets must not restart the glide.
         if (partial.totalDistance !== undefined) smoother.push(session.distance, now, metrics.metrics.strokeRate, clock.scale);
@@ -410,8 +466,13 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
         if (state === 'connected') {
           metrics.forget('totalDistance');
           metrics.forget('strokeCount');
+          strokeClock.forget();
         }
         session.setConnected(state === 'connected');
+        if (state === 'connected') {
+          joined = true;
+          syncSound();
+        }
         if (next.kind === 'sim' && state === 'connected') hud.setConnection('simulated', speedLabel(clock.scale));
         else hud.setConnection(state, next === ble && state === 'connected' ? protocolDetail() : undefined);
         if (state === 'connected') {
@@ -423,6 +484,7 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
     ];
     hud.hideOverlay();
     hud.showLive(true);
+    syncSound();
     // Connected since an earlier ride: no change of state will tell.
     if (next === ble && ble.state === 'connected') showSilence();
   };
@@ -510,6 +572,7 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
     if (source === ble) ble.leave();
     else source?.disconnect();
     source = undefined;
+    joined = false;
     sim = undefined;
     clock = new ScaledClock(1, performance.now());
     saved = loadRide(tripKey(trip));
@@ -537,6 +600,9 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
     } else if ((e.key === 'l' || e.key === 'L') && !e.ctrlKey && !e.metaKey && !e.altKey) {
       const moods = moodsOf(routeId);
       setLight(moods[(moods.indexOf(shownLight()) + 1) % moods.length]);
+      if (screen === 'connect') showConnect(connectMessage);
+    } else if ((e.key === 'g' || e.key === 'G') && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      setSound(soundOn ? 'off' : soundKind);
       if (screen === 'connect') showConnect(connectMessage);
     } else if ((e.key === 'w' || e.key === 'W') && !e.ctrlKey && !e.metaKey && !e.altKey) {
       setWeather(WEATHERS[(WEATHERS.indexOf(weather) + 1) % WEATHERS.length]);
@@ -612,10 +678,17 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
     const now = performance.now();
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
-    const strokeRate = session.state === 'rowing' && !session.paused ? metrics.metrics.strokeRate : 0;
+    const rowing = session.state === 'rowing' && !session.paused && source?.state === 'connected';
+    const beat = rowing ? strokeClock.at(clock.now(now)) : undefined;
+    // Without a count of the strokes only their rate is known.
+    const strokeRate = rowing ? (beat ? beat.rate : metrics.metrics.strokeRate) : 0;
     // Before drawing, because a new resolution clears the canvas.
     adaptToFrameRate(now);
-    world.frame(dt * clock.scale, smoother.valueAt(now), strokeRate);
+    world.frame(dt * clock.scale, smoother.valueAt(now), strokeRate, beat?.cycles);
+    syncSound();
+    // What is seen is heard; while the ride stands still, only the surroundings.
+    if (soundOn) player.play(mixer.mix(world.heard, { kind: sound(), riding: riding(), still: !rowing, rain: weather === 'rain', night: shownLight() === 'night' }, now));
+    else player.play({ loops: {}, shots: [] });
     nameSights(now);
     // The first picture takes longest; only after it the page answers a tap at once.
     if (!drawn) {

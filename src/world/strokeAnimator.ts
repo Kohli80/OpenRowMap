@@ -11,6 +11,10 @@ export const BLADE_LEVER = 1.85;
 /** How far a blade slips back through the water during a drive, in metres (R12). */
 export const BLADE_SLIP = 0.3;
 
+/** While the oars come into time with the rower, they go at most this much faster or slower, as a share (add-sounds, D0a). */
+const CATCH_UP = 0.2;
+/** How soon a difference is made up for: share of it per stroke. */
+const CATCH_UP_SHARE = 0.8;
 /** Time constant (s) for oars to settle into the resting position after strokes stop. */
 const SETTLE_TIME = 0.6;
 
@@ -50,7 +54,7 @@ const SLIDE = 0.35;
 const REST: OarPose = { sweep: 0, lift: 0.15, slide: 0 };
 
 /**
- * Drives the oar animation from the stroke rate. The cycle advances at
+ * Drives the oar animation from the stroke rate, in time with the rower's own strokes where these are known. The cycle advances at
  * strokeRate strokes per minute; at a stroke rate of 0 it stops and the
  * oars ease into a resting position.
  */
@@ -66,12 +70,23 @@ export class StrokeAnimator {
   /**
    * Advance by `dt` seconds at `strokeRate` strokes per minute, with the boat moving at
    * `waterSpeed` m/s through the water. Reports whether the blades entered the water (catch,
-   * start of the drive) or left it (finish) during this step.
+   * start of the drive) or left it (finish) during this step. `beat`: where the rower is in the stroke at the end
+   * of this step, if known; only its fraction counts.
    */
-  update(dt: number, strokeRate: number | undefined, waterSpeed = 0): StrokeEvents {
+  update(dt: number, strokeRate: number | undefined, waterSpeed = 0, beat?: number): StrokeEvents {
     const rowing = strokeRate !== undefined && strokeRate > 0;
     const before = this.cycles;
-    if (rowing) this.cycles += (strokeRate / 60) * dt;
+    if (rowing) {
+      const step = (strokeRate / 60) * dt;
+      this.cycles += step;
+      if (beat !== undefined) {
+        // The shorter way round, at most half a stroke.
+        const off = beat - this.cycles - Math.round(beat - this.cycles);
+        // Oars at rest start where the rower is; else they catch up little by little, never backwards.
+        if (this.blend < 0.05) this.cycles = Math.max(0, this.cycles + off);
+        else this.cycles += Math.min(CATCH_UP * step, Math.max(-CATCH_UP * step, off * Math.min(1, CATCH_UP_SHARE * step)));
+      }
+    }
     // Only strokes the oars really show: not while easing in from or out to rest.
     const visible = rowing && this.blend > 0.5;
     const newStroke = Math.floor(this.cycles) > Math.floor(before);

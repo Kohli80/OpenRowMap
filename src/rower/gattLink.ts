@@ -212,6 +212,7 @@ export class ProtocolLink {
       const logged = count <= LOGGED_PACKETS || now - lastLogged >= LOG_PACKET_EVERY_MS;
       if (logged) lastLogged = now;
       const packet = `${name} Paket ${count}: ${toHex(view)}`;
+      this.logger.record(`${name} ${toHex(view)}`);
       let metrics: RowerMetrics | undefined;
       try {
         metrics = decode(view);

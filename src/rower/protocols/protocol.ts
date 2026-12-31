@@ -23,6 +23,11 @@ export interface RowerProtocol {
    * The best one is started first.
    */
   suits(services: ReadonlySet<string>, name: string): number;
+  /**
+   * Ms from the start of the pull to the moment at which a machine counts and reports the stroke (add-sounds, D0b).
+   * Left out until it was measured on a real machine; `?stroke=` tries a value.
+   */
+  strokeShift?: number;
   /** Subscribes, greets the machine and starts the polls. Throws when a needed part is missing. */
   open(link: ProtocolLink): Promise<void>;
 }

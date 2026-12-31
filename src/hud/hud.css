@@ -95,7 +95,8 @@
   display: none;
 }
 
-.hud-pause {
+.hud-pause,
+.hud-sound {
   position: absolute;
   right: calc(max(32 * var(--u), var(--safe-right) + 12px));
   top: calc(32 * var(--u) + var(--inset-top, env(safe-area-inset-top, 0px)));
@@ -114,13 +115,30 @@
 .hud-pause svg {
   height: 40%;
 }
-.hud-pause path {
+.hud-pause path,
+.hud-sound path {
   stroke: var(--petrol);
   stroke-width: 6;
 }
-.hud-pause:focus-visible {
+.hud-pause:focus-visible,
+.hud-sound:focus-visible {
   outline: 3px solid #fff;
   outline-offset: 3px;
+}
+
+/* Beside the pause button, to its left. */
+.hud-sound {
+  right: calc(max(32 * var(--u), var(--safe-right) + 12px) + max(48px, 60 * var(--u)) + max(10px, 12 * var(--u)));
+}
+.hud-sound svg {
+  height: 52%;
+}
+.hud-sound path {
+  fill: none;
+  stroke-width: 2.2;
+}
+.hud-sound .body {
+  fill: var(--petrol);
 }
 
 /* Left what the next stroke changes, right what the ride has come to; pulse and power each in a corner above. */

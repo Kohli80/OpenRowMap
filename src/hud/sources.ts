@@ -1,5 +1,6 @@
 import barlowLicence from '../../node_modules/@fontsource/barlow-semi-condensed/LICENSE?raw';
 import earcutLicence from '../../node_modules/earcut/LICENSE?raw';
+import { RECORDINGS } from '../sound/soundList';
 import threeLicence from '../../node_modules/three/LICENSE?raw';
 
 export interface Link {
@@ -43,6 +44,17 @@ const texture = (asset: string, by: string, use: string): Source => ({
   use,
   licence: CC0,
 });
+
+const RECORDING_USE: Record<keyof typeof RECORDINGS, string> = {
+  rowing: 'Eintauchen der Ruderblätter',
+  rowingSlowly: 'Ausheben der Ruderblätter und Tropfen',
+  waves: 'Plätschern am Boot',
+  brook: 'Rauschen in der Fahrt',
+  rain: 'Regen',
+  gulls: 'Möwenrufe',
+  shipHorn: 'Schiffshorn',
+  linerHorn: 'Horn der Kreuzfahrtschiffe',
+};
 
 /**
  * Everything the app is made from or was built after. Whatever is newly used belongs here
@@ -174,6 +186,11 @@ export const SOURCE_GROUPS: SourceGroup[] = [
         licence: CC0,
       },
     ],
+  },
+  {
+    title: 'Geräusche',
+    intro: 'Die Schiffsmotoren sind berechnet. Alles andere sind Ausschnitte aus Aufnahmen, gefiltert und in der Lautstärke angeglichen.',
+    sources: Object.entries(RECORDINGS).map(([id, r]) => ({ name: r.title, url: r.page, by: r.by, use: RECORDING_USE[id as keyof typeof RECORDINGS], licence: CC0 })),
   },
   {
     title: 'Fremder Programmcode in der App',

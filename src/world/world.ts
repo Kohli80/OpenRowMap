@@ -2,7 +2,9 @@ import * as THREE from 'three';
 import { buildShade, castShade, installShade, setBounce, setLandShade, shadeUniforms } from './shade';
 import { buildRain } from './rain';
 import { RIDE_TIMEOUT, fetchBinary, primeAsset } from '../assets/assets';
+import { deckAbove } from '../route/bridgesAhead';
 import { backwards, type LoadedRoute } from '../route/route';
+import type { Heard } from '../sound/mixer';
 import { buildBank } from './bank';
 import { bladePositions, buildBoat } from './boat';
 import { setBankWaterLevel } from './meadow';
@@ -60,9 +62,11 @@ const REFLECTED_TREES = 1000;
 const INSET_MS = 220;
 
 export interface World {
-  /** Advance and draw one frame. `distance` is the smoothed session distance in metres. */
-  frame(dt: number, distance: number, strokeRate: number | undefined): void;
+  /** Advance and draw one frame. `distance` is the smoothed session distance in metres; `beat` where the rower is in the stroke, if known. */
+  frame(dt: number, distance: number, strokeRate: number | undefined, beat?: number): void;
   readonly renderer: THREE.WebGLRenderer;
+  /** What there was to hear in the last frame; the same object each time. */
+  readonly heard: Heard;
   /** Debug text: quality level, detail textures held, draw calls. */
   stats(): string;
   /** Switch the quality level at runtime (design R9). */
@@ -382,8 +386,11 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
   // Drops falling off the blades on their way back: how many are still to come, and when the next one falls.
   let drips = 0;
   let nextDrip = 0;
+  const covered = deckAbove(route.crossings);
+  const heard: Heard = { catch: false, finish: false, speed: 0, boat: { x: 0, z: 0 }, ear: { x: 0, z: 0, rightX: 1, rightZ: 0 }, gulls: birds.gulls, ships: [], covered: false };
   return {
     renderer,
+    heard,
     setMood(mood, weather) {
       setMood(mood, weather);
       night = mood === 'night';
@@ -419,7 +426,7 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
     },
     stats: () =>
       [`resolution     ${canvas.width} × ${canvas.height} px (${Math.round(resolution * 100)} %)`, `screen         ${window.innerWidth} × ${window.innerHeight}, pixel ratio ${+window.devicePixelRatio.toFixed(2)}`, `quality        ${level}`, `detail tex     ${streamer.count}/${quality.detailTextures}`, `draw calls     ${renderer.info.render.calls}`, `triangles      ${renderer.info.render.triangles}`, `  shade        ${passes.shade}`, `  mirror       ${passes.mirror}`, `  main         ${passes.main}`, `trees          ${trees.count}`, `terrain fine   ${terrain.fineChunks}`, `landmark tris  ${landmarks.triangles + parts.triangles}`].join('\n'),
-    frame(dt, distance, strokeRate) {
+    frame(dt, distance, strokeRate, beat) {
       time += dt;
       if (inset !== wantedInset) {
         // In real time, also while the simulation runs faster.
@@ -430,7 +437,7 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
         aim();
       }
       // Speed through the water: the boat rows against the current (R12), the other way round with it.
-      const events = strokes.update(dt, strokeRate, Math.max(0, speed + (reversed ? -CURRENT : CURRENT)));
+      const events = strokes.update(dt, strokeRate, Math.max(0, speed + (reversed ? -CURRENT : CURRENT)), beat);
       // The boat moves in jerks with its strokes; the camera follows at the steady speed.
       const steady = way.poseAt(distance);
       const pose = way.poseAt(distance + strokes.hull.surge);
@@ -505,6 +512,16 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
       setSkyTime(sky, time);
       rain.update(performance.now());
       camera.updateMatrixWorld();
+      heard.catch = events.catch;
+      heard.finish = events.finish;
+      heard.speed = wakeSpeed(speed, reversed);
+      heard.boat.x = pose.x;
+      heard.boat.z = pose.z;
+      const right = camera.matrixWorld.elements;
+      const flat = Math.hypot(right[0], right[2]) || 1;
+      Object.assign(heard.ear, { x: camera.position.x, z: camera.position.z, rightX: right[0] / flat, rightZ: right[2] / flat });
+      heard.ships = underWay;
+      heard.covered = covered(pose.x, pose.z);
       traffic.update(pose.x, pose.z, time, frustum.setFromProjectionMatrix(viewMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)));
       const low = camera.position.y - pose.y <= SEEN_HEIGHT && Math.hypot(camera.position.x - pose.x, camera.position.z - pose.z) <= SEEN_ASIDE;
       part = low ? 'low' : 'high';

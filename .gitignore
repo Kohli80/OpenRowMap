@@ -5,5 +5,6 @@ coverage/
 tools/build-route/cache/
 tools/build-rower/cache/
 tools/build-surfaces/cache/
+tools/build-sounds/cache/
 *.log
 .env

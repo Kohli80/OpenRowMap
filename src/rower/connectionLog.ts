@@ -24,6 +24,8 @@ export interface LogEntry {
 
 const LEVEL_MARK: Record<LogLevel, string> = { info: ' ', ok: '+', warn: '!', error: 'X', data: '<' };
 const MAX_ENTRIES = 500;
+/** So much of the end is kept packet by packet, to see the rhythm in which a machine reports, ms. */
+const RECORDED_MS = 150_000;
 /** Lines kept of the attempt before, from its end. */
 const PREVIOUS_LINES = 150;
 
@@ -34,6 +36,7 @@ export class ConnectionLog {
   private _entries: LogEntry[] = [];
   private dropped = 0;
   private previous = '';
+  private packets: Array<{ at: number; text: string }> = [];
   private readonly stages = new Map<ConnectionStage, StageState>();
   private readonly changed = new Emitter<LogEntry | undefined>();
 
@@ -56,6 +59,7 @@ export class ConnectionLog {
     this.header = header;
     this._entries = [];
     this.dropped = 0;
+    this.packets = [];
     this.stages.clear();
     this.changed.emit(undefined);
   }
@@ -69,6 +73,14 @@ export class ConnectionLog {
       this.dropped++;
     }
     this.changed.emit(entry);
+  }
+
+  /** Keeps a packet of the last minutes; it shows only in `toText`. */
+  record(text: string): void {
+    const at = this.now();
+    this.packets.push({ at, text });
+    // Dropped in larger pieces, as this runs with each packet.
+    if (this.packets.length % 100 === 0) this.packets = this.packets.filter((p) => at - p.at <= RECORDED_MS);
   }
 
   /** Changes the state of a stage that is still running, e.g. when the app gives up. */
@@ -92,7 +104,8 @@ export class ConnectionLog {
     const lines = this._entries.map(formatEntry);
     if (this.dropped > 0) lines.splice(MAX_ENTRIES / 2, 0, `… ${this.dropped} Einträge ausgelassen …`);
     const text = [this.header, this.stagesText(), ...lines].filter(Boolean).join('\n');
-    return this.previous ? `${text}\n\n--- Voriger Versuch ---\n${this.previous}` : text;
+    const packets = this.packets.length ? `\n\n--- Alle Pakete der letzten Minuten ---\n${this.packets.map((p) => `${((p.at - this.started) / 1000).toFixed(3)} ${p.text}`).join('\n')}` : '';
+    return this.previous ? `${text}${packets}\n\n--- Voriger Versuch ---\n${this.previous}` : text + packets;
   }
 
   private stagesText(): string {

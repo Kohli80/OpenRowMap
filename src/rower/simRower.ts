@@ -55,6 +55,7 @@ export class SimRowerModel {
   private time = 0;
   private distance = 0;
   private strokes = 0;
+  private catchAt: number | undefined;
   private elapsed = 0;
   private speed = 0;
   private rateOffset = 0;
@@ -72,6 +73,11 @@ export class SimRowerModel {
   get isRowing(): boolean {
     if (this.rowSeconds <= 0 || this.pauseSeconds <= 0) return true;
     return this.time % (this.rowSeconds + this.pauseSeconds) < this.rowSeconds;
+  }
+
+  /** Seconds of the simulation at which the last stroke began, to check what the app makes of its count. */
+  get lastCatch(): number | undefined {
+    return this.catchAt;
   }
 
   /** Advances the simulation by `seconds` and returns the full current metrics. */
@@ -94,7 +100,10 @@ export class SimRowerModel {
       const pace = this.basePace + this.paceOffset - this.rateOffset * 2;
       const target = 500 / pace;
       this.speed += (target - this.speed) * (1 - Math.exp(-dt / ROW_RESPONSE));
+      const before = this.strokes;
       this.strokes += (this.currentRate() / 60) * dt;
+      const begun = Math.floor(this.strokes);
+      if (begun > before) this.catchAt = this.time + (dt * (begun - before)) / (this.strokes - before);
     } else {
       this.speed *= Math.exp(-dt / GLIDE_DECAY);
       if (this.speed < STOP_SPEED) this.speed = 0;
