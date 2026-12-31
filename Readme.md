@@ -60,7 +60,7 @@ The app is published at <https://openrowmap.pages.dev>. It is served over HTTPS,
 
 Append `?sim=1` to the URL to drive the app with a simulated rower instead of Bluetooth, for example `http://localhost:5173/?sim=1`. `&speed=10` runs the simulation ten times faster to check a whole route quickly (maximum 100).
 
-The simulator rows at about 24 strokes/min and a pace of about 2:10 /500m with small variations, pauses for 20 s every 4 minutes, and glides to a stop in the pauses like a water rower. It sends real FTMS Rower Data packets through the same parser as the Bluetooth connection will.
+The simulator rows at about 24 strokes/min and a pace of about 2:10 /500m with small variations, pauses for 20 s every 4 minutes, and glides to a stop in the pauses like a water rower. Its made-up pulse climbs from 72 to about 140 while rowing and falls in the pauses. It sends real FTMS Rower Data packets through the same parser as the Bluetooth connection will.
 
 ### Route data
 
@@ -359,7 +359,7 @@ Shadows: the sun never moves, so `src/world/shade.ts` draws the world around the
 
 Weather: `conditions` in `src/world/atmosphere.ts` turns a light mood into fog or rain. Clouds spread the sun's light, so shadows get soft. Rain (`src/world/rain.ts`) falls in a box around the camera, not under bridges and roofs; the water shows rings where drops fall, and ground, decks and roofs are darker and mirror the sky.
 
-Night (Linz only): `src/world/nightLight.ts` switches everything that shines, and `nightOnly` hides by day what is drawn at night alone. Windows light up in the facade shader (`src/world/facade.ts`), a fixed share of rooms by kind of house. Lamps of bridges and streets are points (`src/world/lamps.ts`) in squares of 400 m; there are no light sources, the asphalt under a lamp is brightened by its own shader. Bridges without the parameter `light` get lamps if people drive or walk on them. Where the water has no mirror image, streaks are drawn for the lamps near it.
+Night (Linz only): `src/world/nightLight.ts` switches everything that shines, and `nightOnly` hides by day what is drawn at night alone. Windows light up in the facade shader (`src/world/facade.ts`), a fixed share of rooms by kind of house. Lamps of bridges and streets are points (`src/world/lamps.ts`) in squares of 400 m; there are no light sources, the asphalt under a lamp is brightened by its own shader. Bridges without the parameter `light` get lamps if people drive or walk on them. Landmarks with the parameter `light` are floodlit (`src/world/floodlight.ts`). Ships carry navigation lights on corners of their models, with the arcs of the rules, and vehicles head and tail lights (`src/world/shipLights.ts`). At **low** and **basic**, which have no mirror image by day, the water gets a small one at night, drawn in every other frame (`reflectionAt` in `src/world/quality.ts`).
 
 Haze: it scatters blue light most, so distant hills turn blue before they fade, and it is warmer towards the sun (`installHaze` in `src/world/atmosphere.ts`). Sky and haze share the formula.
 

@@ -23,18 +23,18 @@ Route Linz – Ottensheim only (design D2a). Each group is published when it is 
 
 ## 4. Sights
 
-- [ ] 4.1 List of the sights that are floodlit in reality, from photographs with sources, at most eight. Verify: the list stands in the design.
-- [ ] 4.2 Their floodlight. Verify: a picture of each from the river, against photographs; names of sights still readable.
+- [x] 4.1 List of the sights that are floodlit in reality, from photographs with sources, at most eight. Verify: the list stands in the design.
+- [x] 4.2 Their floodlight. Verify: a picture of each from the river, against photographs; names of sights still readable.
 
 ## 5. Ships, vehicles, boat
 
-- [ ] 5.1 Lit windows and navigation lights of all ships, including moored ones, the cable ferry. Verify: unit test: red to port, green to starboard for every kind of ship; pictures of a ship ahead and one overtaking.
-- [ ] 5.2 Head and tail lights of the vehicles on bridges and streets; the white light of the rowing boat. Verify: pictures; white ahead and red behind in both directions of travel.
+- [x] 5.1 Lit windows and navigation lights of all ships, including moored ones, the cable ferry. Verify: unit test: red to port, green to starboard for every kind of ship; pictures of a ship ahead and one overtaking.
+- [x] 5.2 Head and tail lights of the vehicles on bridges and streets; the white light of the rowing boat. Verify: pictures; white ahead and red behind in both directions of travel.
 
 ## 6. Water
 
-- [ ] 6.1 Lights in the mirror image at medium and high (D8). Verify: pictures below the Nibelungenbrücke and Eisenbahnbrücke; the streaks move with the waves.
-- [ ] 6.2 Light of lamps on the water at low and basic. Verify: pictures at both levels.
+- [x] 6.1 Lights in the mirror image at medium and high (D8). Verify: pictures below the Nibelungenbrücke and Eisenbahnbrücke; the streaks move with the waves.
+- [x] 6.2 Light of lamps on the water at low and basic. Verify: pictures at both levels.
 
 ## 7. Whole
 

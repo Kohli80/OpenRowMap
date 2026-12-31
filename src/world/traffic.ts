@@ -6,6 +6,7 @@ import { pierPlaces } from './cityBridges';
 import { Mesher } from './mesher';
 import { CURRENT } from './ripples';
 import { SURFACE, addSurfaces } from './surfaces';
+import { lightPoints, navigationLights } from './shipLights';
 import { LINER_LOOKS, appendCatamaran, appendCoaster, appendFerry, appendLiner, appendRib } from './fjordShips';
 import { buildFlag, type Flag } from './shipFlag';
 import { appendHarbourFerry } from './sydneyFerry';
@@ -301,7 +302,8 @@ export interface Ships {
 /** The cable ferry is drawn up to this far from its line, metres. */
 const FERRY_RANGE = 2500;
 
-export function buildShips(route: LoadedRoute, heightAt: (x: number, z: number) => number): Ships {
+/** With `lit` the ships have their lights for the night. */
+export function buildShips(route: LoadedRoute, heightAt: (x: number, z: number) => number, lit = false): Ships {
   const group = new THREE.Group();
   group.name = 'ships';
   const types = routeShips(route.meta.ships);
@@ -316,8 +318,9 @@ export function buildShips(route: LoadedRoute, heightAt: (x: number, z: number) 
     }
     const like = kind === 'explorer' ? 'liner' : kind;
     const material = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 40, specular: 0x2a2d30 });
-    addSurfaces(material, true, WEAR[like]);
+    addSurfaces(material, true, WEAR[like], lit);
     const mesh = new THREE.Mesh(shipModel(kind, types[like]?.low).geometry(false, SURFACE.steel, true), material);
+    if (lit) mesh.add(lightPoints(navigationLights(mesh.geometry)));
     if (kind === 'barge' || kind === 'cruiser') {
       const flag = buildFlag(STERN_FLAG[kind](SHIP_TYPES[kind].length), material);
       flags.set(kind, flag);
@@ -348,7 +351,7 @@ export function buildShips(route: LoadedRoute, heightAt: (x: number, z: number) 
   const bridges = narrows(route);
   const crossing = ferryCrossing(route);
   const ferryY = crossing ? route.path.poseAt(crossing.at).y : 0;
-  const ferry = crossing && buildCableFerry(crossing, ferryY, heightAt);
+  const ferry = crossing && buildCableFerry(crossing, ferryY, heightAt, lit);
   if (ferry) group.add(ferry.group);
   const traffic = new Traffic(route, bridges, Math.random, types, ownSpans(route, bridges), route.meta.shipMargin);
   return {

@@ -38,6 +38,13 @@ export const QUALITY_SETTINGS: Record<QualityLevel, QualitySettings> = {
   high: { detailTextures: 12, treeRange: 1600, reflection: { scale: 0.5, samples: 4, every: 1, leastHeight: 0 }, shadePixels: 1280, shadowBox: 110, maxPixelRatio: 1.5 },
 };
 
+/** At night the lights belong in the water at every level: a small image, drawn in every other frame, where by day there is none. */
+const NIGHT_REFLECTION: ReflectionSettings = { scale: 0.3, samples: 0, every: 2, leastHeight: 0.08 };
+
+export function reflectionAt(level: QualityLevel, night: boolean): ReflectionSettings | null {
+  return QUALITY_SETTINGS[level].reflection ?? (night ? NIGHT_REFLECTION : null);
+}
+
 export function isQualityLevel(v: unknown): v is QualityLevel {
   return typeof v === 'string' && (QUALITY_LEVELS as readonly string[]).includes(v);
 }

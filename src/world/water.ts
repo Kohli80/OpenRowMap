@@ -438,6 +438,13 @@ const fragmentShader = /* glsl */ `
       vec2 smear = vec2(0.0, mix(0.001, 0.005, far));
       float soft = mix(-0.3, 1.0, far);
       reflected = 0.5 * (texture2D(reflection, uv + smear, soft).rgb + texture2D(reflection, uv - smear, soft).rgb);
+      if (nightLight > 0.5) {
+        // Waves draw lights out into streaks towards the viewer.
+        vec2 streak = smear * 3.5 + vec2(0.0, 0.004);
+        vec3 drawn = texture2D(reflection, uv + streak, soft + 0.5).rgb + texture2D(reflection, uv - streak, soft + 0.5).rgb
+          + texture2D(reflection, uv + 2.4 * streak, soft + 1.0).rgb + texture2D(reflection, uv - 2.4 * streak, soft + 1.0).rgb;
+        reflected = 0.45 * reflected + 0.15 * drawn;
+      }
       // The picture is made for flat water. A wave tilted away mirrors the bright horizon, one tilted
       // towards the viewer the darker sky above: add that difference.
       vec3 flatSky = mix(horizon, zenith, pow(max(V.y, 0.0), 0.55));

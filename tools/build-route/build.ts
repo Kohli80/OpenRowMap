@@ -439,6 +439,7 @@ async function main(): Promise<void> {
         ...(override?.roofColor ? { roofColor: hexColour(override.roofColor) } : {}),
         ...(override?.towers?.length ? { towers: placeListedTowers(override.towers, flat, round(base, 1), proj.toLocal, terrainAt) } : {}),
         ...(override?.model ? { model: override.model } : {}),
+        ...(override?.light ? { params: { light: override.light } } : {}),
         ...(tower ? { tower } : {}),
       });
       continue;

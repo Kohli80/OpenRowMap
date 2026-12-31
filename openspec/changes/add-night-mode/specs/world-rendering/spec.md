@@ -118,15 +118,15 @@ At night ships SHALL show lit windows and navigation lights, red to port, green 
 - **THEN** white and red lights move along the deck
 
 ### Requirement: Lights in the water
-At night the water SHALL mirror lights as streaks that waves lengthen towards the viewer and break up. Quality levels without a mirror image SHALL still show the light of lamps on the water.
+At night the water SHALL mirror lights as streaks that waves lengthen towards the viewer and break up. This SHALL hold at every quality level, also at those without a mirror image by day.
 
 #### Scenario: Lit bridge ahead
 - **WHEN** the boat rows towards a lit bridge
 - **THEN** its lights reach towards the boat on the water and move with the waves
 
 #### Scenario: Lowest quality level
-- **WHEN** the quality level has no mirror image
-- **THEN** the water below lamps shows their light, and the app loads as fast as before
+- **WHEN** the quality level has no mirror image by day
+- **THEN** the water mirrors lamps, lit bridges and lit walls at night, and the app loads as fast as before
 
 ### Requirement: Night does not slow the ride
 The night SHALL NOT raise the drawing time of a frame noticeably, and SHALL cost nothing in the other moods.

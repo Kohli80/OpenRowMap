@@ -5,6 +5,7 @@ import { GLASS_SKY_GLSL, glassSkyUniforms } from './atmosphere';
 import { pointOnLine, toLine } from './cyclists';
 import { FINE_LAYER } from './fineDetail';
 import { uploadFirst } from './upload';
+import type { VehicleLights } from './shipLights';
 import { Mesher, type Vec3 } from './mesher';
 import { layStreet, type Lane3D } from './streets';
 import { detailedModels, type Detailed } from './vehicleModels';
@@ -351,9 +352,9 @@ export function bridgeRoads(crossings: readonly Crossing[]): Lane3D[] {
 /**
  * Material of all traffic. Only the white parts of a model take the colour of the single vehicle, so rims, lamps and
  * plates keep theirs. Instances fade away in a fine pattern of dots, by their attribute `fade`; with `gloss` panes and
- * paint mirror the sky.
+ * paint mirror the sky; with `lit` there is light behind the panes at night, as in buses and trams.
  */
-export function trafficMaterial(gloss: boolean): THREE.MeshPhongMaterial {
+export function trafficMaterial(gloss: boolean, lit = false): THREE.MeshPhongMaterial {
   const material = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 60, specular: gloss ? 0x3a3f44 : 0x101010 });
   material.onBeforeCompile = (shader) => {
     if (gloss) Object.assign(shader.uniforms, glassSkyUniforms());
@@ -371,16 +372,16 @@ vShine = distance(color, vec3(${GLASS.r.toFixed(5)}, ${GLASS.g.toFixed(5)}, ${GL
   vec3 toEye = normalize(cameraPosition - vTrafficPos);
   float f0 = vShine > 0.7 ? 0.12 : 0.03;
   float shine = f0 + (1.0 - f0) * pow(1.0 - clamp(dot(toEye, worldN), 0.0, 1.0), 5.0) * min(1.0, vShine * 1.4);
-  outgoingLight = mix(outgoingLight, glassSky(reflect(-toEye, worldN)), shine);
+  outgoingLight = mix(outgoingLight, glassSky(reflect(-toEye, worldN)), shine);${lit ? '\n  if (nightLight > 0.5 && vShine > 0.7) outgoingLight += vec3(0.8, 0.74, 0.6);' : ''}
 }
 #include <opaque_fragment>`);
   };
-  material.customProgramCacheKey = () => `traffic-${gloss}`;
+  material.customProgramCacheKey = () => `traffic-${gloss}-${lit}`;
   return material;
 }
 
-/** `walks` are lines on the ground, such as an embankment, with people strolling along them at height `walkY`. */
-export function buildBridgeTraffic(crossings: readonly Crossing[], city: City, walks: Array<Array<[number, number]>> = [], walkY = 0, streets: readonly Street[] = []): BridgeTraffic {
+/** `walks` are lines on the ground, such as an embankment, with people strolling along them at height `walkY`; `lights` are those of the vehicles at night. */
+export function buildBridgeTraffic(crossings: readonly Crossing[], city: City, walks: Array<Array<[number, number]>> = [], walkY = 0, streets: readonly Street[] = [], lights?: VehicleLights): BridgeTraffic {
   const group = new THREE.Group();
   group.name = 'bridge traffic';
   const roads = joinPieces(crossings).map((c) => {
@@ -404,7 +405,9 @@ export function buildBridgeTraffic(crossings: readonly Crossing[], city: City, w
     return b;
   });
   const tracks = roads.map(({ line, heights }) => sampleTrack(line, heights));
-  const [shiny, dull] = [trafficMaterial(true), trafficMaterial(false)];
+  const [shiny, dull, inside] = [trafficMaterial(true), trafficMaterial(false), trafficMaterial(true, true)];
+  if (lights) group.add(lights.points);
+  const materialOf = (k: Vehicle) => (k === 'walker' ? dull : lights && (k === 'bus' || k === 'tram' || k === 'carriage') ? inside : shiny);
   const fleet = (kind: Vehicle, geometry: THREE.BufferGeometry, capacity: number, material = shiny) => {
     const mesh = new THREE.InstancedMesh(geometry, material, capacity);
     mesh.name = kind;
@@ -418,8 +421,8 @@ export function buildBridgeTraffic(crossings: readonly Crossing[], city: City, w
     group.add(mesh);
     return { mesh, fade, capacity, count: 0 };
   };
-  const far = Object.fromEntries(VEHICLES.map((k) => [k, fleet(k, vehicleModel(k).geometry(), CAPACITY[k], k === 'walker' ? dull : shiny)])) as Record<Vehicle, ReturnType<typeof fleet>>;
-  const near: Partial<Record<Vehicle, Array<ReturnType<typeof fleet>>>> = Object.fromEntries(DETAILED.filter((k) => k !== (city === true ? 'bus' : 'doubleDecker')).map((k) => [k, detailedModels(k, city === true).map((m) => fleet(k, m.geometry(), NEAR_CAPACITY))]));
+  const far = Object.fromEntries(VEHICLES.map((k) => [k, fleet(k, vehicleModel(k).geometry(), CAPACITY[k], materialOf(k))])) as Record<Vehicle, ReturnType<typeof fleet>>;
+  const near: Partial<Record<Vehicle, Array<ReturnType<typeof fleet>>>> = Object.fromEntries(DETAILED.filter((k) => k !== (city === true ? 'bus' : 'doubleDecker')).map((k) => [k, detailedModels(k, city === true).map((m) => fleet(k, m.geometry(), NEAR_CAPACITY, materialOf(k)))]));
   const fleets = [...Object.values(far), ...Object.values(near).flat()];
   /** Close by the detailed model: cabs are cabs, other cars of three makes, always the same for the same car. */
   const fleetOf = (kind: Vehicle, paint: number, seed: number, distance: number) => {
@@ -437,6 +440,7 @@ export function buildBridgeTraffic(crossings: readonly Crossing[], city: City, w
     group,
     update(x, z, time, view) {
       for (const f of fleets) f.count = 0;
+      lights?.start();
       here.set(x, z);
       roads.forEach(({ line, lanes, from, to, half }, r) => {
         const track = tracks[r];
@@ -475,9 +479,11 @@ export function buildBridgeTraffic(crossings: readonly Crossing[], city: City, w
             f.mesh.setMatrixAt(f.count, matrix);
             f.mesh.setColorAt(f.count, color.set(item.color));
             f.count++;
+            if (lights && item.kind !== 'walker' && item.kind !== 'carriage') lights.add(pos.x, y, pos.z, dx * s, dz * s, VEHICLE_LENGTH[item.kind] / 2, item.kind === 'car' ? 0.62 : 0.95, distance < 350, fade);
           }
         }
       });
+      lights?.finish();
       for (const { mesh, fade, count } of fleets) {
         mesh.count = count;
         mesh.visible = mesh.count > 0;

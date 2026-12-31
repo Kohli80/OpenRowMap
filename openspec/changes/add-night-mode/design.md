@@ -54,7 +54,7 @@ The aerial photograph is darkened, turned towards blue and given less contrast, 
 `conditions` takes the target colours for fog and rain from the mood instead of fixed values. The three moods of the day get today's values.
 
 ### D8: Light on the water
-At medium and high the mirror image already holds the lights. Its small resolution loses points, so lamps are drawn larger there. The waves smear the picture upwards and downwards as now, more strongly at night. At low and basic, without a mirror image, the lamps get streaks of their own on the water: narrow upright cards below each lamp near the bank, broken up by the wave pattern. If that does not look good, a glow of the water colour near lamps is enough for the spec.
+At medium and high the mirror image already holds the lights. Its small resolution loses points, so lamps are drawn larger there. The waves smear the picture upwards and downwards as now, more strongly at night. Low and basic have no mirror image by day; at night they get a small one (0.3 of the picture, drawn in every other frame, low houses far away left out). Painted streaks below the lamps were tried first and rejected: they looked like blobs, and lit walls such as the Ars Electronica Center were not mirrored at all.
 
 ### D9: Which bridge and which sight is lit how
 A parameter `light` in the hand lists, as with the Eisenbahnbrücke, now with a kind and a colour. The kinds come from photographs of each bridge, with their sources noted beside them. Bridges without an entry get lamps if they carry a road or a path, and none if they carry only trains. Sides that cannot be seen from the river get no light, as everywhere in the world.
@@ -68,6 +68,15 @@ The style of the bridge gives the kind of light, so the parameter stays a mere `
 | VOEST-Brücke with bypass | masts and cables softly warm white, a white line along the deck, orange street lamps | "Linz Voest Brücke von der neuen Eisenbahnbrücke-5927.jpg" |
 | Donautalbrücke, paths and small bridges | no photograph at night found: lamps by the rule | |
 | Kraftwerk Ottensheim-Wilhering | no photograph at night found: lamps on the gate houses | |
+
+The sights with floodlight (`light: 1` in the hand list), warm white, brightest at the foot:
+
+| Sight | Shown by |
+|---|---|
+| Linzer Schloss, Brückenkopfgebäude West and Ost, Stadtpfarrkirche, Alter Dom | the photographs of the Nibelungenbrücke above, which show the old town behind it (Wikimedia Commons) |
+| Pöstlingbergkirche, Schloss Ottensheim | no photograph at night found in Wikimedia Commons or by web search; lit as an assumption, because they are the landmarks of their stretch |
+| Mariendom | dark in "The Danube river at night (8427467516).jpg", so not lit |
+| Stift Wilhering | nothing found, so not lit |
 
 ### D10: Ships and vehicles
 Window areas and lamps of the models get an attribute that says how strongly they shine at night. The models themselves stay as they are, so they need no new check unless a lamp is added as a new part.

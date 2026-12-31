@@ -46,10 +46,10 @@ export interface LandmarkList {
     main?: Array<[number, number]>;
     params?: Record<string, number>;
   }>;
-  /** Overrides for churches by OSM element, and further buildings to draw as churches. `tower: 0` means no tower, `front: "east"` puts it at the east end. */
+  /** Overrides for churches by OSM element (`light`: floodlit at night), and further buildings to draw as churches. `tower: 0` means no tower, `front: "east"` puts it at the east end. */
   churches: Record<
     string,
-    { tower?: number; spire?: Spire; twin?: boolean; size?: number; front?: 'east'; color?: string; roofColor?: string; model?: ChurchModel; height?: number; roofHeight?: number; towers?: ListedTower[] }
+    { tower?: number; spire?: Spire; twin?: boolean; size?: number; front?: 'east'; color?: string; roofColor?: string; model?: ChurchModel; height?: number; roofHeight?: number; towers?: ListedTower[]; light?: 1 }
   >;
   /** Buildings to leave out: pieces of a landmark mapped a second time. */
   drop?: string[];

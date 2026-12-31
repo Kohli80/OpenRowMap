@@ -5,6 +5,7 @@ import { Mesher, type Vec3 } from './mesher';
 import { CURRENT } from './ripples';
 import { Fitter, appendHull, type Hull } from './shipModels';
 import { SURFACE, addSurfaces } from './surfaces';
+import { deckLights, lightPoints } from './shipLights';
 
 // The cable ferry ("Drahtseilbrücke") between Ottensheim and Wilhering (model-linz-landmarks D8): a platform for cars on
 // two pontoons that hangs on a cable across the river and is pushed over by the current. Its line and the pontoons of
@@ -393,7 +394,7 @@ export interface CableFerry {
   update(dt: number, gap: number, ships: readonly Passing[], near: boolean): { x: number; z: number; dirX: number; dirZ: number };
 }
 
-export function buildCableFerry(crossing: { at: number; u: number }, water: number, heightAt: (x: number, z: number) => number): CableFerry {
+export function buildCableFerry(crossing: { at: number; u: number }, water: number, heightAt: (x: number, z: number) => number, lit = false): CableFerry {
   const group = new THREE.Group();
   group.name = 'cable ferry';
   // +z looks upstream, +x to Wilhering.
@@ -401,9 +402,10 @@ export function buildCableFerry(crossing: { at: number; u: number }, water: numb
   group.rotation.y = Math.atan2(-U[1], U[0]);
   const ground = (u: number, v: number) => heightAt(...ferryPlace(u, v));
   const material = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 30, specular: 0x22262a });
-  addSurfaces(material, true, 0.5);
+  addSurfaces(material, true, 0.5, lit);
   const still = new THREE.Mesh(landingsModel(ground, water).geometry(false, SURFACE.steel, true), material);
   const ferry = new THREE.Mesh(ferryModel().geometry(false, SURFACE.steel, true), material);
+  if (lit) ferry.add(lightPoints(deckLights(ferry.geometry)));
   // The rope from the ferry up to the cable, one metre long, stretched to its place.
   const line = new Mesher();
   line.beam([0, 0, 0], [0, 0, 1], 0.2, RAIL);

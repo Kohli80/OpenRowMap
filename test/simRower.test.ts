@@ -65,6 +65,17 @@ describe('SimRowerModel', () => {
     expect(model.step(20).totalDistance!).toBeGreaterThan(afterPause);
   });
 
+  it('has a pulse that climbs while rowing and falls in a pause', () => {
+    const model = new SimRowerModel({ seed: 4, rowSeconds: 240, pauseSeconds: 60 });
+    const start = model.step(1).heartRate!;
+    const rowing = model.step(239).heartRate!;
+    const rested = model.step(55).heartRate!;
+    expect(start).toBeLessThan(80);
+    expect(rowing).toBeGreaterThan(120);
+    expect(rowing).toBeLessThan(175);
+    expect(rested).toBeLessThan(rowing - 25);
+  });
+
   it('is reproducible with the same seed', () => {
     const a = new SimRowerModel({ seed: 42 }).step(120);
     const b = new SimRowerModel({ seed: 42 }).step(120);

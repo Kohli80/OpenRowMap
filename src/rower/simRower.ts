@@ -31,12 +31,19 @@ function mulberry32(seed: number): () => number {
 const SUBSTEP = 0.1; // seconds per integration step
 const ROW_RESPONSE = 2; // s: boat speed time constant while rowing
 const GLIDE_DECAY = 1.5; // s: boat speed time constant when strokes stop (water rower coasting)
+const REST_PULSE = 72; // beats per minute before the start
+const PULSE_PER_WATT = 0.45; // about 143 at 2:10 /500 m
+const PULSE_RESPONSE = 35; // s: how slowly the heart follows the work
 const STOP_SPEED = 0.2; // m/s: below this while gliding, the boat counts as stopped
+
+/** Concept2-style power from speed: P = 2.80 * v^3. */
+const watts = (speed: number) => 2.8 * speed ** 3;
 
 /**
  * Physical-ish model of a rowing session on a water rower.
  * Rows with slowly wandering stroke rate and pace, pauses periodically, and
  * glides to a stop in pauses. Pace and power are 0 while the boat is stopped.
+ * The made-up pulse follows the power slowly, up and down.
  */
 export class SimRowerModel {
   private readonly baseRate: number;
@@ -52,6 +59,7 @@ export class SimRowerModel {
   private speed = 0;
   private rateOffset = 0;
   private paceOffset = 0;
+  private pulse = REST_PULSE;
 
   constructor(options: SimModelOptions = {}) {
     this.baseRate = options.strokeRate ?? 24;
@@ -93,6 +101,8 @@ export class SimRowerModel {
     }
     this.distance += this.speed * dt;
     if (this.speed > 0) this.elapsed += dt;
+    const wanted = Math.min(185, REST_PULSE + PULSE_PER_WATT * watts(this.speed));
+    this.pulse += (wanted - this.pulse) * (1 - Math.exp(-dt / PULSE_RESPONSE));
     this.time += dt;
   }
 
@@ -107,8 +117,9 @@ export class SimRowerModel {
       strokeCount: Math.floor(this.strokes),
       totalDistance: Math.floor(this.distance),
       pace: moving ? Math.round(500 / this.speed) : 0,
-      // Concept2-style power from speed: P = 2.80 * v^3
-      power: moving ? Math.round(2.8 * this.speed ** 3) : 0,
+      power: moving ? Math.round(watts(this.speed)) : 0,
+      // A real pulse never stands quite still.
+      heartRate: Math.round(this.pulse + 1.5 * Math.sin(this.time / 7)),
       elapsedTime: Math.floor(this.elapsed),
     };
   }

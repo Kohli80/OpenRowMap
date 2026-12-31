@@ -93,9 +93,10 @@ float waveLight(vec3 p) {
 /**
  * Adds surfaces to a Lambert or Phong material whose geometry carries the attribute `surface`. Wraps what
  * addWallGrid did before, so the texture lies under the windows. `gloss` adds the mirrored sky, as on ships, whose
- * waterline is at y = 0 of the model; `wear` (0 to 1) is how rusty and dented they are.
+ * waterline is at y = 0 of the model; `wear` (0 to 1) is how rusty and dented they are. With `lit` the panes, which are
+ * bluer than anything else that dark, shine at night.
  */
-export function addSurfaces(material: THREE.MeshPhongMaterial | THREE.MeshLambertMaterial, gloss = false, wear = 0): void {
+export function addSurfaces(material: THREE.MeshPhongMaterial | THREE.MeshLambertMaterial, gloss = false, wear = 0, lit = false): void {
   const before = material.onBeforeCompile;
   const key = material.customProgramCacheKey();
   material.onBeforeCompile = (shader, renderer) => {
@@ -164,7 +165,12 @@ normal = normalize(normal + normalize(normalMatrix * surfT) * step(4.5, vSurface
   float wood = step(6.5, vSurface) * step(vSurface, 7.5);
   float f0 = mix(0.035, 0.1, glass);
   float shine = (f0 + (1.0 - f0) * pow(1.0 - clamp(dot(toEye, worldN), 0.0, 1.0), 5.0)) * mix(0.75, 1.0, glass) * (1.0 - 0.85 * wood) * step(vSurface, 9.5);
-  outgoingLight = mix(outgoingLight, glassSky(reflect(-toEye, worldN)), shine);
+  outgoingLight = mix(outgoingLight, glassSky(reflect(-toEye, worldN)), shine);${lit ? `
+  if (nightLight > 0.5 && glass > 0.5 && vColor.b - vColor.r > 0.01) {
+    // Cabins and saloons, each about 2.4 m long.
+    float room = fract(sin(floor(vSurfacePos.z / 2.4) * 12.9898 + floor(vSurfacePos.y / 2.2) * 78.233) * 43758.5453);
+    outgoingLight += vec3(1.0, 0.66, 0.34) * (room < 0.72 ? 0.35 + 0.45 * room : 0.04);
+  }` : ''}
   outgoingLight += diffuseColor.rgb * skySun * 0.3 * waveLight(vSurfaceWorld) * (1.0 - surfN.y) * exp(-max(vSurfacePos.y, 0.0) / 1.1);
 }`
             : `// Sunlight thrown up by the waves plays on undersides and on piers close to the water.

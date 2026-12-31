@@ -11,6 +11,7 @@ import { Frame, SIDES, appendMariendom, appendPoestling, clockInset, inset, open
 import { appendLinzTownHall } from './linzTownHall';
 import { appendLentos } from './lentos';
 import { appendLinzCastle } from './linzCastle';
+import { Flood, addFlood } from './floodlight';
 import { Mesher, insideRing, type Ring, type Vec3 } from './mesher';
 import { appendQuadrill } from './quadrill';
 import { appendOttensheimCastle } from './ottensheimCastle';
@@ -398,6 +399,9 @@ export function appendLandmark(l: Landmark, opaque: Mesher, glass: Mesher, glow:
   }
 }
 
+/** Meshes of a tile whose walls can be floodlit at night. */
+const FLOODED = ['opaque', 'windows', 'arches', 'detail', 'far'] as const;
+
 /**
  * Builds all landmarks into five merged meshes: opaque (Lambert), walls with windows, church walls, glass (Phong with a sky
  * highlight) and the facade of the Ars Electronica Center with its moving lights (arsElectronica.ts).
@@ -408,6 +412,7 @@ export function* buildLandmarks(route: LoadedRoute): Steps<Landmarks> {
   const kinds = ['opaque', 'glass', 'windows', 'arches', 'glow', 'detail', 'far'] as const;
   type Tile = Record<(typeof kinds)[number], Mesher>;
   const tiles = new Map<string, Tile>();
+  const floods = new Map<Mesher, Flood>();
   for (const l of route.landmarks) {
     yield;
     const [x, z] = l.rings[0][0];
@@ -416,7 +421,11 @@ export function* buildLandmarks(route: LoadedRoute): Steps<Landmarks> {
     if (!t) tiles.set(key, (t = Object.fromEntries(kinds.map((k) => [k, new Mesher()])) as Tile));
     const { arches } = t;
     const from = arches.vertexCount;
+    const starts = FLOODED.map((k) => t[k].vertexCount);
     appendLandmark(l, t.opaque, t.glass, t.glow, t.windows, arches, t.detail, t.far);
+    if (l.params?.light) FLOODED.forEach((k, i) => {
+      if (t[k].vertexCount > starts[i]) (floods.get(t[k]) ?? floods.set(t[k], new Flood(t[k])).get(t[k])!).light(starts[i], l.base, Math.max(l.top, ...(l.towers ?? (l.tower ? [l.tower] : [])).map((w) => l.base + w.height)));
+    });
     if (arches.vertexCount === from) continue;
     // The church pattern measures heights from 0 at the ground to 1 at the eaves.
     const heights = arches.positions.filter((_, i) => i % 3 === 1 && i >= from * 3);
@@ -432,7 +441,10 @@ export function* buildLandmarks(route: LoadedRoute): Steps<Landmarks> {
   const archMaterial = new THREE.MeshLambertMaterial({ vertexColors: true });
   addWallGrid(archMaterial, 'church');
   const plain = new THREE.MeshLambertMaterial({ vertexColors: true });
-  for (const m of [windowMaterial, archMaterial, plain]) addSurfaces(m);
+  for (const m of [windowMaterial, archMaterial, plain]) {
+    addSurfaces(m);
+    addFlood(m);
+  }
   const materials = { opaque: plain, glass: glassMaterial, windows: windowMaterial, arches: archMaterial, glow: glowMaterial, detail: plain, far: plain };
   let triangles = 0;
   /** What is drawn near and far, per tile of each tile. */
@@ -442,6 +454,7 @@ export function* buildLandmarks(route: LoadedRoute): Steps<Landmarks> {
       yield;
       if (t[kind].indices.length === 0) continue;
       const mesh = new THREE.Mesh(t[kind].geometry(kind !== 'opaque' && kind !== 'detail' && kind !== 'far', SURFACE.plaster), materials[kind]);
+      floods.get(t[kind])?.addTo(mesh.geometry);
       mesh.matrixAutoUpdate = false;
       group.add(mesh);
       if (kind === 'far') {

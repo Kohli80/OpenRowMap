@@ -10,11 +10,11 @@
       "osm": "r366654", "kind": "rathaus", "height": 26, "color": "#a0988c", "params": { "steps": 4, "inset": 3.5, "low": 9 },
       "main": [[48.310441, 14.283007], [48.309788, 14.283473], [48.309479, 14.282511], [48.310111, 14.282041]]
     },
-    { "osm": "w35901001", "kind": "stone", "height": 19.5, "roofHeight": 2.5, "color": "#e4e2dc", "roofColor": "#8b8d8c" },
-    { "osm": "w35901002", "kind": "stone", "height": 19.5, "roofHeight": 2.5, "color": "#e4e2dc", "roofColor": "#8b8d8c" },
-    { "osm": "w14039464", "kind": "linzCastle", "height": 13.3, "roofHeight": 9, "color": "#e9e4d8" },
+    { "osm": "w35901001", "kind": "stone", "params": { "light": 1 }, "height": 19.5, "roofHeight": 2.5, "color": "#e4e2dc", "roofColor": "#8b8d8c" },
+    { "osm": "w35901002", "kind": "stone", "params": { "light": 1 }, "height": 19.5, "roofHeight": 2.5, "color": "#e4e2dc", "roofColor": "#8b8d8c" },
+    { "osm": "w14039464", "kind": "linzCastle", "params": { "light": 1 }, "height": 13.3, "roofHeight": 9, "color": "#e9e4d8" },
     { "osm": "w1470870025", "kind": "quadrill", "height": 109, "roofHeight": 0, "color": "#8f9ba3" },
-    { "osm": "w150385097", "kind": "ottensheimCastle", "height": 11, "roofHeight": 4.6, "color": "#f0ede4" },
+    { "osm": "w150385097", "kind": "ottensheimCastle", "params": { "light": 1 }, "height": 11, "roofHeight": 4.6, "color": "#f0ede4" },
     { "osm": "r1332083", "kind": "stone", "height": 14, "roofHeight": 5, "color": "#eadfd8", "roofColor": "#62666a" },
     {
       "osm": "r1309304", "kind": "stone", "height": 18, "roofHeight": 6, "color": "#eadfc0",
@@ -40,14 +40,14 @@
   ],
   "churches": {
     "w13961069": { "tower": 134.8, "spire": "needle", "size": 16, "color": "#aca496", "model": "mariendom" },
-    "w90522176": { "tower": 48, "spire": "onion", "twin": true, "size": 6.6, "front": "east", "color": "#f4f1ea", "model": "poestling" },
+    "w90522176": { "light": 1, "tower": 48, "spire": "onion", "twin": true, "size": 6.6, "front": "east", "color": "#f4f1ea", "model": "poestling" },
     "w35916696": {
       "height": 12.5, "roofHeight": 7, "color": "#e9e4dc",
       "towers": [{ "at": [48.310431, 14.285013], "size": 5.4, "height": 36, "spire": "onion", "roofColor": "#6c8379" }]
     },
-    "w88454113": { "height": 17, "roofHeight": 11, "color": "#e6dcc4", "towers": [{ "at": [48.306143, 14.288423], "size": 8, "height": 69, "spire": "onion", "roofColor": "#59625e" }] },
+    "w88454113": { "light": 1, "height": 17, "roofHeight": 11, "color": "#e6dcc4", "towers": [{ "at": [48.306143, 14.288423], "size": 8, "height": 69, "spire": "onion", "roofColor": "#59625e" }] },
     "w14039246": {
-      "height": 24, "roofHeight": 14, "color": "#cfd2cb",
+      "light": 1, "height": 24, "roofHeight": 14, "color": "#cfd2cb",
       "towers": [{ "at": [48.305003, 14.287890], "size": 7.5, "spacing": 23.3, "height": 59, "spire": "helm", "roofColor": "#8ca79b" }]
     },
     "w14039247": {

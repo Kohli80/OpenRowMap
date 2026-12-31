@@ -72,7 +72,7 @@ The system SHALL detect a lost connection, show it to the user, freeze session p
 - **THEN** the boat stops, a "disconnected" notice with a reconnect action appears, and progress resumes from the same position after reconnecting
 
 ### Requirement: Simulated rower
-The system SHALL provide a simulated rower, enabled by a URL parameter, that produces metrics in the same form as a real rower, including stroke rate, pace and steadily increasing total distance.
+The system SHALL provide a simulated rower, enabled by a URL parameter, that produces metrics in the same form as a real rower, including stroke rate, pace, steadily increasing total distance and a made-up pulse that rises with the effort and falls in pauses.
 
 #### Scenario: Simulation enabled
 - **WHEN** the app is opened with `?sim=1`

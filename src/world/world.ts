@@ -23,8 +23,9 @@ import { ChaseCamera } from './chaseCamera';
 import { decodeRower, type RowerModel } from './rowerFormat';
 import { StrokeAnimator } from './strokeAnimator';
 import { OrthoStreamer, loadImageTexture } from './orthoStreamer';
-import { QUALITY_SETTINGS, type QualityLevel } from './quality';
-import { Lamps, homesNear, nearWater, setLampTime } from './lamps';
+import { QUALITY_SETTINGS, reflectionAt, type QualityLevel } from './quality';
+import { VehicleLights, lightPoints } from './shipLights';
+import { Lamps, homesNear } from './lamps';
 import { BASE_FOG, HAZE_CLEAR, HORIZON_COLOR, NIGHT_ROUTES, SUN_DIRECTION, conditions, installHaze, setMoodColours, setSunAzimuth, type LightMood, type Weather } from './atmosphere';
 import { buildAnimals } from './animals';
 import { buildBirds } from './birds';
@@ -130,6 +131,7 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
   setCurrent(fjord ? 0 : 0.8);
   let level = options.quality;
   let quality = QUALITY_SETTINGS[level];
+  let reflection = reflectionAt(level, options.mood === 'night');
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   let resolution = 1;
   const applyPixelRatio = () => renderer.setPixelRatio(Math.min(window.devicePixelRatio, quality.maxPixelRatio) * resolution);
@@ -209,7 +211,7 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
   scene.add(buildings);
   await breathe();
   // Only where bridges and sights have their light for the night.
-  const lamps = (NIGHT_ROUTES as readonly string[]).includes(route.meta.id) ? new Lamps(nearWater(terrain.heightAt, route.path.poseAt(route.path.length / 2).y)) : undefined;
+  const lamps = (NIGHT_ROUTES as readonly string[]).includes(route.meta.id) ? new Lamps() : undefined;
   const crossings = buildCrossings(route, terrain.heightAt, lamps);
   scene.add(crossings);
   await breathe();
@@ -229,7 +231,14 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
   scene.add(trees.group);
   await breathe();
   const streamer = new OrthoStreamer(options.dir, route.meta.ortho, terrain.chunks, renderer, terrain.setPicture, quality.detailTextures);
-  const water = buildWater(route, quality.reflection, await waveTables);
+  const water = buildWater(route, reflection, await waveTables);
+  let night = options.mood === 'night';
+  const mirrorLights = () => {
+    const wanted = reflectionAt(level, night);
+    if (wanted === reflection) return;
+    reflection = wanted;
+    water.setReflection(wanted);
+  };
   scene.add(water.mesh);
   await breathe();
   // In a city, walls instead of stones and reeds.
@@ -240,20 +249,18 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
   if (walls) scene.add(walls);
   if (quay) scene.add(buildPromenade(promenades(route.water, 0.3), quay.top));
   await breathe();
-  const traffic = buildBridgeTraffic(route.crossings, quay ? (route.meta.vehicles ?? true) : false, quay ? promenades(route.water, 3) : [], quay?.top, route.streets);
+  const traffic = buildBridgeTraffic(route.crossings, quay ? (route.meta.vehicles ?? true) : false, quay ? promenades(route.water, 3) : [], quay?.top, route.streets, lamps && new VehicleLights());
   await breathe();
   scene.add(buildStreets(route.streets, terrain.heightAt, bridgeRoads(route.crossings), lamps, lamps && homesNear(route.buildings)));
-  const lights = lamps?.build();
-  if (lights) {
-    lights.onWater.visible = !quality.reflection;
-    scene.add(lights.group);
-  }
+  if (lamps) scene.add(lamps.build());
   scene.add(traffic.group);
   await breathe();
   const boat = buildBoat(await rowerModel);
   scene.add(boat.group);
+  // A small white light at the stern, as rowing boats carry it.
+  if (lamps) boat.group.add(lightPoints([{ at: [0, 0.28, -3.95], colour: 'white', size: 0.32, facing: [0, 1, -2] }]));
   await breathe();
-  const ships = buildShips(route, terrain.heightAt);
+  const ships = buildShips(route, terrain.heightAt, lamps !== undefined);
   const birds = buildBirds(route);
   await breathe();
   const asphalt = asphaltAt(route.streets);
@@ -346,7 +353,7 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
   resize();
 
   camera.layers.enable(FINE_LAYER);
-  await warmUp(renderer, scene, camera, quality.reflection ? water.mesh : null);
+  await warmUp(renderer, scene, camera, reflection ? water.mesh : null);
 
   // The world itself does not depend on the direction; only the boat takes the way back.
   const reversed = options.reversed ?? false;
@@ -377,7 +384,11 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
   let nextDrip = 0;
   return {
     renderer,
-    setMood,
+    setMood(mood, weather) {
+      setMood(mood, weather);
+      night = mood === 'night';
+      mirrorLights();
+    },
     setQuality(next) {
       if (next === level) return;
       level = next;
@@ -386,8 +397,7 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
       streamer.setLimit(quality.detailTextures);
       trees.setRange(quality.treeRange);
       rain.setQuality(next);
-      water.setReflection(quality.reflection);
-      if (lights) lights.onWater.visible = !quality.reflection;
+      mirrorLights();
     },
     setResolution(scale) {
       if (scale === resolution) return;
@@ -478,7 +488,6 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
       birds.update(pose.x, pose.z, pose.y, pose.dirX, pose.dirZ, dt, time);
       cyclists.update(pose.x, pose.z, time);
       landmarks.update(time, pose.x, pose.z);
-      setLampTime(time);
       falls.update(time);
       bank?.update(pose.x, pose.z, time);
       // Far below, so the ground shows no riprap in a city.
@@ -518,7 +527,7 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
           terrain.setMirrored(true);
           // From a high camera one sees further round the houses in the mirror as well.
           draw(part === 'low' ? 'mirror' : part);
-          mirroredBuildings.hide(camera.position.x, camera.position.z, pose.y, quality.reflection?.leastHeight ?? 0);
+          mirroredBuildings.hide(camera.position.x, camera.position.z, pose.y, reflection?.leastHeight ?? 0);
         },
         after: () => {
           trees.setMaxDistance(Infinity);

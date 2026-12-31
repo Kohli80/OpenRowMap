@@ -2,8 +2,9 @@ import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import type { Street } from '../src/route/routeFormat';
-import { LAMP_RANGE, Lamps, homesNear, nearWater } from '../src/world/lamps';
+import { LAMP_RANGE, Lamps, homesNear } from '../src/world/lamps';
 import { setNightLight } from '../src/world/nightLight';
+import { QUALITY_LEVELS, reflectionAt } from '../src/world/quality';
 import { STREET_LAMPS, asphaltAt, buildStreets } from '../src/world/streets';
 
 // Lamps at night (add-night-mode 3.1, 3.4).
@@ -49,7 +50,7 @@ describe('lamps', () => {
     const lamps = new Lamps();
     for (let x = 0; x < 4000; x += 40) lamps.add([x, 5, 0], 'street', 2);
     setNightLight('night');
-    const { group } = lamps.build();
+    const group = lamps.build();
     const camera = new THREE.PerspectiveCamera();
     camera.updateMatrixWorld();
     group.updateMatrixWorld();
@@ -69,8 +70,8 @@ describe('lamps', () => {
     }
   });
 
-  it('know whether the river is near', () => {
-    const wet = nearWater((x) => (x < 0 ? 240 : 255), 250);
-    expect([wet(-5, 0), wet(30, 0), wet(60, 0)]).toEqual([true, true, false]);
+  it('are mirrored in the water at every quality level, by day only where there is a mirror image anyway', () => {
+    expect(QUALITY_LEVELS.map((level) => reflectionAt(level, true) !== null)).toEqual([true, true, true, true]);
+    expect(QUALITY_LEVELS.map((level) => reflectionAt(level, false) !== null)).toEqual([false, false, true, true]);
   });
 });
