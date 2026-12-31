@@ -24,6 +24,10 @@ The app SHALL play a splash when the blades in the picture enter the water and a
 - **WHEN** the blades in the picture enter or leave the water
 - **THEN** the splash is heard within 0.1 s of it, apart from delays of the loudspeaker
 
+#### Scenario: In time with the rower
+- **WHEN** the rower pulls evenly on a machine that counts strokes
+- **THEN** the splash of the catch is heard as close to the own pull as the oars in the picture are
+
 #### Scenario: No strokes
 - **WHEN** the oars rest
 - **THEN** no splash is heard
