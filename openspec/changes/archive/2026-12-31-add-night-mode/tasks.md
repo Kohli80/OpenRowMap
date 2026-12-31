@@ -40,4 +40,4 @@ Route Linz – Ottensheim only (design D2a). Each group is published when it is 
 
 - [x] 7.1 Drawing time: night against midday, and midday against the version before, old and new open in the same browser and shown by turns. Verify: on average at most 10 % and 3 % more at medium in Linz.
 - [x] 7.2 Linz in both directions, all four moods with all three weathers; one look at each other route at "Abend". Verify: pictures without bright edges, free-hanging lights or black areas; all tests pass.
-- [ ] 7.3 On the tablet: a ride at night in Linz. Verify: even picture, everything readable, the rower easy to see.
+- [x] 7.3 On the tablet: a ride at night in Linz. Verify: even picture, everything readable, the rower easy to see.
