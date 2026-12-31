@@ -42,6 +42,10 @@ The system SHALL detect when Web Bluetooth is unavailable or the page is not in 
 - **WHEN** the app is opened in a browser that does not support Web Bluetooth
 - **THEN** the system shows a message naming Chrome on Android or desktop as supported and still offers the simulated rower
 
+#### Scenario: iPad or iPhone
+- **WHEN** the app is opened on an iPad or iPhone in a browser without Web Bluetooth
+- **THEN** the message names the browser Bluefy from the App Store as the way to connect a rowing machine
+
 ### Requirement: Parse Rower Data notifications
 The system SHALL decode each Rower Data notification according to its flags field and SHALL update only the metrics present in that notification, keeping the last known value of the others.
 

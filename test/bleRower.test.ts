@@ -310,10 +310,21 @@ describe('BleRowerSource: where it fails', () => {
     await settle(source.connect({ pick: true }));
     expect(source.state).toBe('connected');
     expect(requests).toHaveLength(3);
-    expect(JSON.stringify(requests[0])).toMatch(/6182/);
-    for (const r of requests.slice(1)) for (const s of r.optionalServices!) expect(s).toMatch(/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
+    for (const r of requests) for (const s of r.optionalServices!) expect(s).toMatch(/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
     expect(requests[2]).toMatchObject({ acceptAllDevices: true });
     source.disconnect();
+  });
+
+  it('takes a bare number for a closed picker once the picker has been open', async () => {
+    const { device } = ftmsDevice();
+    const requests = installBluetooth(device, () => 2);
+    const now = vi.spyOn(performance, 'now');
+    let t = 0;
+    now.mockImplementation(() => (t += 6000));
+    const err = await settle(new BleRowerSource().connect({ pick: true }));
+    now.mockRestore();
+    expect(err).toBeInstanceOf(PickerCancelledError);
+    expect(requests).toHaveLength(1);
   });
 
   it('gives up with a hint when every request is refused, and does not repeat after a proper error', async () => {

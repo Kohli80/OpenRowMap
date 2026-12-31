@@ -283,8 +283,11 @@ export class BleRowerSource implements RowerSource {
         return await navigator.bluetooth.requestDevice(next);
       } catch (err) {
         // Nobody closes a picker that fast; a proper error says itself what is wrong.
-        const refused = !(err instanceof Error || err instanceof DOMException) && performance.now() - asked < REFUSED_WITHIN_MS;
-        const other = refused && id === this.attempt ? simpler.shift() : undefined;
+        const bare = !(err instanceof Error || err instanceof DOMException);
+        const refused = performance.now() - asked < REFUSED_WITHIN_MS;
+        // Bluefy reports a closed picker with the same bare number.
+        if (bare && !refused) throw new DOMException(`Picker cancelled (${describeError(err)})`, 'NotFoundError');
+        const other = bare && refused && id === this.attempt ? simpler.shift() : undefined;
         if (!other) throw err;
         this.log.add('picker', 'warn', `Der Browser lehnt die Anfrage sofort ab (${describeError(err)}). Neuer Versuch: ${other.what}`);
         next = other.options;

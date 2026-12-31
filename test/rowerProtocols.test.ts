@@ -253,11 +253,11 @@ describe('protocol registry', () => {
   it('names all services in the picker, or the browser would hide them', () => {
     for (const all of [true, false]) {
       const { optionalServices } = pickerOptions('auto', all);
-      for (const p of PROTOCOLS) for (const s of p.services) expect(optionalServices).toContain(s);
+      for (const p of PROTOCOLS) for (const s of p.services) expect(optionalServices).toContain(fullUuid(s));
     }
     expect(pickerOptions('auto', true)).toMatchObject({ acceptAllDevices: true });
     expect(pickerOptions('auto', true)).not.toHaveProperty('filters');
-    expect(pickerOptions('ftms', false)).toMatchObject({ filters: [{ services: [0x1826] }] });
+    expect(pickerOptions('ftms', false)).toMatchObject({ filters: [{ services: [fullUuid(0x1826)] }] });
   });
 
   it('puts the best protocol for a device first', () => {

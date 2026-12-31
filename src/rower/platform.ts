@@ -4,7 +4,7 @@ import type { BluetoothSupport } from './bleRower';
 // Whether it works is decided by `checkBluetoothSupport`; the names here only choose the words.
 
 export type System = 'Android' | 'Windows' | 'macOS' | 'ChromeOS' | 'Linux' | 'iPadOS' | 'iOS';
-export type Browser = 'Chrome' | 'Edge' | 'Opera' | 'Samsung Internet' | 'Firefox' | 'Safari' | 'Brave';
+export type Browser = 'Chrome' | 'Edge' | 'Opera' | 'Samsung Internet' | 'Firefox' | 'Safari' | 'Brave' | 'Bluefy';
 
 export interface Platform {
   system?: System;
@@ -27,6 +27,7 @@ export function platformOf(nav: { userAgent: string; maxTouchPoints?: number; br
     : undefined;
   const browser: Browser | undefined =
     nav.brave ? 'Brave'
+    : /Bluefy\//.test(ua) ? 'Bluefy'
     : /EdgA?\/|EdgiOS\//.test(ua) ? 'Edge'
     : /OPR\/|OPT\//.test(ua) ? 'Opera'
     : /SamsungBrowser\//.test(ua) ? 'Samsung Internet'
@@ -53,7 +54,11 @@ export function bluetoothAdvice(reason: Exclude<BluetoothSupport, { ok: true }>[
     };
   }
   const problem = here ? `${here} kann keine Verbindung zu Bluetooth-Geräten aufbauen.` : 'Dieser Browser kann keine Verbindung zu Bluetooth-Geräten aufbauen.';
-  if (p.system === 'iOS' || p.system === 'iPadOS') return { problem, remedy: `Auf ${p.system === 'iOS' ? 'dem iPhone' : 'dem iPad'} gilt das auch für Chrome und Edge. Verwende ein Android-Gerät oder einen Computer.` };
+  if (p.system === 'iOS' || p.system === 'iPadOS') {
+    const device = p.system === 'iOS' ? 'iPhone' : 'iPad';
+    if (p.browser === 'Bluefy') return { problem, remedy: 'Aktualisiere Bluefy im App Store und öffne die Adresse noch einmal.' };
+    return { problem, remedy: `Installiere auf dem ${device} den Browser „Bluefy“ aus dem App Store und öffne diese Adresse dort. Safari, Chrome und Edge können es auf dem ${device} nicht.` };
+  }
   if (p.inApp) return { problem: 'Die Seite ist innerhalb einer anderen App geöffnet. Dort gibt es kein Bluetooth.', remedy: 'Öffne die Adresse direkt in Chrome.' };
   if (p.browser === 'Brave') return { problem, remedy: 'Brave sperrt Web Bluetooth. Öffne die Adresse in Chrome oder Edge.' };
   if (p.system === 'Linux') return { problem, remedy: 'Unter Linux ist Web Bluetooth in Chrome nur ein Versuch: Schalte unter chrome://flags „Experimental Web Platform features“ ein.' };
@@ -67,5 +72,5 @@ export const REQUIREMENTS: ReadonlyArray<{ system: string; needs: string }> = [
   { system: 'Windows', needs: 'ab Windows 10 mit Chrome, Edge oder Opera' },
   { system: 'macOS', needs: 'mit Chrome, Edge oder Opera' },
   { system: 'ChromeOS', needs: 'mit Chrome' },
-  { system: 'iPhone und iPad', needs: 'nicht möglich' },
+  { system: 'iPhone und iPad', needs: 'mit dem Browser Bluefy aus dem App Store (mit einem Rudergerät noch nicht erprobt)' },
 ];

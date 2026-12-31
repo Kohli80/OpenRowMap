@@ -28,26 +28,26 @@ const DIAGNOSTIC_SERVICES: ReadonlyArray<number | string> = [
   '6e400001-b5a3-f393-e0a9-e50e24dcca9e', // Nordic serial service
 ];
 
-/** What the picker is asked: filters of the chosen protocol, of all of them, or no filter at all. */
+/**
+ * What the picker is asked: filters of the chosen protocol, of all of them, or no filter at all. All UUIDs in full,
+ * because Bluefy on iPad and iPhone refuses the short numbers.
+ */
 export function pickerOptions(choice: ProtocolChoice, allDevices: boolean): RequestDeviceOptions {
-  const optionalServices = [...new Set([...PROTOCOLS.flatMap((p) => p.services), ...DIAGNOSTIC_SERVICES])];
+  const optionalServices = [...new Set([...PROTOCOLS.flatMap((p) => p.services), ...DIAGNOSTIC_SERVICES].map(fullUuid))];
   if (allDevices) return { acceptAllDevices: true, optionalServices };
   const chosen = choice === 'auto' ? PROTOCOLS : PROTOCOLS.filter((p) => p.id === choice);
-  const filters = new Map(chosen.flatMap((p) => p.filters).map((f) => [JSON.stringify(f), f]));
+  const filters = new Map(chosen.flatMap((p) => p.filters).map((f) => (f.services ? { ...f, services: f.services.map(fullUuid) } : f)).map((f) => [JSON.stringify(f), f]));
   return { filters: [...filters.values()], optionalServices };
 }
 
 /**
- * The same request in simpler forms, for browsers that refuse the usual one at once: Bluefy on iPad and iPhone does so
- * with a bare number. First all UUIDs in full, then no filter, at last nothing but the wish for a device.
+ * What to ask next when a browser refuses a request at once and without a proper error: the same again, then no filter,
+ * at last nothing but the wish for a device.
  */
 export function simplerOptions(options: RequestDeviceOptions): Array<{ what: string; options: RequestDeviceOptions }> {
-  const full = (list: readonly BluetoothServiceUUID[] = []) => list.map(fullUuid);
-  const optionalServices = full(options.optionalServices);
-  const filters = 'filters' in options ? options.filters : undefined;
   return [
-    ...(filters ? [{ what: 'mit ausgeschriebenen Kennungen', options: { filters: filters.map((f) => (f.services ? { ...f, services: full(f.services) } : f)), optionalServices } }] : []),
-    { what: 'alle Geräte, ausgeschriebene Kennungen', options: { acceptAllDevices: true, optionalServices } },
+    { what: 'noch einmal dieselbe Anfrage', options },
+    ...('filters' in options ? [{ what: 'alle Geräte', options: { acceptAllDevices: true, optionalServices: options.optionalServices } }] : []),
     { what: 'alle Geräte, ohne Angabe von Diensten', options: { acceptAllDevices: true } },
   ];
 }

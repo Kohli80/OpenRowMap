@@ -11,6 +11,7 @@ The plan lives in the OpenSpec change [`add-danube-rowing-mvp`](openspec/changes
 - Node.js (developed with v26) and npm
 - For testing on the tablet: Android platform-tools (`adb`), here at `%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe`
 - Chrome on the Android tablet (Web Bluetooth only works in Chrome/Edge)
+- On iPad and iPhone the browser [Bluefy](https://apps.apple.com/app/bluefy-web-ble-browser/id1492822055) from the App Store; Safari, Chrome and Edge have no Web Bluetooth there
 
 ### npm scripts
 
@@ -315,7 +316,7 @@ Under **Protokoll** the second menu offers **Automatisch** or one of these. FTMS
 
 With `?debug=1` the panel **Bluetooth-Diagnose** shows the way to the connection: browser, picker, radio link (3 tries), services and characteristics with their rights, protocols tried, commands sent, the first packets in hex with the values read from them, and at which step it failed with a hint. **Kopieren** puts everything on the clipboard, with the end of the attempt before. If the device speaks no known protocol or sends no rowing data, the diagnosis listens to all its characteristics. The browser shows only services the app has asked for, so a service that is missing there may still exist.
 
-Bluefy, a browser with Web Bluetooth for iPad and iPhone, starts the app but refuses the usual request for a device at once with a bare `2`. The app then asks again in simpler words (`simplerOptions` in `src/rower/protocols/index.ts`): UUIDs in full, all devices, no services named. With that the list of devices opens on an iPad (tried on 31 December 2026); a connection to a rowing machine has not been tried there yet; the diagnosis (`?debug=1`) shows which request got through.
+Bluefy, a browser with Web Bluetooth for iPad and iPhone, refuses UUIDs given as short numbers, so the app always writes them in full (`pickerOptions` in `src/rower/protocols/index.ts`); every failure and a closed picker come as a bare `2`. If a browser refuses the picker at once in this way, the app asks again, at last without a filter (`simplerOptions`). With full UUIDs the list of devices opens on an iPad (tried on 31 December 2026); a connection to a rowing machine has not been tried there yet.
 
 If the browser cannot use Bluetooth (no Web Bluetooth, not HTTPS/localhost, Bluetooth off), a window says so when the app starts, once per visit: what is missing on this browser and system, what to do about it, and the system requirements (`src/rower/platform.ts`, `src/hud/bluetoothDialog.ts`). Whether Bluetooth works is tested, not guessed from the name of the browser; the name only chooses the words. In the second menu the connect button is then disabled, with a link to the same window. The simulation is still available.
 
