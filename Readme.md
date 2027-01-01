@@ -1,8 +1,8 @@
 # OpenRowMap
 
-Row on a Bluetooth rowing machine (made for a JOROTO MR380) and travel through a stylised 3D world of a real river: the Danube from Linz upstream to Ottensheim, the Thames through London from Westminster Bridge to Tower Bridge, the Geirangerfjord in Norway, or Sydney Harbour from Farm Cove to Darling Harbour. Runs in Chrome on an Android tablet via Web Bluetooth.
+Row on a Bluetooth rowing machine and travel through a stylised 3D world of a real river: the Danube from Linz upstream to Ottensheim, the Thames through London from Westminster Bridge to Tower Bridge, the Geirangerfjord in Norway, or Sydney Harbour from Farm Cove to Darling Harbour. Runs in Chrome on an Android tablet via Web Bluetooth.
 
-The plan lives in the OpenSpec change [`add-danube-rowing-mvp`](openspec/changes/add-danube-rowing-mvp/).
+All requirements are kept in OpenSpec: what the app does in [`openspec/specs/`](openspec/specs/), planned and finished changes in [`openspec/changes/`](openspec/changes/).
 
 ## Development
 
@@ -409,10 +409,6 @@ The graphics card gets only what can show. A new kind of object has to follow th
 - **Failed downloads** of trees and detail images are repeated after 2 s, then ever later up to a minute, while others go on (`src/assets/retry.ts`); after 45 s without an answer a download counts as failed.
 
 Start: all shaders are compiled before the first picture (`src/world/warmUp.ts`), so it does not stand still there.
-
-### Nextcloud sync
-
-This folder is inside a Nextcloud sync folder. [.sync-exclude.lst](.sync-exclude.lst) keeps `node_modules/`, `dist/` and other generated folders from being uploaded. Keep it in step with [.gitignore](.gitignore).
 
 ## Installed AI Tools & Skills
 
