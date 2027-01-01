@@ -207,12 +207,24 @@ const CROSS = 'M16.5 9L22 15M22 9L16.5 15';
 export type Loading = 'loading' | 'failed' | 'done';
 
 const LOADING_FAILED = 'Die Strecke konnte nicht geladen werden. Lade die Seite neu oder wähle eine andere.';
-const ROUTES_TEXT: Record<Loading, string> = { loading: 'Strecke wird geladen …', failed: LOADING_FAILED, done: 'Alle Flussläufe im selben Maßstab' };
-const CONNECT_TEXT: Record<Loading, string> = {
-  loading: 'Strecke wird geladen …',
-  failed: LOADING_FAILED,
-  done: 'Zieh einmal am Griff, damit dein Rudergerät aufwacht. Die Fahrt beginnt mit dem ersten Schlag.',
-};
+const WAKE_ROWER = 'Zieh einmal am Griff, damit dein Rudergerät aufwacht. Die Fahrt beginnt mit dem ersten Schlag.';
+
+/** Prepares an element to show a turning ring in place of what it says; the returned function switches that on and off. */
+function loadingIn(box: HTMLElement, text: string): (on: boolean) => void {
+  const usual = el('span', 'usual');
+  usual.append(...box.childNodes);
+  box.classList.add('may-load');
+  box.append(usual);
+  const hint = el('span', 'loading');
+  hint.setAttribute('role', 'status');
+  const ring = el('span', 'ring');
+  ring.setAttribute('aria-hidden', 'true');
+  hint.append(ring, text);
+  return (on) => {
+    if (!on) hint.remove();
+    else if (!hint.parentNode) box.append(hint);
+  };
+}
 
 /** Heads-up display: values while rowing, names of sights, and the board at the left edge that holds all menus. */
 export class Hud {
@@ -387,12 +399,16 @@ export class Hud {
     const board = el('main', 'hud-board');
     board.dataset.screen = 'start';
     const list = el('div', 'routes');
+    const failed = el('p', 'warn', LOADING_FAILED);
+    failed.setAttribute('role', 'alert');
+    let loading: (on: boolean) => void = () => undefined;
     for (const { id, place } of ROUTES) {
       const { length } = COURSES[id];
       const { back, saved } = o.trips[id];
       const { title } = tripText({ route: id, back });
       const text = el('span', 'text');
-      text.append(el('span', 'place', place), el('span', 'title', title), el('span', 'fact', `${formatKm(length)} · ${usualTime(length).replaceAll(' ', '\u00a0')}`));
+      const fact = el('span', 'fact', `${formatKm(length)} · ${usualTime(length).replaceAll(' ', '\u00a0')}`);
+      text.append(el('span', 'place', place), el('span', 'title', title), fact);
       const chosen = id === o.selected;
       const head = chosen ? el('div', 'head') : button('', () => o.onSelect(id), 'head');
       head.dataset.route = id;
@@ -402,8 +418,10 @@ export class Hud {
         continue;
       }
       head.setAttribute('aria-current', 'true');
+      loading = loadingIn(fact, 'Wird geladen …');
       const section = el('section', 'chosen');
       const actions = el('div', 'actions');
+      actions.append(failed);
       const ride = (label: string, key: string, resume: boolean, className: string) => {
         const b = button(label, () => o.onRide(resume), className);
         b.dataset.ride = key;
@@ -422,9 +440,7 @@ export class Hud {
       list.append(section);
     }
     const foot = el('footer');
-    const status = el('span');
-    status.setAttribute('role', 'status');
-    foot.append(status);
+    foot.append(el('span', undefined, 'Alle Flussläufe im selben Maßstab'));
     if (o.onSources) {
       const sources = button('Quellen', o.onSources, 'link');
       sources.dataset.action = 'sources';
@@ -433,8 +449,8 @@ export class Hud {
     board.append(el('h1', undefined, 'Wohin heute?'), list, foot);
     this.showBoard(board);
     this.refresh = () => {
-      status.textContent = ROUTES_TEXT[this.loading];
-      status.classList.toggle('warn', this.loading === 'failed');
+      loading(this.loading === 'loading');
+      failed.hidden = this.loading !== 'failed';
     };
     this.refresh();
   }
@@ -505,11 +521,13 @@ export class Hud {
     board.append(header, body);
     if (o.protocol && !connected) board.append(choiceMenu('Protokoll', 'protocol', o.protocol));
     this.showBoard(board);
+    const loading = loadingIn(rides[0], 'Strecke wird geladen …');
     this.refresh = () => {
-      status.textContent = CONNECT_TEXT[this.loading];
+      loading(this.loading === 'loading');
+      status.textContent = this.loading === 'failed' ? LOADING_FAILED : WAKE_ROWER;
       status.classList.toggle('warn', this.loading === 'failed');
       // What went wrong is more urgent than how to begin.
-      status.hidden = this.loading === 'done' && (o.message !== undefined || o.bluetooth?.ok === false);
+      status.hidden = this.loading !== 'failed' && (o.message !== undefined || o.bluetooth?.ok === false);
       for (const b of rides) b.disabled = this.loading !== 'done';
     };
     this.refresh();

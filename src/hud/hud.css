@@ -337,12 +337,63 @@
   font-size: max(16px, 20 * var(--s));
   font-weight: 600;
 }
-.hud-board .chosen .secondary {
+.hud-board .chosen .secondary,
+.hud-board .chosen .warn {
   color: #fff;
 }
 .hud-board button:disabled {
   opacity: 0.45;
   cursor: default;
+}
+/* While the route loads, a turning ring and a few words lie over what the element says, which keeps its room.
+   Only after a moment, so that nothing flashes up. Opacity and turning go on smoothly while the world is being built. */
+.hud-board .may-load {
+  display: grid;
+  align-items: center;
+}
+.hud-board .may-load > * {
+  grid-area: 1 / 1;
+}
+.hud-board .may-load:has(> .loading) > .usual {
+  animation: hud-vanish 0.15s 0.3s both;
+}
+.hud-board .loading {
+  display: flex;
+  white-space: nowrap;
+  align-items: center;
+  gap: 0.5em;
+  animation: hud-appear 0.15s 0.3s both;
+}
+.hud-board button > .loading {
+  justify-content: center;
+}
+.hud-board button:disabled:has(> .loading) {
+  opacity: 0.8;
+}
+.hud-board .ring {
+  box-sizing: border-box;
+  flex: none;
+  width: 1em;
+  height: 1em;
+  border: 0.14em solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: hud-turn 0.9s linear infinite;
+}
+@keyframes hud-appear {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes hud-vanish {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes hud-turn {
+  to {
+    transform: rotate(1turn);
+  }
 }
 .hud-board .link {
   min-width: 44px;
@@ -406,6 +457,10 @@
 }
 .hud-board button.head:focus-visible {
   outline-offset: -4px;
+}
+/* On a narrow phone all rivers get smaller together: they share one scale. */
+.hud-board .head .river {
+  width: calc(var(--w) * min(var(--s), 0.17vw));
 }
 .hud-board .text {
   display: flex;
@@ -679,6 +734,9 @@
   .hud-sight,
   .hud-board .knob::before {
     transition: none;
+  }
+  .hud-board .ring {
+    animation-duration: 4s;
   }
 }
 

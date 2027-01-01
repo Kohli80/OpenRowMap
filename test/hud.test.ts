@@ -112,13 +112,27 @@ describe('start screen: routes (new-hud-and-menus)', () => {
 
   it('leaves the choice when the route could not be loaded', () => {
     const { hud, root } = makeHud();
+    const failed = () => q<HTMLElement>(root, '[role=alert]');
     hud.setLoading('loading');
     show(hud);
-    expect(status(root).textContent).toContain('wird geladen');
+    expect(failed().hidden).toBe(true);
     hud.setLoading('failed');
-    expect(status(root).textContent).toContain('konnte nicht geladen werden');
-    expect(status(root).classList.contains('warn')).toBe(true);
+    expect(failed().hidden).toBe(false);
+    expect(failed().textContent).toContain('konnte nicht geladen werden');
+    expect(root.querySelector('.loading')).toBeNull();
     expect(q(root, '[data-route=geirangerfjord]').disabled).toBe(false);
+  });
+
+  it('shows at the chosen route that it loads, and lets the user go on meanwhile', () => {
+    const { hud, root } = makeHud();
+    hud.setLoading('loading');
+    const { onRide } = show(hud);
+    expect(q<HTMLElement>(root, '[data-route=linz-ottensheim] .loading').textContent).toBe('Wird geladen …');
+    expect(root.querySelectorAll('.loading')).toHaveLength(1);
+    q(root, '[data-ride=start]').click();
+    expect(onRide).toHaveBeenCalledOnce();
+    hud.setLoading('done');
+    expect(root.querySelector('.loading')).toBeNull();
   });
 
   it('knows the names of the routes before they are loaded', () => {
@@ -152,10 +166,11 @@ describe('second menu: rowing machine, light and weather (new-hud-and-menus)', (
     hud.setLoading('loading');
     const { onBluetooth, onSimulation } = show(hud, { onAllDevices: vi.fn() });
     const off = () => [bt(root), sim(root), all(root)!].map((b) => b.disabled);
-    expect(status(root).textContent).toContain('wird geladen');
+    expect(q<HTMLElement>(bt(root), '.loading').textContent).toContain('wird geladen');
+    expect(root.querySelectorAll('.loading')).toHaveLength(1);
     expect(off()).toEqual([true, true, true]);
     hud.setLoading('done');
-    expect(status(root).textContent).not.toContain('geladen');
+    expect(root.querySelector('.loading')).toBeNull();
     expect(off()).toEqual([false, false, false]);
     bt(root).click();
     sim(root).click();
@@ -188,7 +203,7 @@ describe('second menu: rowing machine, light and weather (new-hud-and-menus)', (
     hud.setLoading('loading');
     show(hud, { connected, protocol, onAllDevices: vi.fn() });
     const row = q(root, '[data-action=row]');
-    expect(row.textContent).toBe('Losrudern mit MR380');
+    expect(row.textContent).toContain('Losrudern mit MR380');
     expect(row.disabled).toBe(true);
     // Disconnecting does not have to wait for the route.
     q(root, '[data-action=disconnect]').click();
