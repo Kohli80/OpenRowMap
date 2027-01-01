@@ -119,6 +119,8 @@ export interface WorldOptions {
   weather: Weather;
   /** The boat rows the route from its end to its start. */
   reversed?: boolean;
+  /** How far the usual view is turned around the boat, radians, positive: to the left. */
+  viewTurn?: number;
   /** Debug: fixed camera at the boat position plus (x, y, z), looking at the boat plus (tx, ty, tz). */
   view?: [number, number, number, number, number, number];
   /** Double tap or double click on the picture. */
@@ -332,7 +334,7 @@ export async function createWorld(canvas: HTMLCanvasElement, route: LoadedRoute,
   await breathe();
   await Promise.all([surfaces, treePictures]);
 
-  const chase = new ChaseCamera(camera, terrain.heightAt);
+  const chase = new ChaseCamera(camera, terrain.heightAt, options.viewTurn);
   if (!options.view) attachCameraControls(canvas, chase, options.onDoubleTap);
   const strokes = new StrokeAnimator();
 

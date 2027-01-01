@@ -297,15 +297,23 @@ vec3 wallTilt = vec3(0.0);
  * Adds what the glass mirrors after the lighting: `part` is the share of glass, `tone` (0 to 1) tilts each pane a
  * little, `f0` the share mirrored at a right angle. The geometry must be in world coordinates.
  */
-const mirrorBody = (part: string, tone: string, f0: number, pos: string, normal: string) => /* glsl */ `
+const mirrorBody = (part: string, tone: string, f0: number, pos: string, normal: string, sky = 'glassSky') => /* glsl */ `
 if (${part} > 0.01) {
   vec3 toEye = normalize(cameraPosition - ${pos});
   vec3 paneN = normalize(${normal} + vec3(${tone} - 0.5, fract(${tone} * 7.3) - 0.5, fract(${tone} * 3.7) - 0.5) * 0.012);
   float fresnel = ${f0.toFixed(2)} + ${(1 - f0).toFixed(2)} * pow(1.0 - clamp(dot(toEye, paneN), 0.0, 1.0), 5.0);
-  outgoingLight = mix(outgoingLight, glassSky(reflect(-toEye, paneN)), fresnel * ${part});
+  outgoingLight = mix(outgoingLight, ${sky}(reflect(-toEye, paneN)), fresnel * ${part});
 }
 outgoingLight += windowLight;
 #include <opaque_fragment>`;
+
+/** The sky without clouds and sun, in the tint of bronze glass: on strongly curved glass their stretched images look like marble. */
+const CLEAR_SKY_GLSL = /* glsl */ `
+vec3 clearSky(vec3 R) {
+  vec3 c = mix(skyHorizon, skyZenith, pow(max(R.y, 0.0), 0.55));
+  return mix(skyHorizon * 0.3, c, smoothstep(-0.15, 0.2, R.y)) * vec3(1.0, 0.86, 0.68);
+}
+`;
 
 /** Wall material for buildings; the geometry must carry wallUV, wallFacade and wallCorner. */
 export function createFacadeMaterial(): THREE.MeshLambertMaterial {
@@ -335,11 +343,11 @@ float arched(vec2 p, float w, float y0, float y1, vec2 fw) {
 }
 `;
 
-export type WallGrid = 'glass' | 'windows' | 'gothic' | 'classic' | 'church' | 'palace' | 'strata';
+export type WallGrid = 'glass' | 'mullions' | 'windows' | 'gothic' | 'classic' | 'church' | 'palace' | 'strata';
 
 /**
  * Adds a facade pattern to walls, placed by the attribute wallGrid (Mesher.geometry(true)):
- * 'glass' is a curtain wall of panes, 'windows' a masonry wall with a window every 3.2 m, 'gothic' stone
+ * 'glass' is a curtain wall of panes, 'mullions' tinted glass between close upright bars, one hall behind it, 'windows' a masonry wall with a window every 3.2 m, 'gothic' stone
  * tracery: narrow tall windows between vertical ribs, 'classic' two storeys of pilasters with arched windows
  * below and framed windows above (heights from the ground), 'palace' an arcade under storeys of framed windows between
  * flat pilasters, 'strata' concrete terraces over dark recessed glass (both from the ground), 'church' a row of tall arched windows (heights from
@@ -450,6 +458,22 @@ export function addWallGrid(material: THREE.MeshPhongMaterial | THREE.MeshLamber
   diffuseColor.rgb = mix(diffuseColor.rgb * 0.93, detail, vis);
   glassPart = win * bars * 0.6 * vis;
   glassTone = tone * vis;`
+      : kind === 'mullions'
+      ? `
+  vec2 size = vec2(1.9, 3.1);
+  vec2 f = fract(q / size);
+  vec2 px = fw / size;
+  float tone = fract(sin(dot(floor(q / size), vec2(12.9898, 78.233))) * 43758.5453);
+  // Far away bars and joints melt into the glass instead of flickering.
+  float bar = 1.0 - band(f.x, 0.06, 0.94, px.x);
+  bar = mix(0.12, bar, smoothstep(1.5, 4.0, size.x / fw.x));
+  float joint = (1.0 - band(f.y, 0.014, 0.986, px.y)) * smoothstep(2.0, 6.0, size.y / fw.y);
+  float line = max(bar, joint * 0.5);
+  vec3 tint = diffuseColor.rgb;
+  diffuseColor.rgb = mix(tint * (0.85 + 0.3 * tone), mix(tint, vec3(0.2), 0.7), line);
+  glassPart = 1.0 - 0.8 * line;
+  // All panes lie in one smooth surface.
+  glassTone = 0.5 + 0.2 * (tone - 0.5);`
       : kind === 'glass'
       ? `
   vec2 size = vec2(1.6, 1.8);
@@ -539,20 +563,20 @@ export function addWallGrid(material: THREE.MeshPhongMaterial | THREE.MeshLamber
       .replace('#include <common>', '#include <common>\nattribute vec2 wallGrid;\nvarying vec2 vGrid;\nvarying vec3 vGridPos;\nvarying vec3 vGridNormal;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGrid = wallGrid;\nvGridPos = position;\nvGridNormal = normal;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec2 vGrid;\nvarying vec3 vGridPos;\nvarying vec3 vGridNormal;\n${GLASS_SKY_GLSL}${ROOM_GLSL}\nfloat band(float x, float a, float b, float aa) {\n  return smoothstep(a - aa, a + aa, x) * (1.0 - smoothstep(b - aa, b + aa, x));\n}${ARCHED_GLSL}`)
+      .replace('#include <common>', `#include <common>\nvarying vec2 vGrid;\nvarying vec3 vGridPos;\nvarying vec3 vGridNormal;\n${GLASS_SKY_GLSL}${kind === 'mullions' ? CLEAR_SKY_GLSL : ''}${ROOM_GLSL}\nfloat band(float x, float a, float b, float aa) {\n  return smoothstep(a - aa, a + aa, x) * (1.0 - smoothstep(b - aa, b + aa, x));\n}${ARCHED_GLSL}`)
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
 float glassPart = 0.0;
 float glassTone = 0.0;
 vec3 windowLight = vec3(0.0);
-if (abs(vGridNormal.y) < ${kind === 'glass' ? '0.92' : '0.5'}) {
+if (abs(vGridNormal.y) < ${kind === 'glass' || kind === 'mullions' ? '0.92' : '0.5'}) {
   vec2 q = vGrid;
   vec2 fw = max(fwidth(q), vec2(1e-4));
 ${body}
 }`,
       )
-      .replace('#include <opaque_fragment>', mirrorBody('glassPart', 'glassTone', kind === 'glass' ? 0.32 : 0.12, 'vGridPos', 'vGridNormal'));
+      .replace('#include <opaque_fragment>', mirrorBody('glassPart', 'glassTone', kind === 'glass' ? 0.32 : 0.12, 'vGridPos', 'vGridNormal', kind === 'mullions' ? 'clearSky' : 'glassSky'));
     Object.assign(shader.uniforms, glassSkyUniforms());
   };
   material.customProgramCacheKey = () => `wall-grid-v7-${kind}`;

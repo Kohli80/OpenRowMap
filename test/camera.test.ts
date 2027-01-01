@@ -23,6 +23,19 @@ describe('camera the user can move', () => {
     expect(settle(c).distanceTo(usual)).toBeLessThan(1e-3);
   });
 
+  it('can look to one side as its usual view and returns there', () => {
+    // The boat heads south, so its left is east: the camera stands west of it, behind.
+    const c = new ChaseCamera(new THREE.PerspectiveCamera(), undefined, 0.4);
+    const usual = settle(c).clone();
+    expect(usual.x).toBeLessThan(96);
+    expect(usual.z).toBeLessThan(40);
+    expect(c.camera.getWorldDirection(new THREE.Vector3()).x).toBeGreaterThan(0.3);
+    c.orbit(-2, 0);
+    settle(c);
+    c.reset();
+    expect(settle(c).distanceTo(usual)).toBeLessThan(1e-3);
+  });
+
   it('stays out of the water and the ground, near the boat, and never tips over', () => {
     const c = new ChaseCamera(new THREE.PerspectiveCamera(), (x) => (x > 110 ? 270 : 240));
     c.orbit(0, -10);

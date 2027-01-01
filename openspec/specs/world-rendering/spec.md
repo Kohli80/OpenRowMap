@@ -552,6 +552,15 @@ The user SHALL be able to turn, raise and zoom the camera around the boat by mou
 - **WHEN** the user double-clicks or double-taps
 - **THEN** the camera returns to its usual place behind the boat
 
+### Requirement: The usual view is turned towards the city in Sydney
+
+On the Sydney route the usual view SHALL be from slightly aside behind the boat, turned towards the city, in both directions.
+
+#### Scenario: Both directions
+
+- **WHEN** the boat rows from Farm Cove to Darling Harbour, or back
+- **THEN** the view is turned 25° to the left, or on the way back 25° to the right, and a reset returns to this view
+
 ### Requirement: Choice of weather
 
 The user SHALL be able to choose clear weather, light fog or rain together with every light mood, and the app SHALL remember the choice on the device.

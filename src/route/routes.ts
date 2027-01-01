@@ -24,6 +24,12 @@ export interface Trip {
   back: boolean;
 }
 
+/** Where the sights lie on one side all the way, the usual view is turned towards them: radians, positive to the left, rowed from start to end. */
+const VIEW_TURN: Partial<Record<RouteId, number>> = { 'sydney-harbour': (25 * Math.PI) / 180 };
+
+/** How far the usual view of a trip is turned around the boat; the other way the same bank lies on the other side. */
+export const viewTurn = ({ route, back }: Trip): number => (VIEW_TURN[route] ?? 0) * (back ? -1 : 1);
+
 export function tripText({ route, back }: Trip): { title: string; goal: string } {
   const r = ROUTES.find((o) => o.id === route)!;
   return back ? r.back : r;

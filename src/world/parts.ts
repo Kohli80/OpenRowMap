@@ -289,6 +289,7 @@ export function* buildParts(route: Pick<LoadedRoute, 'parts'> & { meta?: Pick<Lo
   const group = new THREE.Group();
   group.name = 'parts';
   if (route.parts.length === 0 && !route.meta?.models) return { group, triangles: 0 };
+  let triangles = 0;
   const materials = {} as Record<PartSurface, THREE.Material>;
   for (const kind of PART_SURFACES) {
     const m = kind === 'glass' ? new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 80, specular: 0x8899aa }) : new THREE.MeshLambertMaterial({ vertexColors: true });
@@ -339,8 +340,15 @@ export function* buildParts(route: Pick<LoadedRoute, 'parts'> & { meta?: Pick<Lo
     yield;
   }
   if (route.meta?.models?.includes('operaHouse')) {
-    const { plain, glass } = tileNamed('opera house');
-    appendOperaHouse(plain, glass);
+    const glass = new Mesher();
+    appendOperaHouse(tileNamed('opera house').plain, glass);
+    const material = new THREE.MeshLambertMaterial({ vertexColors: true });
+    addWallGrid(material, 'mullions');
+    const mesh = new THREE.Mesh(glass.geometry(true), material);
+    mesh.matrixAutoUpdate = false;
+    mesh.userData.tile = 'opera house';
+    group.add(mesh);
+    triangles += glass.indices.length / 3;
     yield;
   }
   if (route.meta?.models?.includes('barangaroo')) {
@@ -353,7 +361,6 @@ export function* buildParts(route: Pick<LoadedRoute, 'parts'> & { meta?: Pick<Lo
     appendSkyline(glass, windows, plain);
     yield;
   }
-  let triangles = 0;
   if (route.parts.some(isBelfast)) {
     const ship = buildBelfast();
     group.add(ship);

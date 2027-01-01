@@ -25,13 +25,20 @@ const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
  */
 export class ChaseCamera {
   private heading: number | undefined;
-  private readonly now = { ...USUAL };
-  private readonly wanted = { ...USUAL };
+  private readonly usual: typeof USUAL;
+  private readonly now: typeof USUAL;
+  private readonly wanted: typeof USUAL;
 
   constructor(
     readonly camera: THREE.PerspectiveCamera,
     private readonly groundAt: (x: number, z: number) => number = () => -Infinity,
-  ) {}
+    /** How far the usual view is turned around the boat, radians, positive: to the left. */
+    yaw = 0,
+  ) {
+    this.usual = { ...USUAL, yaw };
+    this.now = { ...this.usual };
+    this.wanted = { ...this.usual };
+  }
 
   /** Turns the camera around the boat (radians, positive: the view turns left) and up. */
   orbit(yaw: number, pitch: number): void {
@@ -47,7 +54,7 @@ export class ChaseCamera {
   /** Back to the usual place, the short way round. */
   reset(): void {
     this.now.yaw = wrap(this.now.yaw);
-    Object.assign(this.wanted, USUAL);
+    Object.assign(this.wanted, this.usual);
   }
 
   update(pose: Pose, dt: number): void {

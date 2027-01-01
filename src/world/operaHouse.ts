@@ -18,8 +18,8 @@ const SEAM = new THREE.Color(0xd3cbb8);
 const INSIDE = new THREE.Color(0xb9b0a2);
 const GRANITE = new THREE.Color(0xb89c88);
 const PAVING = new THREE.Color(0xc4ab98);
-const GLASS = new THREE.Color(0x5b5348);
-const WINDOWS = new THREE.Color(0x2b2a2a);
+/** The glass is tinted like topaz and looks dark bronze by day. */
+const GLASS = new THREE.Color(0x4a3f33);
 
 /** Outline of the podium. */
 const OUTLINE: Array<[number, number]> = [
@@ -79,6 +79,8 @@ const HALLS: Hall[] = [
 
 const RIBS = 10;
 const STAGES = 9;
+/** Rows of triangles from edge to edge of a glass wall. */
+const PANES = 3;
 
 const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const add = (a: Vec3, b: Vec3, s = 1): Vec3 => [a[0] + b[0] * s, a[1] + b[1] * s, a[2] + b[2] * s];
@@ -127,7 +129,7 @@ function halfOf(shell: Shell, s: number): Half {
 }
 
 /** The podium with its band of windows towards the water, and the steps. */
-function podium(m: Mesher): void {
+function podium(m: Mesher, glass: Mesher): void {
   OUTLINE.forEach((p, i) => {
     const q = OUTLINE[(i + 1) % OUTLINE.length];
     const [dx, dz] = [q[0] - p[0], q[1] - p[1]];
@@ -136,9 +138,9 @@ function podium(m: Mesher): void {
     const facing: Vec3 = [dz, 0, -dx];
     const mid: [number, number] = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
     if (inOutline(mid[0] + dz * 0.01, mid[1] - dx * 0.01)) facing[0] = -dz, facing[2] = dx;
-    for (const [y0, y1, color] of [[0, 6.4, GRANITE], [6.4, 8.8, glazed ? WINDOWS : GRANITE], [8.8, PODIUM, GRANITE]] as const) {
-      m.surface = color === WINDOWS ? SURFACE.none : SURFACE.concrete;
-      m.face([[p[0], y0, p[1]], [q[0], y0, q[1]], [q[0], y1, q[1]], [p[0], y1, p[1]]], facing, color);
+    m.surface = SURFACE.concrete;
+    for (const [y0, y1, color] of [[0, 6.4, GRANITE], [6.4, 8.8, glazed ? GLASS : GRANITE], [8.8, PODIUM, GRANITE]] as const) {
+      (color === GLASS ? glass : m).face([[p[0], y0, p[1]], [q[0], y0, q[1]], [q[0], y1, q[1]], [p[0], y1, p[1]]], facing, color);
     }
   });
   m.surface = SURFACE.concrete;
@@ -165,7 +167,7 @@ function inOutline(x: number, z: number): boolean {
 
 /** Appends the Opera House: roofs and podium to `plain`, its windows to `glass`. */
 export function appendOperaHouse(plain: Mesher, glass: Mesher): void {
-  podium(plain);
+  podium(plain, glass);
   for (const h of HALLS) {
     const place = ([v, y, t]: Vec3): Vec3 => [h.x + h.dx * t - h.dz * v, y, h.z + h.dz * t + h.dx * v];
     const turn = ([v, y, t]: Vec3): Vec3 => [h.dx * t - h.dz * v, y, h.dz * t + h.dx * v];
@@ -175,6 +177,33 @@ export function appendOperaHouse(plain: Mesher, glass: Mesher): void {
       for (let i = 0; i + 1 < a.length; i++) {
         face(m, [a[i], a[i + 1], b[i + 1]], facing, color);
         face(m, [a[i], b[i + 1], b[i]], facing, color);
+      }
+    };
+    /** Glass between two lines with as many points, shaded as one smooth surface that looks along `facing` on the whole; `across` counts the metres from bar to bar. */
+    const glaze = (a: Vec3[], b: Vec3[], facing: Vec3, across: (p: Vec3) => number) => {
+      const rows = Array.from({ length: PANES + 1 }, (_, k) => a.map((p, i) => add(p, sub(b[i], p), k / PANES)));
+      const clampTo = (n: number, k: number) => Math.min(n, Math.max(0, k));
+      // One side is out everywhere, also where the surface turns away from `facing`, as at the foot of a shell.
+      let side = 0;
+      for (let i = 0; i + 1 < a.length; i++) side += dot(cross(sub(a[i + 1], a[i]), sub(b[i], a[i])), facing) + dot(cross(sub(b[i + 1], b[i]), sub(b[i], a[i])), facing);
+      const normalAt = (k: number, i: number): Vec3 | undefined => {
+        const along = sub(rows[k][clampTo(a.length - 1, i + 1)], rows[k][clampTo(a.length - 1, i - 1)]);
+        const n = cross(along, sub(b[i], a[i]));
+        return Math.hypot(...n) < 1e-3 ? undefined : unit(add([0, 0, 0], n, side < 0 ? -1 : 1));
+      };
+      // Where both lines meet the surface has no direction of its own: take that of the nearest point.
+      const normals = rows.map((row, k) => {
+        const own = row.map((_, i) => normalAt(k, i));
+        return own.map((n, i) => n ?? own.map((o, j) => ({ o, d: Math.abs(j - i) })).filter((c) => c.o).sort((c, d) => c.d - d.d)[0]?.o ?? unit(facing));
+      });
+      for (let k = 0; k < PANES; k++) {
+        for (let i = 0; i + 1 < a.length; i++) {
+          for (const corners of [[[k, i], [k, i + 1], [k + 1, i + 1]], [[k, i], [k + 1, i + 1], [k + 1, i]]]) {
+            const pts = corners.map(([r, c]) => rows[r][c]);
+            const own = corners.map(([r, c]) => normals[r][c]);
+            glass.face(pts.map(place), turn(add(add(own[0], own[1]), own[2])), GLASS, own.map(turn), pts.map((p) => [across(p), p[1]]));
+          }
+        }
       }
     };
     const halves = h.shells.map((shell) => [-1, 1].map((s) => halfOf(shell, s)));
@@ -216,7 +245,8 @@ export function appendOperaHouse(plain: Mesher, glass: Mesher): void {
         if (k > 0 && !south) {
           const from = Array.from({ length: STAGES + 1 }, (_, j) => half.at(0.05, j / STAGES, SUNK));
           const to = Array.from({ length: STAGES + 1 }, (_, j) => halves[k - 1][side].at(0.97, j / STAGES, SUNK));
-          loft(glass, from, to, [0, 0.4, -1], GLASS);
+          // It runs inwards and north at once, so bars counted along both stand upright all over it.
+          glaze(from, to, [0, 0.4, -1], (p) => s * p[0] + p[2]);
         }
       });
       plain.surface = -1;
@@ -232,8 +262,8 @@ export function appendOperaHouse(plain: Mesher, glass: Mesher): void {
         return [p[0], Math.min(p[1], y), p[1] <= y ? p[2] : front + dir * out * round];
       });
       const [kink, base] = [line(reach, PODIUM + 7), line(reach * 0.72, PODIUM)];
-      loft(glass, rim, kink, [0, 0.5, dir], GLASS);
-      loft(glass, kink, base, [0, 0, dir], GLASS);
+      glaze(rim, kink, [0, 0.5, dir], (p) => p[0]);
+      glaze(kink, base, [0, 0, dir], (p) => p[0]);
     });
   }
 }

@@ -230,7 +230,7 @@ npm run build:city -- london-thames
 
 - **Course:** `course` gives the line of the boat, because a harbour has no centreline in OSM. `ground` is the area of terrain, `dem: "australia"` takes its heights from the 5 m laser scan model of Geoscience Australia (`lib/australianHeights.ts`).
 - **Wharves:** with `pierTop` the build draws the piers of OSM and stands the buildings over water on them. `canopies` draws roofs as roofs on posts, as at the ferry wharves.
-- **Own models:** the Sydney Opera House (`src/world/operaHouse.ts`; as in reality, all shells are cut from one sphere of 75.2 m radius), the Harbour Bridge and Pyrmont Bridge (`src/world/sydneyBridges.ts`), the ferries (`src/world/sydneyFerry.ts`) and the museum ships in Darling Harbour (`src/world/museumShips.ts`: HMB Endeavour, HMAS Onslow and HMAS Vampire at the places of their outlines in OSM, which are left out of the route by `drop`). Likewise the towers of Barangaroo (`src/world/barangaroo.ts`: the three International Towers and Crown Sydney) and those one sees from Farm Cove (`src/world/skyline.ts`: Sydney Tower, Chifley Tower, Aurora Place). `models` in `route.json` names the ones that belong to a route.
+- **Own models:** the Sydney Opera House (`src/world/operaHouse.ts`; as in reality, all shells are cut from one sphere of 75.2 m radius; its bronze glass is the wall pattern `mullions`, which mirrors the sky without clouds, because on curved glass they look like marble), the Harbour Bridge and Pyrmont Bridge (`src/world/sydneyBridges.ts`), the ferries (`src/world/sydneyFerry.ts`) and the museum ships in Darling Harbour (`src/world/museumShips.ts`: HMB Endeavour, HMAS Onslow and HMAS Vampire at the places of their outlines in OSM, which are left out of the route by `drop`). Likewise the towers of Barangaroo (`src/world/barangaroo.ts`: the three International Towers and Crown Sydney) and those one sees from Farm Cove (`src/world/skyline.ts`: Sydney Tower, Chifley Tower, Aurora Place). `models` in `route.json` names the ones that belong to a route.
 - **Southern hemisphere:** `sunAzimuth` puts the sun in the north. `vehicles: "left"` lets cars drive on the left without the red buses and black cabs of London.
 - **Ships:** ferries, catamarans and motorboats under way, a cruise ship at Circular Quay and two ferries at their wharves (`moored`). `shipMargin` keeps ships under way out of Darling Harbour, which is too narrow for them.
 - **Simplified:** no tide. Other moored ships of the map are plain hulls with deckhouses. Heights without a tag and facades are guessed as in London.
@@ -379,6 +379,8 @@ Camera, with the mouse or on a touch screen:
 | Drag, one finger | Turns the view around the boat and moves it up or down; it stays there while the boat goes on |
 | Mouse wheel, two fingers | Nearer or further away |
 | Double click, double tap | Back to the usual place behind the boat, and in or out of fullscreen |
+
+In Sydney, where the city lies on one side all the way, the usual view is turned 25° towards it: to the left on the way to Darling Harbour, to the right on the way back (`viewTurn` in `src/route/routes.ts`). The stretches in `src/world/sights.ts` reckon with this view.
 
 The way back of the browser (button or gesture on a tablet) leads from a ride, the second menu, the finish or the sources to the start screen, and only from there away from the page (`src/backButton.ts`). In fullscreen the first step back may only leave fullscreen.
 

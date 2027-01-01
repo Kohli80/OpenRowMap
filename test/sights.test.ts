@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { placeName, type Rect } from '../src/hud/sightName';
 import { COURSES } from '../src/route/courses';
 import { RoutePath, backwards } from '../src/route/route';
-import { ROUTES } from '../src/route/routes';
+import { ROUTES, viewTurn } from '../src/route/routes';
 import { GAP_MS, NAME_MS, SightGuide, sightsOf, type Sight } from '../src/world/sights';
 
 const TRIPS = ROUTES.flatMap(({ id }) => [{ route: id, back: false }, { route: id, back: true }]);
@@ -23,8 +23,11 @@ describe.each(TRIPS)('sights of $route, back: $back (new-hud-and-menus)', (trip)
       for (const d of [s.from, s.to]) {
         const p = way.poseAt(d);
         const [dx, dz] = [s.x - p.x, s.z - p.z];
-        const ahead = dx * p.dirX + dz * p.dirZ;
-        const aside = Math.abs(dx * -p.dirZ + dz * p.dirX);
+        // Along and across the usual view, which on some routes is turned to one side.
+        const [sin, cos] = [Math.sin(viewTurn(trip)), Math.cos(viewTurn(trip))];
+        const [vx, vz] = [p.dirX * cos + p.dirZ * sin, p.dirZ * cos - p.dirX * sin];
+        const ahead = dx * vx + dz * vz;
+        const aside = Math.abs(dx * -vz + dz * vx);
         // Half the width of the picture, seen from the camera behind the boat.
         expect(aside, `${s.name} at ${d}`).toBeLessThan((ahead + 14) * 0.85);
       }

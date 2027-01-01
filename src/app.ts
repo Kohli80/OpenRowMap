@@ -10,7 +10,7 @@ import { findHost, pageEnd, type Host } from './host';
 import { showBluetoothDialog } from './hud/bluetoothDialog';
 import { bridgesAlong, nextBridge } from './route/bridgesAhead';
 import { backwards, loadRoute, routeDir, type LoadedRoute } from './route/route';
-import { DEFAULT_ROUTE, ROUTES, isRouteId, tripKey, type RouteId, type Trip } from './route/routes';
+import { DEFAULT_ROUTE, ROUTES, isRouteId, tripKey, viewTurn, type RouteId, type Trip } from './route/routes';
 import { ConnectionPanel } from './hud/connectionPanel';
 import { BleRowerSource, checkBluetoothSupport, type BluetoothSupport } from './rower/bleRower';
 import { connectErrorText, connectOutcome } from './rower/connectError';
@@ -356,7 +356,7 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
     primeWorld();
     route = await loadRoute(routeId, (meta) => primeAsset(routeDir(routeId) + meta.ortho.base.file));
     const [startLight, startWeather] = [shownLight(), weather];
-    world = await createWorld(canvas, route, { dir: routeDir(routeId), quality: startQuality, mood: startLight, weather, reversed: back, view: params.view, onDoubleTap: () => void tablet.toggleFullscreen() });
+    world = await createWorld(canvas, route, { dir: routeDir(routeId), quality: startQuality, mood: startLight, weather, reversed: back, viewTurn: viewTurn(trip), view: params.view, onDoubleTap: () => void tablet.toggleFullscreen() });
     world.setInset(hud.boardWidth, true);
     hud.onBoard = (width) => world.setInset(width);
     applyMood = () => world.setMood(shownLight(), weather);
