@@ -72,7 +72,7 @@ The build already reads the BEV laser scan surface model (DSM) and terrain model
 - **Oar ripples:** rings follow the deep-water dispersion of a short push (Cauchy-Poisson), so long waves lead and rings are added with time. Noise bends them; puddles have two counter-rotating spirals and foam in broken patches.
 - **Reflection:** the mirrored picture is made for flat water, so the difference between the sky colour at the tilted and the flat reflection is added. Waves gain contrast everywhere, not only near the boat.
 - **Boat:** lofted hull with decks and riggers, hatchet blades that feather, and a rower whose arms and legs follow the handles and the seat (two-bone limbs).
-- **Frame rate:** measured on 2026-12-22 on the development PC (Intel integrated graphics, `quality=high`, 3816 x 2017 pixels). Both builds draw whole frames alternately in one browser, because separate runs vary by 20 %. Commit 5258edd (after) needs 13 % more time per frame than 9e3c558 (before) at 1500 m, 15 % at 5000 m and 16 % at 9000 m, which is 12 to 13 % fewer frames per second at full load. So the 10 % target is narrowly missed; the user accepted this on 2026-12-22. At 1600 x 900 both reach the 60 fps limit.
+- **Frame rate:** measured on 2026-12-22 on the development PC (Intel integrated graphics, `quality=high`, 3816 x 2017 pixels). Both builds draw whole frames alternately in one browser, because separate runs vary by 20 %. Commit ec02090 (after) needs 13 % more time per frame than 725a055 (before) at 1500 m, 15 % at 5000 m and 16 % at 9000 m, which is 12 to 13 % fewer frames per second at full load. So the 10 % target is narrowly missed; the user accepted this on 2026-12-22. At 1600 x 900 both reach the 60 fps limit.
 
 ## Risks / Trade-offs
 
