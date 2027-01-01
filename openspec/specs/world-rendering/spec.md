@@ -815,7 +815,12 @@ A route SHALL be able to set the direction of the sun; without it the sun stands
 
 ### Requirement: Ships of the harbour
 
-On the Sydney Harbour route the app SHALL show ferries, catamarans and motorboats under way, and a cruise ship and ferries at the quays. Ships SHALL keep clear of the boat, land, piers and bridges.
+On the Sydney Harbour route the app SHALL show ferries, catamarans and motorboats under way, and a cruise ship and ferries at the quays. Ships SHALL keep clear of the boat, land, piers and bridges. Ferries SHALL NOT vanish in sight of the boat at Farm Cove.
+
+#### Scenario: Ferry near Farm Cove
+
+- **WHEN** a ferry comes past the Opera House while the boat rows to or from Farm Cove
+- **THEN** it turns east and sails on into the open harbour until it is out of sight
 
 #### Scenario: Under the Harbour Bridge
 

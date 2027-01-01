@@ -176,12 +176,12 @@
     "barge": null,
     "cruiser": null,
     "harbourFerry": {
-      "lane": 44,
-      "bridgeLane": 44
-    },
-    "catamaran": {
       "lane": 84,
       "bridgeLane": 84
+    },
+    "catamaran": {
+      "lane": 44,
+      "bridgeLane": 44
     },
     "motorboat": {
       "lane": 26,
@@ -189,6 +189,27 @@
     }
   },
   "shipMargin": 900,
+  "shipsLeave": {
+    "at": 950,
+    "points": [
+      [
+        800,
+        -890
+      ],
+      [
+        1150,
+        -950
+      ],
+      [
+        1700,
+        -970
+      ],
+      [
+        3080,
+        -900
+      ]
+    ]
+  },
   "moored": [
     {
       "kind": "explorer",

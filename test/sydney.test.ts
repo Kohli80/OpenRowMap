@@ -10,7 +10,8 @@ import { MUSEUM_SHIPS, buildMuseumShips } from '../src/world/museumShips';
 import { appendOperaHouse } from '../src/world/operaHouse';
 import { appendAuroraPlace, appendChifleyTower, appendSydneyTower } from '../src/world/skyline';
 import { sunDirection } from '../src/world/sun';
-import { HARBOUR_TYPES, bridgeDistances, buildShips, laneAt, ownSpans, routeShips, type ShipKind } from '../src/world/traffic';
+import { placeDucks, placePerches } from '../src/world/animals';
+import { HARBOUR_TYPES, Traffic, bridgeDistances, buildShips, laneAt, ownSpans, routeShips, type ShipKind } from '../src/world/traffic';
 import { routeFromDisk } from '../tools/check-models/catalogue';
 
 const route = routeFromDisk('sydney-harbour');
@@ -70,6 +71,52 @@ describe('the route Sydney Harbour (add-sydney-route)', () => {
       for (const o of [lane - half, lane, lane + half]) if (blocked(p.x - p.dirZ * o, p.z + p.dirX * o)) hits.push(`${kind} at ${d} m`);
     }
     expect(hits).toEqual([]);
+  });
+
+  describe.each([[1, 4], [1, 1.5], [-1, 4], [-1, 2], [-1, 0.5]] as const)('ferries, boat on its way %i at %f m/s', (way, speed) => {
+    it('leave for the open harbour and never vanish in front of the boat', () => {
+      const bridges = bridgeDistances(route);
+      const traffic = new Traffic(route, bridges, () => 0, routeShips(meta.ships), ownSpans(route, bridges), meta.shipMargin, meta.shipsLeave);
+      const buoys = [...placeDucks(route), ...placePerches(route)];
+      const faults = new Set<string>();
+      let out = 0;
+      let last: ReturnType<Traffic['update']> = [];
+      // Rows to the end and then lies there for a while.
+      const start = way > 0 ? 0 : 2200;
+      for (let t = 0; t < 2400; t++) {
+        const boat = Math.min(path.length, Math.max(0, start + way * speed * t));
+        const ships = traffic.update(1, boat, way);
+        const b = path.poseAt(boat);
+        for (const s of ships) {
+          const near = last.find((l) => l.kind === s.kind);
+          // A new one of the same kind starts somewhere else.
+          if (near && Math.hypot(near.x - s.x, near.z - s.z) < 60) {
+            const moved = Math.hypot(near.x - s.x, near.z - s.z);
+            if (moved > s.speed * 1.6 + 0.5) faults.add(`${s.kind} jumps ${moved.toFixed(0)} m at ${s.x.toFixed(0)}, ${s.z.toFixed(0)}`);
+            if (near.dirX * s.dirX + near.dirZ * s.dirZ < 0.97) faults.add(`${s.kind} turns sharply at ${s.x.toFixed(0)}, ${s.z.toFixed(0)}`);
+          }
+          if (Math.hypot(s.x - b.x, s.z - b.z) < 15) faults.add(`${s.kind} meets the boat`);
+          for (const o of ships) if (o !== s && Math.hypot(s.x - o.x, s.z - o.z) < (s.beam + o.beam) / 2 + 3) faults.add(`${s.kind} meets ${o.kind}`);
+          if (s.kind !== 'harbourFerry') continue;
+          if (s.x > 750 && s.z < -840) out++;
+          for (const u of [-0.5, 0, 0.5]) for (const v of [-0.7, 0, 0.7]) {
+            const [x, z] = [s.x + s.dirX * u * s.length - s.dirZ * v * s.beam, s.z + s.dirZ * u * s.length + s.dirX * v * s.beam];
+            if (blocked(x, z)) faults.add(`on land at ${x.toFixed(0)}, ${z.toFixed(0)}`);
+            if (buoys.some((p) => Math.hypot(p.x - x, p.z - z) < 4)) faults.add(`over a buoy at ${x.toFixed(0)}, ${z.toFixed(0)}`);
+          }
+        }
+        const [was, is] = [last, ships].map((l) => l.find((s) => s.kind === 'harbourFerry'));
+        if (was && !(is && Math.hypot(is.x - was.x, is.z - was.z) < 60)) {
+          const ahead = ((was.x - b.x) * b.dirX + (was.z - b.z) * b.dirZ) * way;
+          const far = Math.hypot(was.x - b.x, was.z - b.z);
+          if (ahead > 0 && far < 1900) faults.add(`vanishes ${far.toFixed(0)} m away at ${was.x.toFixed(0)}, ${was.z.toFixed(0)}, boat at ${boat.toFixed(0)}`);
+        }
+        last = ships;
+      }
+      expect([...faults]).toEqual([]);
+      // A fast boat on its way out meets the ferry only beyond the Opera House.
+      if (way < 0 || speed < 2) expect(out).toBeGreaterThan(20);
+    });
   });
 
   it('moors its ships in the water beside the quays', () => {

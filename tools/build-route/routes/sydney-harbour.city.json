@@ -64,8 +64,9 @@
   "sunAzimuth": 30,
   "waterColors": [2050645,4160120],
   "expected": {"parts":400,"highest":140,"clear":14},
-  "ships": {"barge":null,"cruiser":null,"harbourFerry":{"lane":44,"bridgeLane":44},"catamaran":{"lane":84,"bridgeLane":84},"motorboat":{"lane":26,"bridgeLane":26}},
+  "ships": {"barge":null,"cruiser":null,"harbourFerry":{"lane":84,"bridgeLane":84},"catamaran":{"lane":44,"bridgeLane":44},"motorboat":{"lane":26,"bridgeLane":26}},
   "shipMargin": 900,
+  "shipsLeave": {"at":950,"points":[[800,-890],[1150,-950],[1700,-970],[3080,-900]]},
   "moored": [
     {"kind":"explorer","x":147,"z":-400,"bearing":8},
     {"kind":"harbourFerry","x":115,"z":-160,"bearing":8},

@@ -82,6 +82,8 @@ export interface RouteMeta {
   ships?: Partial<Record<'barge' | 'cruiser' | 'motorboat' | 'liner' | 'coaster' | 'ferry' | 'catamaran' | 'rib' | 'harbourFerry', { lane: number; bridgeLane: number; dir?: 1 | -1; low?: boolean } | null>>;
   /** Ships turn back this far before the end of the route, metres, instead of the usual 450. */
   shipMargin?: number;
+  /** Where the route begins in a bay: ships bound for its start leave the path at this distance and sail on along these points [x, z], out of sight. */
+  shipsLeave?: { at: number; points: Array<[number, number]> };
   /** Cycle paths near the river as lines of [x, z] points; absent if the route has none. */
   cyclePaths?: { file: string; count: number };
   /** Streets along both banks (add-riverside-streets); absent if the route has none. */

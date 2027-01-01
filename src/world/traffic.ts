@@ -73,6 +73,9 @@ const GONE_BEHIND = 170;
 const GONE_AHEAD = 3000;
 /** Ships wait this far before the end of the route, where the dam is. */
 const END_MARGIN = 450;
+/** Ships that have left the path are taken away this far from the boat, or nearer when they are behind it. */
+const LEFT_FAR = 3000;
+const LEFT_BEHIND = 600;
 /** Along the route, metres: full bridge lane up to here from a bridge, open lane beyond the second value. */
 const BRIDGE_NEAR = 110;
 const BRIDGE_FAR = 420;
@@ -202,6 +205,7 @@ export function routeShips(lanes: RouteMeta['ships']): Partial<Record<ShipKind, 
 export class Traffic {
   private readonly slots: Slot[];
   private started = false;
+  private readonly ways = new Map<ShipKind, { curve: THREE.CatmullRomCurve3; from: number; length: number }>();
 
   constructor(
     private readonly route: Pick<LoadedRoute, 'path'>,
@@ -210,12 +214,59 @@ export class Traffic {
     private readonly types: Partial<Record<ShipKind, ShipType>> = SHIP_TYPES,
     private readonly spans: ReadonlyArray<number | undefined> = [],
     private readonly margin = END_MARGIN,
+    private readonly leave?: RouteMeta['shipsLeave'],
   ) {
     this.slots = [...NAMED_KINDS, ...SHIP_KINDS].filter((kind) => types[kind]).map((kind) => ({ kind, s: undefined, wait: 0, speed: 0 }));
   }
 
   private get end(): number {
     return this.route.path.length - this.margin;
+  }
+
+  /** Whether a ship at s has left the path for the open water. */
+  private left(kind: ShipKind, s: number): boolean {
+    return this.leave !== undefined && this.types[kind]!.dir < 0 && s < this.leave.at;
+  }
+
+  private lanePlace(kind: ShipKind, s: number): [number, number] {
+    const p = this.route.path.poseAt(s);
+    const o = laneAt(kind, s, this.bridges, this.types, this.spans);
+    // Right of the direction of travel is (-dirZ, dirX) with x east and z south.
+    return [p.x - p.dirZ * o, p.z + p.dirX * o];
+  }
+
+  /** The way of a kind after it has left the path; it begins with a piece of its lane, so that the turn is smooth. */
+  private wayOut(kind: ShipKind): { curve: THREE.CatmullRomCurve3; from: number; length: number } {
+    let way = this.ways.get(kind);
+    if (!way) {
+      const { at, points } = this.leave!;
+      const all = [this.lanePlace(kind, at + 80), this.lanePlace(kind, at), ...points].map(([x, z]) => new THREE.Vector3(x, 0, z));
+      const curve = new THREE.CatmullRomCurve3(all);
+      curve.arcLengthDivisions = 1000;
+      const lengths = curve.getLengths();
+      const from = lengths[Math.round(1000 / (all.length - 1))];
+      way = { curve, from, length: lengths[1000] - from };
+      this.ways.set(kind, way);
+    }
+    return way;
+  }
+
+  private place(kind: ShipKind, s: number): [number, number] {
+    if (!this.left(kind, s)) return this.lanePlace(kind, s);
+    const { curve, from, length } = this.wayOut(kind);
+    const p = curve.getPointAt(Math.min(1, (from + this.leave!.at - s) / (from + length)));
+    return [p.x, p.z];
+  }
+
+  /** Whether a ship that has left the path is out of sight. */
+  private outOfSight(kind: ShipKind, s: number, boat: number, way: number): boolean {
+    if (this.leave!.at - s > this.wayOut(kind).length - 15) return true;
+    const b = this.route.path.poseAt(boat);
+    const [x, z] = this.place(kind, s);
+    const far = Math.hypot(x - b.x, z - b.z);
+    // Well behind, not only beside it: the view may be turned to one side.
+    const behind = ((x - b.x) * b.dirX + (z - b.z) * b.dirZ) * way < -0.3 * far;
+    return far > (behind ? LEFT_BEHIND : LEFT_FAR);
   }
 
   /** `way`: 1 while the boat follows the route from its start, -1 while it rows it the other way round. */
@@ -236,7 +287,8 @@ export class Traffic {
         slot.s += type.dir * slot.speed * dt;
         const sight = type.sight ?? 1;
         const ahead = (slot.s - boat) * way;
-        if (slot.s < 0 || slot.s > this.end || ahead < -GONE_BEHIND - type.length - 1500 * (sight - 1) || ahead > GONE_AHEAD * sight) {
+        const gone = this.left(slot.kind, slot.s) ? this.outOfSight(slot.kind, slot.s, boat, way) : slot.s < 0 || slot.s > this.end || ahead < -GONE_BEHIND - type.length - 1500 * (sight - 1) || ahead > GONE_AHEAD * sight;
+        if (gone) {
           slot.s = undefined;
           slot.wait = type.pause[0] + (type.pause[1] - type.pause[0]) * this.random();
         }
@@ -244,7 +296,7 @@ export class Traffic {
         slot.wait -= dt;
         const sight = type.sight ?? 1;
         const at = boat + way * (type.dir === way ? -APPEAR_BEHIND - 600 * (sight - 1) - (sight > 1 ? type.length : 0) : APPEAR_AHEAD * sight);
-        if (slot.wait <= 0 && at > 0 && at < this.end - 200) {
+        if (slot.wait <= 0 && at > 0 && at < this.end - 200 && !this.left(slot.kind, at)) {
           slot.s = at;
           slot.speed = type.speed;
         }
@@ -256,15 +308,10 @@ export class Traffic {
 
   private pose(kind: ShipKind, s: number, speed: number): ShipPose {
     const type = this.types[kind]!;
-    const at = (d: number): [number, number, number] => {
-      const p = this.route.path.poseAt(d);
-      const o = laneAt(kind, d, this.bridges, this.types, this.spans);
-      // Right of the direction of travel is (-dirZ, dirX) with x east and z south.
-      return [p.x - p.dirZ * o, p.z + p.dirX * o, p.y];
-    };
-    const [x, z, y] = at(s);
-    const [ax, az] = at(s - 12);
-    const [bx, bz] = at(s + 12);
+    const [x, z] = this.place(kind, s);
+    const { y } = this.route.path.poseAt(s);
+    const [ax, az] = this.place(kind, s - 12);
+    const [bx, bz] = this.place(kind, s + 12);
     const len = Math.hypot(bx - ax, bz - az) || 1;
     const dirX = ((bx - ax) / len) * type.dir;
     const dirZ = ((bz - az) / len) * type.dir;
@@ -353,7 +400,7 @@ export function buildShips(route: LoadedRoute, heightAt: (x: number, z: number) 
   const ferryY = crossing ? route.path.poseAt(crossing.at).y : 0;
   const ferry = crossing && buildCableFerry(crossing, ferryY, heightAt, lit);
   if (ferry) group.add(ferry.group);
-  const traffic = new Traffic(route, bridges, Math.random, types, ownSpans(route, bridges), route.meta.shipMargin);
+  const traffic = new Traffic(route, bridges, Math.random, types, ownSpans(route, bridges), route.meta.shipMargin, route.meta.shipsLeave);
   return {
     group,
     update(dt, boat, time, way) {

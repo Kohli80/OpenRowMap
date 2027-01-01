@@ -152,6 +152,7 @@ interface CityDefinition {
   waterColors?: [number, number];
   ships?: RouteMeta['ships'];
   shipMargin?: number;
+  shipsLeave?: RouteMeta['shipsLeave'];
 }
 
 const ATTRIBUTION = [
@@ -689,6 +690,7 @@ async function main(): Promise<void> {
     ...(def.waterColors ? { waterColors: def.waterColors } : {}),
     ...(def.ships ? { ships: def.ships } : {}),
     ...(def.shipMargin ? { shipMargin: def.shipMargin } : {}),
+    ...(def.shipsLeave ? { shipsLeave: def.shipsLeave } : {}),
     ...(def.moored ? { moored: def.moored } : {}),
     ...(def.models ? { models: def.models } : {}),
     ...(def.vehicles ? { vehicles: def.vehicles } : {}),
