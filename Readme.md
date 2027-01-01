@@ -1,10 +1,39 @@
 # OpenRowMap
 
-Row on a Bluetooth rowing machine and travel through a stylised 3D world of a real river: the Danube from Linz upstream to Ottensheim, the Thames through London from Westminster Bridge to Tower Bridge, the Geirangerfjord in Norway, or Sydney Harbour from Farm Cove to Darling Harbour. Runs in Chrome on an Android tablet via Web Bluetooth.
+Turn your Bluetooth rowing machine into a trip on a real river. You row at home, and on the tablet in front of you a sculling boat glides through a 3D world made from open map and height data: with every stroke you move on, under real bridges and past real sights.
 
-All requirements are kept in OpenSpec: what the app does in [`openspec/specs/`](openspec/specs/), planned and finished changes in [`openspec/changes/`](openspec/changes/).
+**[Start the app: openrowmap.pages.dev](https://openrowmap.pages.dev)** – free, no installation, no account. Without a rowing machine, choose **Start simulation** to look around.
+
+![Lentos and Ars Electronica Center in Linz at night, seen from the boat](docs/screenshots/linz-night.jpg)
+
+### Routes
+
+| | |
+|---|---|
+| ![Tower Bridge](docs/screenshots/london.jpg)<br>**London:** Westminster to Tower Bridge, 4.1 km | ![Sydney Opera House and Harbour Bridge](docs/screenshots/sydney.jpg)<br>**Sydney:** Farm Cove to Darling Harbour, 4.4 km |
+| ![Geirangerfjord](docs/screenshots/geirangerfjord.jpg)<br>**Norway:** Geirangerfjord, 19.7 km | ![Start screen with the four routes](docs/screenshots/start.jpg)<br>**Linz** to Ottensheim on the Danube, 13.5 km (picture above), and the start screen with all routes |
+
+Every route can also be rowed the other way round.
+
+### Features
+
+- **Your values in sight:** pace, stroke rate, distance and time, heart rate and power if the machine sends them, and the way still to go.
+- **In time with you:** boat and oars follow your strokes, as far as the machine reports them.
+- **A living river:** ships, ferries, traffic on the bridges, people and animals on the banks. Sights are named as you pass them.
+- **Light, weather and sound:** morning, noon or evening, in Linz also night; clear, mist or rain; sounds of water, strokes and surroundings.
+- **Seven languages:** German, English, Spanish, French, Portuguese, Chinese and Hindi.
+- **Open source** under the [GPL-3.0](LICENSE), made with open data.
+
+### What you need
+
+- **A browser with Web Bluetooth**, best Chrome on an Android tablet; on iPad and iPhone the browser Bluefy. The simulation needs no Bluetooth.
+- **A rowing machine with Bluetooth.** The standard FTMS has been tried with two machines. Concept2 PM5, iConsole+, FitShow and SmartRow are built in, but not tested on a real machine yet; see [Rowing machines and Bluetooth protocols](#rowing-machines-and-bluetooth-protocols).
+
+Choose a route, tap **Connect rowing machine** and pull the handle: the ride begins with the first stroke.
 
 ## Development
+
+All requirements are kept in OpenSpec: what the app does in [`openspec/specs/`](openspec/specs/), planned and finished changes in [`openspec/changes/`](openspec/changes/).
 
 ### Prerequisites
 

@@ -83,6 +83,10 @@ Before building or changing a route read "Adding a route" in [Readme.md](Readme.
 - Compare `draw calls` and `triangles` in `?debug=1` with the figures given there.
 - When comparing speed, let old and new take turns in the same browser and measure at several places along the ride: single runs differ by 20 %, and one place can mislead.
 
+## Version
+
+Raise the third digit with every commit, as part of that commit: `npm version patch --no-git-tag-version` (changes `package.json` and `package-lock.json`). First and second digit only when the user says so. The app shows the version on **Über die App**.
+
 ## Publishing
 
 `npm run build`, then `npx wrangler@latest pages deploy dist --project-name openrowmap --branch main`. Afterwards compare the published `index.html` with `dist/index.html`.
