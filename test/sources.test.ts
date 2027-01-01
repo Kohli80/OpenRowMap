@@ -43,6 +43,11 @@ describe('sources and licences', () => {
     expect(buildText({ version: '1.2.3', commit: 'abc1234', date: '2027-01-01' })).toBe('Version 1.2.3 · 1. Jänner 2027 · abc1234');
   });
 
+  it('links to the source code, as the licence asks', () => {
+    const a = [...page.querySelectorAll<HTMLAnchorElement>('.about a')].find((l) => l.textContent === 'Quellcode auf GitHub');
+    expect(a?.getAttribute('href')).toBe('https://github.com/Kohli80/OpenRowMap');
+  });
+
   it('links the word basemap.at in its credit, as its owner asks', () => {
     const credit = [...page.querySelectorAll('.credit')].find((c) => c.textContent!.startsWith('Datenquelle'))!;
     const a = credit.querySelector('a')!;

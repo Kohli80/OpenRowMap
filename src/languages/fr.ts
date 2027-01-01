@@ -91,6 +91,7 @@ export default {
   'Free software under the ': 'Logiciel libre sous ',
   ': you may use, change and pass it on, commercially too, if you provide the source code under the same licence. Without any warranty. Maps, pictures and sounds are under the licences below.': ' : vous pouvez l’utiliser, le modifier et le redistribuer, même commercialement, à condition de fournir le code source sous la même licence. Sans aucune garantie. Les cartes, images et sons sont soumis aux licences ci-dessous.',
   'Back': 'Retour',
+  'Source code on GitHub': 'Code source sur GitHub',
   'Sources and licences': 'Sources et licences',
   'Licence texts of the code': 'Textes des licences du code',
   'The app could not start': 'L’application n’a pas pu démarrer',

@@ -4,6 +4,8 @@ import { buildText } from '../build';
 import { t } from '../i18n';
 import { GPL, licenceTexts, sourceGroups, type Link, type Source } from './sources';
 
+const REPOSITORY = 'https://github.com/Kohli80/OpenRowMap';
+
 /** Opens in a tab of its own, so the ride is not lost. */
 function link({ label, url }: Link): HTMLElement {
   if (!url) return el('span', undefined, label);
@@ -71,7 +73,9 @@ function aboutApp(): HTMLElement {
       ': you may use, change and pass it on, commercially too, if you provide the source code under the same licence. Without any warranty. Maps, pictures and sounds are under the licences below.',
     ),
   );
-  box.append(el('h2', undefined, 'OpenRowMap'), line, el('p', undefined, '© 2026–2027 OpenRowMap contributors'), licence);
+  const code = el('p');
+  code.append(link({ label: t('Quellcode auf GitHub', 'Source code on GitHub'), url: REPOSITORY }));
+  box.append(el('h2', undefined, 'OpenRowMap'), line, el('p', undefined, '© 2026–2027 OpenRowMap contributors'), licence, code);
   return box;
 }
 

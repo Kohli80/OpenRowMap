@@ -91,6 +91,7 @@ export default {
   'Free software under the ': '自由软件，许可证为 ',
   ': you may use, change and pass it on, commercially too, if you provide the source code under the same licence. Without any warranty. Maps, pictures and sounds are under the licences below.': '：您可以使用、修改和再分发本软件，包括用于商业用途，但须以相同许可证提供源代码。不提供任何担保。地图、图片和声音适用下方所列的许可证。',
   'Back': '返回',
+  'Source code on GitHub': 'GitHub 上的源代码',
   'Sources and licences': '来源与许可证',
   'Licence texts of the code': '代码的许可证全文',
   'The app could not start': '应用无法启动',

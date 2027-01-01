@@ -47,7 +47,7 @@ The start screen SHALL offer a page that lists every source the app uses: map an
 - **THEN** the tests fail
 
 ### Requirement: Version and licence of the app
-The page about the app SHALL begin with the version, the day and the commit of the build, which can be copied together with the name of the browser, and with the licence of the app (GPL-3.0) and a link to its text.
+The page about the app SHALL begin with the version, the day and the commit of the build, which can be copied together with the name of the browser, and with the licence of the app (GPL-3.0), a link to its text and a link to the source code.
 
 #### Scenario: Reporting a problem
 - **WHEN** the user taps "Kopieren" beside the version

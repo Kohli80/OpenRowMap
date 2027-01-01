@@ -291,7 +291,7 @@ All menus are a white board at the left edge; the river stays in sight beside it
 - **Lost connection:** the ride stands still and the board offers **Neu verbinden**. When it is lost outside a ride, there is no message; the second menu then offers connecting again.
 - **Finish:** a summary, whose button leads back to the start screen.
 - **Language:** German, English, Spanish, French, Portuguese, Chinese or Hindi, at the bottom of the start screen; at first that of the browser, English for all others. See [Languages](#languages).
-- **Über die App**, at the bottom of the start screen, tells version, day and commit of the build (**Kopieren** takes them along with the name of the browser) and the licence, then lists all sources and licences, with links and the licence texts of the libraries. **Zurück** or Esc leads back. A plus behind the commit marks a build with changes that were not committed.
+- **Über die App**, at the bottom of the start screen, tells version, day and commit of the build (**Kopieren** takes them along with the name of the browser) and the licence, with a link to the source code on GitHub, then lists all sources and licences, with links and the licence texts of the libraries. **Zurück** or Esc leads back. A plus behind the commit marks a build with changes that were not committed.
 
 The rivers in the menus come from `src/route/courses.ts`, because they show before a route is loaded; `test/courses.test.ts` compares them with the routes. The typeface is Barlow Semi Condensed (OFL), shipped with the app. The icon is `public/icon.svg`; `public/apple-touch-icon.png` is the same boat for home screens.
 

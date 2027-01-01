@@ -91,6 +91,7 @@ export default {
   'Free software under the ': 'मुक्त सॉफ़्टवेयर, लाइसेंस ',
   ': you may use, change and pass it on, commercially too, if you provide the source code under the same licence. Without any warranty. Maps, pictures and sounds are under the licences below.': ': आप इसे इस्तेमाल कर सकते हैं, बदल सकते हैं और आगे बाँट सकते हैं, व्यावसायिक रूप से भी, बशर्ते आप स्रोत कोड उसी लाइसेंस के तहत दें। कोई वारंटी नहीं। नक्शों, चित्रों और ध्वनियों पर नीचे दिए लाइसेंस लागू हैं।',
   'Back': 'वापस',
+  'Source code on GitHub': 'GitHub पर स्रोत कोड',
   'Sources and licences': 'स्रोत और लाइसेंस',
   'Licence texts of the code': 'कोड के लाइसेंस का पूरा पाठ',
   'The app could not start': 'ऐप शुरू नहीं हो सका',
