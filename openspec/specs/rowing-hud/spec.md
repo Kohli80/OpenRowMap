@@ -54,7 +54,7 @@ The page about the app SHALL begin with the version, the day and the commit of t
 - **THEN** version, day, commit and browser are in the clipboard, or the version is selected where there is no access to it
 
 ### Requirement: Choice of the language
-The start screen SHALL offer German and English, each by its own name. At first the app SHALL take the first language of the browser that it speaks, else English. The choice SHALL be remembered on the device.
+The start screen SHALL offer German, English, Spanish, French and Portuguese, each by its own name. At first the app SHALL take the first language of the browser that it speaks, else English. The choice SHALL be remembered on the device.
 
 #### Scenario: Changing the language
 - **WHEN** the user chooses "English"
@@ -64,8 +64,12 @@ The start screen SHALL offer German and English, each by its own name. At first 
 - **WHEN** the browser asks for Norwegian only
 - **THEN** the app starts in English
 
+#### Scenario: Texts of a language cannot be loaded
+- **WHEN** the user chooses a language while there is no connection
+- **THEN** the app goes on in English
+
 #### Scenario: Credits
-- **WHEN** the app is in English
+- **WHEN** the app is in another language than German
 - **THEN** the credit lines of the sources stay word for word as their owners ask
 
 ### Requirement: Sign that the route is loading

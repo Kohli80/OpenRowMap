@@ -196,7 +196,7 @@ export class BleRowerSource implements RowerSource {
           });
         }
         const found = [...gatt.services.keys()].map(shortUuid).join(', ') || 'keine';
-        throw new ConnectError('services', t(`Kein bekannter Rudergeräte-Dienst gefunden (sichtbar: ${found}).`, `No known rowing machine service found (visible: ${found}).`), hintFor('services', new DOMException('', 'NotFoundError')));
+        throw new ConnectError('services', t('Kein bekannter Rudergeräte-Dienst gefunden (sichtbar: {0}).', 'No known rowing machine service found (visible: {0}).', found), hintFor('services', new DOMException('', 'NotFoundError')));
       }
       this.log.add('protocol', 'info', `Reihenfolge der Versuche: ${this.waiting.map(protocolLabel).join(', ')}`);
       enter('protocol');

@@ -28,7 +28,7 @@ const host: Host = {
   },
 };
 window.openRowMap = host;
-setLanguage(language());
+void setLanguage(language());
 
 window.addEventListener('resize', () => host.passInsets!());
 // The keys belong to the app.

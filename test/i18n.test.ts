@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { readFileSync, readdirSync } from 'node:fs';
 import { formatKm, formatMetres } from '../src/hud/format';
 import { Hud } from '../src/hud/hud';
 import { createSourcesPage } from '../src/hud/sourcesPage';
 import { sourceGroups } from '../src/hud/sources';
-import { LANGUAGE_KEY, preferredLanguage, setLanguage } from '../src/i18n';
+import { LANGUAGES, LANGUAGE_KEY, preferredLanguage, setLanguage, t } from '../src/i18n';
 import { usualTime } from '../src/route/courses';
 import { ROUTES, tripText } from '../src/route/routes';
 import { ConnectError, hintFor } from '../src/rower/connectError';
@@ -16,12 +17,55 @@ const GERMAN = /[äöüÄÖÜß„]|\b(und|der|die|das|nicht|mit|von|bis|ist|ode
 
 const trips = Object.fromEntries(ROUTES.map(({ id }) => [id, { back: false, saved: 4210 }])) as never;
 
+/** Every pair of texts in the code: `t('…', '…'`. */
+function pairs(): { calls: number; found: Array<[string, string]> } {
+  const files = readdirSync('src', { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.ts') && !/i18n|languages/.test(f));
+  const text = `('(?:[^'\\\\]|\\\\.)*'|"(?:[^"\\\\]|\\\\.)*")`;
+  let calls = 0;
+  const found: Array<[string, string]> = [];
+  const plain = (literal: string) => literal.slice(1, -1).replace(/\\(.)/g, '$1');
+  for (const f of files) {
+    const code = readFileSync(`src/${f}`, 'utf8');
+    calls += code.match(/(?<![\w.$])t\(/g)?.length ?? 0;
+    for (const m of code.matchAll(new RegExp(`(?<![\\w.$])t\\(\\s*${text},\\s*${text}`, 'g'))) found.push([plain(m[1]), plain(m[2])]);
+  }
+  return { calls, found };
+}
+const placeholders = (text: string) => [...new Set(text.match(/\{\d\}/g))].sort().join();
+
 afterEach(() => setLanguage('de'));
 
 describe('languages', () => {
+  it('has every text in every language, with the same values in it', async () => {
+    const { calls, found } = pairs();
+    // A text that is not written out as two plain strings could not be found in the files of the languages.
+    expect(found).toHaveLength(calls);
+    for (const [de, en] of found) expect(placeholders(de), en).toBe(placeholders(en));
+    const needed = [...new Set(found.map(([, en]) => en))].sort();
+    for (const { id } of LANGUAGES) {
+      if (id === 'de' || id === 'en') continue;
+      const { default: texts } = (await import(`../src/languages/${id}.ts`)) as { default: Record<string, string> };
+      expect(Object.keys(texts).sort(), id).toEqual(needed);
+      for (const [en, text] of Object.entries(texts)) {
+        expect(text.trim(), `${id}: ${en}`).not.toBe('');
+        expect(placeholders(text), `${id}: ${en}`).toBe(placeholders(en));
+      }
+    }
+  });
+
+  it('loads a language when it is chosen', async () => {
+    await setLanguage('es');
+    expect([t('Zurück', 'Back'), t('noch {0} bis {1}', '{0} to {1}', formatKm(9000), 'Linz')]).toEqual(['Volver', '9,0 km hasta Linz']);
+    await setLanguage('fr');
+    expect([t('Zurück', 'Back'), document.documentElement.lang]).toEqual(['Retour', 'fr']);
+    await setLanguage('pt');
+    expect([t('Zurück', 'Back'), usualTime(4131)]).toEqual(['Voltar', 'cerca de 18 minutos']);
+  });
+
   it('takes the first one of the browser that the app speaks, else English', () => {
     expect(preferredLanguage(['de-AT', 'en'])).toBe('de');
-    expect(preferredLanguage(['fr-FR', 'de'])).toBe('de');
+    expect(preferredLanguage(['it-IT', 'de'])).toBe('de');
+    expect(preferredLanguage(['pt-BR', 'en'])).toBe('pt');
     expect(preferredLanguage(['en-US', 'de'])).toBe('en');
     expect(preferredLanguage(['nb-NO'])).toBe('en');
     expect(preferredLanguage([])).toBe('en');
@@ -52,7 +96,7 @@ describe('languages', () => {
     const show = () => hud.showRoutes({ selected: 'linz-ottensheim', trips, onSelect: vi.fn(), onReverse: vi.fn(), onRide: vi.fn(), onSources: vi.fn(), onLanguage });
     show();
     const select = root.querySelector<HTMLSelectElement>('[data-action=language]')!;
-    expect([select.value, ...[...select.options].map((o) => o.textContent)]).toEqual(['de', 'Deutsch', 'English']);
+    expect([select.value, ...[...select.options].map((o) => o.textContent)]).toEqual(['de', 'Deutsch', 'English', 'Español', 'Français', 'Português']);
     select.value = 'en';
     select.dispatchEvent(new Event('change'));
     expect(onLanguage).toHaveBeenCalledWith('en');
@@ -60,7 +104,7 @@ describe('languages', () => {
     hud.relabel();
     show();
     expect(root.textContent).toContain('Where to today?');
-    expect(root.textContent!.replace('Deutsch', '')).not.toMatch(GERMAN);
+    expect(root.textContent!.replace(/Deutsch|Español|Français|Português/g, '')).not.toMatch(GERMAN);
     hud.showConnect({ trip: { route: 'linz-ottensheim', back: false }, from: 4210, bluetooth: { ok: false, reason: 'no-adapter' }, onBack: vi.fn(), onBluetooth: vi.fn(), onSimulation: vi.fn(), onRequirements: vi.fn(), names: { on: true, onChange: vi.fn() } });
     expect(root.textContent).not.toMatch(GERMAN);
     hud.showFinish({ distance: 13488, elapsed: 3700, avgPace: 130, avgStrokeRate: 22, avgPower: 150, avgHeartRate: 140 }, { route: 'linz-ottensheim', back: false }, vi.fn());

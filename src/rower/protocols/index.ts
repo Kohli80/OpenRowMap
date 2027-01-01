@@ -7,7 +7,7 @@ import { iConsole } from './iConsole';
 import type { ProtocolId, RowerProtocol } from './protocol';
 import { smartRow } from './smartRow';
 
-export { UNTESTED, protocolLabel, type ProtocolId, type RowerProtocol } from './protocol';
+export { protocolLabel, type ProtocolId, type RowerProtocol } from './protocol';
 
 /** All protocols, the most common first. */
 export const PROTOCOLS: readonly RowerProtocol[] = [ftms, concept2, iConsole, fitShow, smartRow, ftmsBike, cyclingPower];

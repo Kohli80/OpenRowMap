@@ -24,7 +24,7 @@ export class ConnectAbortedError extends Error {
 /** The device lacks a service or characteristic that a protocol needs. */
 export class MissingPartError extends Error {
   constructor(what: string) {
-    super(`${what} ${t('fehlt', 'is missing')}`);
+    super(t('{0} fehlt', '{0} is missing', what));
     this.name = 'MissingPartError';
   }
 }
@@ -53,7 +53,7 @@ export class ConnectError extends Error {
   /** One text for the start screen. */
   get userText(): string {
     const label = CONNECTION_STAGES.find((s) => s.id === this.stage)!.label;
-    return [`${t(`Schritt „${label}“`, `Step “${label}”`)}: ${this.message}`, this.hint].filter(Boolean).join(' ');
+    return [`${t('Schritt „{0}“', 'Step “{0}”', label)}: ${this.message}`, this.hint].filter(Boolean).join(' ');
   }
 }
 
@@ -80,7 +80,7 @@ export function describeError(err: unknown): string {
     const { code, name, message } = err as { code?: unknown; name?: unknown; message?: unknown };
     return [name, code, message].filter((v) => v !== undefined && v !== '').join(' ') || JSON.stringify(err);
   }
-  return typeof err === 'number' || /^\d+$/.test(String(err)) ? t(`Fehler ${String(err)} ohne Beschreibung`, `Error ${String(err)} without a description`) : String(err);
+  return typeof err === 'number' || /^\d+$/.test(String(err)) ? t('Fehler {0} ohne Beschreibung', 'Error {0} without a description', String(err)) : String(err);
 }
 
 const pairingHint = () => t('Das Gerät erlaubt diesen Zugriff nicht. Vielleicht verlangt es eine Kopplung in den Android-Einstellungen.', 'The device does not allow this access. It may have to be paired in the Android settings.');

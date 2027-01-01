@@ -131,7 +131,7 @@ export class GattLink {
       this.services.set(entry.uuid, entry);
       this.logger.add('services', 'info', `Dienst ${uuidName(service.uuid)}`);
       try {
-        const list = await this.run('services', t(`Merkmale von ${shortUuid(service.uuid)} lesen`, `Read the characteristics of ${shortUuid(service.uuid)}`), () => service.getCharacteristics());
+        const list = await this.run('services', t('Merkmale von {0} lesen', 'Read the characteristics of {0}', shortUuid(service.uuid)), () => service.getCharacteristics());
         for (const c of list) {
           entry.characteristics.set(fullUuid(c.uuid), c);
           this.logger.add('services', 'info', `  · ${uuidName(c.uuid)} [${propertyList(c.properties)}]`);
@@ -228,7 +228,7 @@ export class ProtocolLink {
     };
     c.addEventListener('characteristicvaluechanged', listener);
     this.cleanups.push(() => c.removeEventListener('characteristicvaluechanged', listener));
-    await this.gatt.run('protocol', `${this.tag}: ${t(`${name} abonnieren`, `subscribe to ${name}`)}`, () => c.startNotifications());
+    await this.gatt.run('protocol', `${this.tag}: ${t('{0} abonnieren', 'subscribe to {0}', name)}`, () => c.startNotifications());
     this.log('ok', `${name} abonniert, warte auf Pakete`);
   }
 
@@ -241,7 +241,7 @@ export class ProtocolLink {
     try {
       await this.gatt.run(
         'protocol',
-        `${this.tag}: ${t(`${what} senden`, `send ${what}`)}`,
+        `${this.tag}: ${t('{0} senden', 'send {0}', what)}`,
         () => (c.properties.writeWithoutResponse ? c.writeValueWithoutResponse(data) : c.writeValueWithResponse(data)),
         { quiet },
       );

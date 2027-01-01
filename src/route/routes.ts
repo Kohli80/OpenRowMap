@@ -6,9 +6,9 @@ import { t } from '../i18n';
  */
 export const ROUTES = [
   { id: 'linz-ottensheim', place: 'Linz', get title() { return t('Linz bis Ottensheim', 'Linz to Ottensheim'); }, goal: 'Ottensheim', back: { get title() { return t('Ottensheim bis Linz', 'Ottensheim to Linz'); }, goal: 'Linz' }, name: 'Donau: Linz – Ottensheim' },
-  { id: 'london-thames', place: 'London', get title() { return t('Westminster bis Tower Bridge', 'Westminster to Tower Bridge'); }, goal: 'Tower Bridge', back: { get title() { return t('Tower Bridge bis Westminster', 'Tower Bridge to Westminster'); }, goal: 'Westminster' }, name: 'Themse: Westminster – Tower Bridge' },
+  { id: 'london-thames', get place() { return t('London', 'London'); }, get title() { return t('Westminster bis Tower Bridge', 'Westminster to Tower Bridge'); }, goal: 'Tower Bridge', back: { get title() { return t('Tower Bridge bis Westminster', 'Tower Bridge to Westminster'); }, goal: 'Westminster' }, name: 'Themse: Westminster – Tower Bridge' },
   { id: 'geirangerfjord', get place() { return t('Norwegen', 'Norway'); }, title: 'Geirangerfjord', goal: 'Geiranger', back: { get title() { return t('Geirangerfjord ab Geiranger', 'Geirangerfjord from Geiranger'); }, goal: 'Sunnylvsfjord' }, name: 'Norwegen: Geirangerfjord' },
-  { id: 'sydney-harbour', place: 'Sydney', get title() { return t('Farm Cove bis Darling Harbour', 'Farm Cove to Darling Harbour'); }, goal: 'Darling Harbour', back: { get title() { return t('Darling Harbour bis Farm Cove', 'Darling Harbour to Farm Cove'); }, goal: 'Farm Cove' }, name: 'Sydney: Farm Cove – Darling Harbour' },
+  { id: 'sydney-harbour', get place() { return t('Sydney', 'Sydney'); }, get title() { return t('Farm Cove bis Darling Harbour', 'Farm Cove to Darling Harbour'); }, goal: 'Darling Harbour', back: { get title() { return t('Darling Harbour bis Farm Cove', 'Darling Harbour to Farm Cove'); }, goal: 'Farm Cove' }, name: 'Sydney: Farm Cove – Darling Harbour' },
 ] as const;
 
 export type RouteId = (typeof ROUTES)[number]['id'];

@@ -54,13 +54,14 @@ export function bluetoothAdvice(reason: Exclude<BluetoothSupport, { ok: true }>[
       remedy: t('Schalte Bluetooth ein und prüfe noch einmal. Hat das Gerät kein Bluetooth, hilft bei einem Computer ein Bluetooth-Stecker für USB.', 'Switch on Bluetooth and check again. If a computer has no Bluetooth, a USB Bluetooth adapter helps.'),
     };
   }
-  const problem = here ? t(`${here} kann keine Verbindung zu Bluetooth-Geräten aufbauen.`, `${here} cannot connect to Bluetooth devices.`) : t('Dieser Browser kann keine Verbindung zu Bluetooth-Geräten aufbauen.', 'This browser cannot connect to Bluetooth devices.');
+  const problem = here ? t('{0} kann keine Verbindung zu Bluetooth-Geräten aufbauen.', '{0} cannot connect to Bluetooth devices.', here) : t('Dieser Browser kann keine Verbindung zu Bluetooth-Geräten aufbauen.', 'This browser cannot connect to Bluetooth devices.');
   if (p.system === 'iOS' || p.system === 'iPadOS') {
     const device = p.system === 'iOS' ? 'iPhone' : 'iPad';
     if (p.browser === 'Bluefy') return { problem, remedy: t('Aktualisiere Bluefy im App Store und öffne die Adresse noch einmal.', 'Update Bluefy in the App Store and open the address again.') };
     return { problem, remedy: t(
-      `Installiere auf dem ${device} den Browser „Bluefy“ aus dem App Store und öffne diese Adresse dort. Safari, Chrome und Edge können es auf dem ${device} nicht.`,
-      `Install the browser “Bluefy” from the App Store on the ${device} and open this address there. Safari, Chrome and Edge cannot do it on the ${device}.`,
+      'Installiere auf dem {0} den Browser „Bluefy“ aus dem App Store und öffne diese Adresse dort. Safari, Chrome und Edge können es auf dem {0} nicht.',
+      'Install the browser “Bluefy” from the App Store on the {0} and open this address there. Safari, Chrome and Edge cannot do it on the {0}.',
+      device,
     ) };
   }
   if (p.inApp) return { problem: t('Die Seite ist innerhalb einer anderen App geöffnet. Dort gibt es kein Bluetooth.', 'The page is open inside another app. There is no Bluetooth there.'), remedy: t('Öffne die Adresse direkt in Chrome.', 'Open the address directly in Chrome.') };
@@ -68,8 +69,9 @@ export function bluetoothAdvice(reason: Exclude<BluetoothSupport, { ok: true }>[
   if (p.system === 'Linux') return { problem, remedy: t('Unter Linux ist Web Bluetooth in Chrome nur ein Versuch: Schalte unter chrome://flags „Experimental Web Platform features“ ein.', 'On Linux, Web Bluetooth in Chrome is only experimental: switch on “Experimental Web Platform features” at chrome://flags.') };
   if (p.browser === 'Firefox' || p.browser === 'Safari' || !p.browser) return { problem, remedy: t('Öffne die Adresse in Chrome oder Edge.', 'Open the address in Chrome or Edge.') };
   return { problem, remedy: t(
-      `Aktualisiere ${p.browser}. Hilft das nicht, ist Web Bluetooth in den Einstellungen oder von der Verwaltung des Geräts gesperrt.`,
-      `Update ${p.browser}. If that does not help, Web Bluetooth is blocked in the settings or by whoever manages the device.`,
+      'Aktualisiere {0}. Hilft das nicht, ist Web Bluetooth in den Einstellungen oder von der Verwaltung des Geräts gesperrt.',
+      'Update {0}. If that does not help, Web Bluetooth is blocked in the settings or by whoever manages the device.',
+      p.browser,
     ) };
 }
 

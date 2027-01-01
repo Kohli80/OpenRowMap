@@ -12,7 +12,7 @@ export interface Host {
   /** Loads the app again with this query, e.g. `?route=london-thames`. */
   open(query: string): void;
   /** The errors of the Bluetooth connection are written out here. */
-  setLanguage?(id: Language): void;
+  setLanguage?(id: Language): Promise<void>;
   /** Tells the page in the frame how much the edges of the screen cover. */
   passInsets?(): void;
 }

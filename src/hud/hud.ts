@@ -182,7 +182,7 @@ function languageMenu(onSelect: (id: Language) => void): HTMLElement {
   const box = el('span', 'language');
   const select = el('select');
   select.dataset.action = 'language';
-  select.setAttribute('aria-label', language() === 'de' ? 'Sprache (language)' : 'Language');
+  select.setAttribute('aria-label', t('Sprache (language)', 'Language'));
   for (const { id, label } of LANGUAGES) {
     const option = el('option', undefined, label);
     option.value = id;
@@ -381,7 +381,7 @@ export class Hud {
     this.values.distance.textContent = formatMetreNumber(v.distance);
     this.values.time.textContent = formatTime(v.elapsed);
     const goal = this.trip ? tripText(this.trip).goal : '';
-    this.remaining.textContent = t(`noch ${formatKm(v.remaining)} bis ${goal}`, `${formatKm(v.remaining)} to ${goal}`);
+    this.remaining.textContent = t('noch {0} bis {1}', '{0} to {1}', formatKm(v.remaining), goal);
     // In steps of 10 m, so that the line stays calm.
     this.bridge.textContent = v.bridge ? `${v.bridge.name} in ${formatMetres(Math.ceil(v.bridge.distance / 10) * 10)}` : '';
     this.river?.show(v.distance);
@@ -464,7 +464,7 @@ export class Hud {
       };
       if (saved === undefined) ride(t('Diese Strecke rudern', 'Row this route'), 'start', false, 'primary');
       else {
-        ride(t(`Weiterrudern ab ${formatKm(saved)}`, `Row on from ${formatKm(saved)}`), 'resume', true, 'primary');
+        ride(t('Weiterrudern ab {0}', 'Row on from {0}', formatKm(saved)), 'resume', true, 'primary');
         ride(t('Von vorne beginnen', 'Start from the beginning'), 'restart', false, 'secondary');
       }
       const turned = button(`${t('Umgekehrt fahren', 'Row it the other way')}: ${tripText({ route: id, back: !back }).title}`, o.onReverse, 'link turn');
@@ -504,7 +504,7 @@ export class Hud {
     const line = el('div', 'head');
     const text = el('span', 'text');
     if (o.from === undefined) text.append(el('span', 'fact', formatKm(length)), el('span', 'fact', usualTime(length)));
-    else text.append(el('span', 'fact', t(`weiter ab ${formatKm(o.from)}`, `on from ${formatKm(o.from)}`)), el('span', 'fact', t(`noch ${formatKm(length - o.from)}`, `${formatKm(length - o.from)} to go`)));
+    else text.append(el('span', 'fact', t('weiter ab {0}', 'on from {0}', formatKm(o.from))), el('span', 'fact', t('noch {0}', '{0} to go', formatKm(length - o.from))));
     text.prepend(el('span', 'place', ROUTES.find((r) => r.id === o.trip.route)!.place));
     line.append(text, listRiver(o.trip, o.from));
     header.append(back, el('h1', undefined, tripText(o.trip).title), line);
@@ -539,7 +539,7 @@ export class Hud {
       }
     }
     const { connected } = o;
-    const bt = connected ? button(connected.name ? t(`Losrudern mit ${connected.name}`, `Start rowing with ${connected.name}`) : t('Losrudern', 'Start rowing'), connected.onRide, 'primary') : button(t('Rudergerät verbinden', 'Connect rowing machine'), o.onBluetooth, 'primary');
+    const bt = connected ? button(connected.name ? t('Losrudern mit {0}', 'Start rowing with {0}', connected.name) : t('Losrudern', 'Start rowing'), connected.onRide, 'primary') : button(t('Rudergerät verbinden', 'Connect rowing machine'), o.onBluetooth, 'primary');
     bt.dataset.action = connected ? 'row' : 'bluetooth';
     const sim = button(t('Simulation starten', 'Start simulation'), o.onSimulation, 'secondary');
     sim.dataset.action = 'simulation';
@@ -592,7 +592,7 @@ export class Hud {
         picture,
         facts([
           { label: t('Gerudert', 'Rowed'), value: formatMetres(ride.distance), key: 'distance' },
-          { label: t(`Noch bis ${tripText(ride.trip).goal}`, `Still to ${tripText(ride.trip).goal}`), value: formatMetres(ride.remaining), key: 'remaining' },
+          { label: t('Noch bis {0}', 'Still to {0}', tripText(ride.trip).goal), value: formatMetres(ride.remaining), key: 'remaining' },
           { label: t('Zeit', 'Time'), value: formatTime(ride.elapsed), key: 'time' },
         ]),
       );
@@ -611,7 +611,7 @@ export class Hud {
     const header = el('header');
     const picture = el('div', 'wide');
     picture.append(river(trip, BOARD_RIVER, COURSES[trip.route].length).element);
-    header.append(el('h1', undefined, t(`${goal} erreicht`, `You have reached ${goal}`)), picture);
+    header.append(el('h1', undefined, t('{0} erreicht', 'You have reached {0}', goal)), picture);
     const time = el('div', 'time');
     time.dataset.summary = 'time';
     time.append(el('span', 'value', formatTime(summary.elapsed)), el('span', 'unit', summary.elapsed < 3600 ? t('Minuten', 'minutes') : t('Stunden', 'hours')));

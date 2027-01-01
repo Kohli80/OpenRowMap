@@ -1,4 +1,4 @@
-import { language, type Language } from '../i18n';
+import { locale } from '../i18n';
 
 /** Shown instead of a value the rower does not provide (never a misleading zero). */
 export const PLACEHOLDER = '–';
@@ -29,8 +29,15 @@ export function formatPulse(bpm: number): string {
   return bpm > 0 ? String(Math.round(bpm)) : PLACEHOLDER;
 }
 
-const LOCALE: Record<Language, string> = { de: 'de-AT', en: 'en-GB' };
-const formats = (options: Intl.NumberFormatOptions) => ({ de: new Intl.NumberFormat(LOCALE.de, options), en: new Intl.NumberFormat(LOCALE.en, options) });
+/** One format for each language, made when it is first needed. */
+function formats(options: Intl.NumberFormatOptions): () => Intl.NumberFormat {
+  const made = new Map<string, Intl.NumberFormat>();
+  return () => {
+    let format = made.get(locale());
+    if (!format) made.set(locale(), (format = new Intl.NumberFormat(locale(), options)));
+    return format;
+  };
+}
 const km = formats({ minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const metres = formats({ maximumFractionDigits: 0 });
 
@@ -41,10 +48,10 @@ export function formatMetres(m: number): string {
 
 /** Whole metres without the unit, for tiles that show the unit in their label. */
 export function formatMetreNumber(m: number): string {
-  return metres[language()].format(Math.floor(Math.max(0, m)));
+  return metres().format(Math.floor(Math.max(0, m)));
 }
 
 /** Remaining distance in kilometres with one decimal, e.g. "9,0 km" (de-AT) or "9.0 km". */
 export function formatKm(m: number): string {
-  return `${km[language()].format(Math.max(0, m) / 1000)} km`;
+  return `${km().format(Math.max(0, m) / 1000)} km`;
 }

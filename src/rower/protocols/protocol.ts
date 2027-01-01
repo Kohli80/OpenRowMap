@@ -36,9 +36,8 @@ export interface RowerProtocol {
 /** What a machine shows while nobody rows, whatever its monitor still displays. */
 export const AT_REST: Readonly<RowerMetrics> = { strokeRate: 0, pace: 0, power: 0 };
 
-export const UNTESTED = 'ungetestet';
 
 /** Name for the user, with the note that a protocol was never tried on a real machine. */
 export function protocolLabel(p: Pick<RowerProtocol, 'label' | 'tested'>): string {
-  return p.tested ? p.label : `${p.label} (${t(UNTESTED, 'untested')})`;
+  return p.tested ? p.label : `${p.label} (${t('ungetestet', 'untested')})`;
 }

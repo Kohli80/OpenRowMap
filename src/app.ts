@@ -1,4 +1,4 @@
-import { LANGUAGE_KEY, language, setLanguage, t } from './i18n';
+import { LANGUAGE_KEY, setLanguage, t } from './i18n';
 import type { AppParams } from './appParams';
 import { primeAsset } from './assets/assets';
 import { BackButton } from './backButton';
@@ -150,7 +150,6 @@ function openTrip(host: Host, { route, back }: Trip): void {
 export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, params: AppParams): Promise<void> {
   const host = findHost(() => new BleRowerSource({ diagnose: params.debug }));
   host.passInsets?.();
-  setLanguage(language());
   const hud = new Hud(hudRoot);
   const { ble } = host;
   const gone = pageEnd();
@@ -258,12 +257,16 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
       },
       onLanguage: (id) => {
         store(LANGUAGE_KEY, id);
-        setLanguage(id);
         host.setLanguage?.(id);
-        hud.relabel();
-        showStart();
-        // The menu was built anew; the keyboard stays where it was.
-        hudRoot.querySelector<HTMLElement>('[data-action=language]')?.focus();
+        void setLanguage(id).then(() => {
+          hud.relabel();
+          // The texts may have taken a moment to load.
+          if (screen === 'connect') showConnect(connectMessage);
+          if (screen !== 'start') return;
+          showStart();
+          // The menu was built anew; the keyboard stays where it was.
+          hudRoot.querySelector<HTMLElement>('[data-action=language]')?.focus();
+        });
       },
     });
   };
@@ -503,7 +506,7 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
   const protocolDetail = () => ble.protocolName && `· ${ble.protocolName}`;
   /** Where the ride under way stands, for the boards that interrupt it. */
   const standing = () => ({ trip, distance: session.distance, remaining: session.remaining, elapsed: session.elapsed });
-  const savedNote = () => (session.distance >= SHORTEST_RIDE ? t(`Dein Stand bei ${formatKm(session.distance)} bleibt gespeichert.`, `Your place at ${formatKm(session.distance)} stays saved.`) : undefined);
+  const savedNote = () => (session.distance >= SHORTEST_RIDE ? t('Dein Stand bei {0} bleibt gespeichert.', 'Your place at {0} stays saved.', formatKm(session.distance)) : undefined);
   /** The way back for a tablet without an Esc key. */
   const leave = { label: t('Fahrt beenden', 'End the ride'), onClick: () => backToStart() };
   /** To choose another device or protocol. */
@@ -642,7 +645,7 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
       // Fullscreen that came with this attempt goes with it.
       if (tablet.full && !filled) void tablet.toggleFullscreen();
       offerAllDevices = true;
-      const message = connectOutcome(err) === 'cancelled' ? undefined : `${t('Verbindung fehlgeschlagen.', 'The connection failed.')} ${connectErrorText(err)}${params.debug ? '' : t(' Einzelheiten zeigt die App mit ?debug=1 in der Adresse.', ' The app shows details with ?debug=1 in its address.')}`;
+      const message = connectOutcome(err) === 'cancelled' ? undefined : `${t('Verbindung fehlgeschlagen.', 'The connection failed.')} ${connectErrorText(err)}${params.debug ? '' : ` ${t('Einzelheiten zeigt die App mit ?debug=1 in der Adresse.', 'The app shows details with ?debug=1 in its address.')}`}`;
       // On with the same choices, from the second menu.
       const goOn = resume;
       endRide();
