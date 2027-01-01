@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import type { RouteId, Trip } from '../route/routes';
 
 /** A sight that is named in the picture while the boat comes past. */
@@ -72,7 +73,7 @@ export const SIGHTS: Record<RouteId, SightOfRoute[]> = {
     { name: 'HMB Endeavour', x: -873, y: 26, z: 707, there: [3560, 3790] },
     { name: 'HMAS Vampire', x: -850, y: 20, z: 801, there: [3795, 3870] },
     { name: 'International Towers', x: -639, y: 48, z: 208, there: [2950, 3100], back: [20, 450] },
-    { name: 'Cape-Bowling-Green-Leuchtturm', x: -898, y: 21, z: 741, there: [3300, 3750] },
+    { get name() { return t('Cape-Bowling-Green-Leuchtturm', 'Cape Bowling Green Lighthouse'); }, x: -898, y: 21, z: 741, there: [3300, 3750] },
     { name: 'Pyrmont Bridge', x: -788, y: 15, z: 952, there: [3880, 4060], back: [10, 170] },
     { name: 'Fort Denison', x: 1562, y: 14, z: -806, back: [2950, 3500] },
     { name: 'Royal Botanic Garden', x: 867, y: 14, z: 320, back: [3700, 4250] },

@@ -1,3 +1,5 @@
+import { language, type Language } from '../i18n';
+
 /** Shown instead of a value the rower does not provide (never a misleading zero). */
 export const PLACEHOLDER = '–';
 
@@ -27,20 +29,22 @@ export function formatPulse(bpm: number): string {
   return bpm > 0 ? String(Math.round(bpm)) : PLACEHOLDER;
 }
 
-const km = new Intl.NumberFormat('de-AT', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-const metres = new Intl.NumberFormat('de-AT', { maximumFractionDigits: 0 });
+const LOCALE: Record<Language, string> = { de: 'de-AT', en: 'en-GB' };
+const formats = (options: Intl.NumberFormatOptions) => ({ de: new Intl.NumberFormat(LOCALE.de, options), en: new Intl.NumberFormat(LOCALE.en, options) });
+const km = formats({ minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const metres = formats({ maximumFractionDigits: 0 });
 
-/** Rowed distance in whole metres with thousands separators (de-AT: "2 345 m"). */
+/** Rowed distance in whole metres with thousands separators (de-AT: "2 345 m", English: "2,345 m"). */
 export function formatMetres(m: number): string {
   return `${formatMetreNumber(m)} m`;
 }
 
 /** Whole metres without the unit, for tiles that show the unit in their label. */
 export function formatMetreNumber(m: number): string {
-  return metres.format(Math.floor(Math.max(0, m)));
+  return metres[language()].format(Math.floor(Math.max(0, m)));
 }
 
-/** Remaining distance in kilometres with one decimal, e.g. "9,0 km" (de-AT). */
+/** Remaining distance in kilometres with one decimal, e.g. "9,0 km" (de-AT) or "9.0 km". */
 export function formatKm(m: number): string {
-  return `${km.format(Math.max(0, m) / 1000)} km`;
+  return `${km[language()].format(Math.max(0, m) / 1000)} km`;
 }

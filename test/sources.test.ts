@@ -1,12 +1,13 @@
 // @vitest-environment happy-dom
 import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
-import { LICENCE_TEXTS, SOURCE_GROUPS } from '../src/hud/sources';
+import { buildText } from '../src/build';
+import { licenceTexts, sourceGroups } from '../src/hud/sources';
 import { createSourcesPage } from '../src/hud/sourcesPage';
 import { RECORDINGS, SOUNDS } from '../src/sound/soundList';
 import { SURFACES } from '../src/world/surfaceList';
 
-const all = SOURCE_GROUPS.flatMap((g) => g.sources);
+const all = sourceGroups().flatMap((g) => g.sources);
 const page = createSourcesPage(() => {});
 const text = page.textContent ?? '';
 
@@ -25,13 +26,21 @@ describe('sources and licences', () => {
     const { dependencies } = JSON.parse(readFileSync('package.json', 'utf8')) as { dependencies: Record<string, string> };
     for (const name of Object.keys(dependencies)) {
       const licence = readFileSync(`node_modules/${name}/LICENSE`, 'utf8').trim();
-      expect(LICENCE_TEXTS.some((l) => l.text.trim() === licence), name).toBe(true);
+      expect(licenceTexts().some((l) => l.text.trim() === licence), name).toBe(true);
     }
   });
 
   it('carries the notice of the adapted noise function', () => {
-    const notice = LICENCE_TEXTS.find((l) => l.text.includes('Inigo Quilez'))!.text;
+    const notice = licenceTexts().find((l) => l.text.includes('Inigo Quilez'))!.text;
     expect(notice).toMatch(/Copyright © Inigo Quilez\s+Permission is hereby granted[\s\S]+THE SOFTWARE\.?\s*$/);
+  });
+
+  it('tells version, build and licence of the app', () => {
+    const { version, license } = JSON.parse(readFileSync('package.json', 'utf8')) as { version: string; license: string };
+    expect(text).toContain(`Version ${version}`);
+    expect(license).toBe('GPL-3.0-only');
+    expect(text).toContain('Freie Software unter der GPL-3.0');
+    expect(buildText({ version: '1.2.3', commit: 'abc1234', date: '2027-01-01' })).toBe('Version 1.2.3 · 1. Jänner 2027 · abc1234');
   });
 
   it('links the word basemap.at in its credit, as its owner asks', () => {

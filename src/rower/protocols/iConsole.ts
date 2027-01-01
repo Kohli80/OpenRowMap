@@ -1,3 +1,4 @@
+import { t } from '../../i18n';
 import { fullUuid, type ProtocolLink } from '../gattLink';
 import { PacketError } from '../packetReader';
 import type { RowerMetrics } from '../types';
@@ -74,7 +75,9 @@ export const iConsole: RowerProtocol = {
   id: 'iconsole',
   label: 'iConsole+',
   tested: false,
-  machines: 'Skandika, Christopeit, Toorx, Odin, Merach NovaRow R50 und andere mit iConsole+-App',
+  get machines() {
+    return t('Skandika, Christopeit, Toorx, Odin, Merach NovaRow R50 und andere mit iConsole+-App', 'Skandika, Christopeit, Toorx, Odin, Merach NovaRow R50 and others with the iConsole+ app');
+  },
   filters: [
     { services: [SERIAL.service] },
     { namePrefix: 'i-Console' },

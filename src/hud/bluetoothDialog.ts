@@ -1,5 +1,6 @@
+import { t } from '../i18n';
 import type { BluetoothSupport } from '../rower/bleRower';
-import { REQUIREMENTS, bluetoothAdvice, type Platform } from '../rower/platform';
+import { requirements, bluetoothAdvice, type Platform } from '../rower/platform';
 import { button, el } from './dom';
 
 type Problem = Exclude<BluetoothSupport, { ok: true }>;
@@ -16,7 +17,7 @@ export function showBluetoothDialog(root: HTMLElement, o: BluetoothDialogOptions
   root.querySelector('.hud-dialog')?.remove();
   const dialog = el('dialog', 'hud-dialog');
   dialog.dataset.dialog = 'bluetooth';
-  const title = el('h2', undefined, 'Rudergerät hier nicht verbindbar');
+  const title = el('h2', undefined, t('Rudergerät hier nicht verbindbar', 'No rowing machine can be connected here'));
   title.id = 'bluetooth-dialog-title';
   dialog.setAttribute('aria-labelledby', title.id);
   // Read from the top: else a small screen scrolls to the first button.
@@ -33,23 +34,23 @@ export function showBluetoothDialog(root: HTMLElement, o: BluetoothDialogOptions
   tell(o.problem);
 
   const list = el('dl');
-  for (const { system, needs } of REQUIREMENTS) list.append(el('dt', undefined, system), el('dd', undefined, needs));
+  for (const { system, needs } of requirements()) list.append(el('dt', undefined, system), el('dd', undefined, needs));
 
   const close = () => dialog.close();
   const result = el('p', 'warn');
   result.setAttribute('role', 'status');
-  const again = button('Noch einmal prüfen', () => {
+  const again = button(t('Noch einmal prüfen', 'Check again'), () => {
     again.disabled = true;
     result.textContent = '';
     void o.onCheck().then((support) => {
       again.disabled = false;
       if (support.ok) return close();
       tell(support);
-      result.textContent = 'Noch immer nicht verfügbar.';
+      result.textContent = t('Noch immer nicht verfügbar.', 'Still not available.');
     });
   }, 'secondary');
   again.dataset.action = 'check';
-  const on = button('Ohne Rudergerät weiter', close, 'primary');
+  const on = button(t('Ohne Rudergerät weiter', 'Go on without a rowing machine'), close, 'primary');
   on.dataset.action = 'close';
   const actions = el('div', 'actions');
   actions.append(on, again);
@@ -58,9 +59,9 @@ export function showBluetoothDialog(root: HTMLElement, o: BluetoothDialogOptions
     title,
     problem,
     remedy,
-    el('h3', undefined, 'Systemvoraussetzungen'),
+    el('h3', undefined, t('Systemvoraussetzungen', 'System requirements')),
     list,
-    el('p', 'note', 'Dazu Bluetooth ab Version 4.0, eingeschaltet, und unter Android bis Version 11 auch der Standort. Die Simulation läuft in jedem aktuellen Browser.'),
+    el('p', 'note', t('Dazu Bluetooth ab Version 4.0, eingeschaltet, und unter Android bis Version 11 auch der Standort. Die Simulation läuft in jedem aktuellen Browser.', 'Also Bluetooth 4.0 or later, switched on, and up to Android 11 the location too. The simulation runs in every current browser.')),
     result,
     actions,
   );

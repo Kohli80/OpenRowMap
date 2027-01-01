@@ -1,3 +1,4 @@
+import { t } from '../../i18n';
 import type { ProtocolLink } from '../gattLink';
 import type { RowerMetrics } from '../types';
 
@@ -39,5 +40,5 @@ export const UNTESTED = 'ungetestet';
 
 /** Name for the user, with the note that a protocol was never tried on a real machine. */
 export function protocolLabel(p: Pick<RowerProtocol, 'label' | 'tested'>): string {
-  return p.tested ? p.label : `${p.label} (${UNTESTED})`;
+  return p.tested ? p.label : `${p.label} (${t(UNTESTED, 'untested')})`;
 }

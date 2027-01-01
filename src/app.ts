@@ -1,3 +1,4 @@
+import { LANGUAGE_KEY, language, setLanguage, t } from './i18n';
 import type { AppParams } from './appParams';
 import { primeAsset } from './assets/assets';
 import { BackButton } from './backButton';
@@ -49,10 +50,10 @@ const SOUND_KEY = 'openrowmap.sound';
 const SOUND_ON_KEY = 'openrowmap.soundOn';
 /** For this visit: the window about missing Bluetooth was shown; choosing a route loads the page again. */
 const TOLD_KEY = 'openrowmap.bluetoothTold';
-const AUTO_HINT = 'Erkennt am Gerät, welches Protokoll es spricht';
-const LIGHT_LABELS: Record<LightMood, string> = { morning: 'Morgen', noon: 'Mittag', evening: 'Abend', night: 'Nacht' };
-const SOUND_CHOICES: ReadonlyArray<{ id: SoundKind; label: string }> = [{ id: 'all', label: 'Alles' }, { id: 'surroundings', label: 'Nur Umgebung' }, { id: 'off', label: 'Aus' }];
-const WEATHER_LABELS: Record<Weather, string> = { clear: 'Klar', mist: 'Nebel', rain: 'Regen' };
+const autoHint = () => t('Erkennt am Gerät, welches Protokoll es spricht', 'Finds out from the device which protocol it speaks');
+const lightLabels = (): Record<LightMood, string> => ({ morning: t('Morgen', 'Morning'), noon: t('Mittag', 'Noon'), evening: t('Abend', 'Evening'), night: t('Nacht', 'Night') });
+const soundChoices = (): ReadonlyArray<{ id: SoundKind; label: string }> => [{ id: 'all', label: t('Alles', 'All') }, { id: 'surroundings', label: t('Nur Umgebung', 'Surroundings') }, { id: 'off', label: t('Aus', 'Off') }];
+const weatherLabels = (): Record<Weather, string> => ({ clear: t('Klar', 'Clear'), mist: t('Nebel', 'Mist'), rain: t('Regen', 'Rain') });
 
 /** The light mood chosen last on this device; storage may be blocked. */
 function storedLight(): LightMood {
@@ -149,6 +150,7 @@ function openTrip(host: Host, { route, back }: Trip): void {
 export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, params: AppParams): Promise<void> {
   const host = findHost(() => new BleRowerSource({ diagnose: params.debug }));
   host.passInsets?.();
+  setLanguage(language());
   const hud = new Hud(hudRoot);
   const { ble } = host;
   const gone = pageEnd();
@@ -254,6 +256,15 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
         backButton.leaveStart();
         hud.showSources(showStart);
       },
+      onLanguage: (id) => {
+        store(LANGUAGE_KEY, id);
+        setLanguage(id);
+        host.setLanguage?.(id);
+        hud.relabel();
+        showStart();
+        // The menu was built anew; the keyboard stays where it was.
+        hudRoot.querySelector<HTMLElement>('[data-action=language]')?.focus();
+      },
     });
   };
 
@@ -269,21 +280,21 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
       bluetooth,
       message,
       light: {
-        options: (['morning', 'noon', 'evening', 'night'] as const).filter((id) => moodsOf(routeId).includes(id)).map((id) => ({ id, label: LIGHT_LABELS[id] })),
+        options: (['morning', 'noon', 'evening', 'night'] as const).filter((id) => moodsOf(routeId).includes(id)).map((id) => ({ id, label: lightLabels()[id] })),
         selected: shownLight(),
         onSelect: (id) => {
           if (isLightMood(id)) setLight(id);
         },
       },
       weather: {
-        options: WEATHERS.map((id) => ({ id, label: WEATHER_LABELS[id] })),
+        options: WEATHERS.map((id) => ({ id, label: weatherLabels()[id] })),
         selected: weather,
         onSelect: (id) => {
           if (isWeather(id)) setWeather(id);
         },
       },
       sound: {
-        options: SOUND_CHOICES,
+        options: soundChoices(),
         selected: sound(),
         onSelect: (id) => {
           if (isSoundKind(id)) setSound(id);
@@ -297,7 +308,7 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
         },
       },
       protocol: {
-        options: [{ id: 'auto', label: 'Automatisch', hint: AUTO_HINT }, ...PROTOCOLS.map((p) => ({ id: p.id, label: protocolLabel(p), hint: p.machines }))],
+        options: [{ id: 'auto', label: t('Automatisch', 'Automatic'), hint: autoHint() }, ...PROTOCOLS.map((p) => ({ id: p.id, label: protocolLabel(p), hint: p.machines }))],
         selected: protocol,
         onSelect: (id) => {
           if (!isProtocolChoice(id)) return;
@@ -492,12 +503,12 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
   const protocolDetail = () => ble.protocolName && `· ${ble.protocolName}`;
   /** Where the ride under way stands, for the boards that interrupt it. */
   const standing = () => ({ trip, distance: session.distance, remaining: session.remaining, elapsed: session.elapsed });
-  const savedNote = () => (session.distance >= SHORTEST_RIDE ? `Dein Stand bei ${formatKm(session.distance)} bleibt gespeichert.` : undefined);
+  const savedNote = () => (session.distance >= SHORTEST_RIDE ? t(`Dein Stand bei ${formatKm(session.distance)} bleibt gespeichert.`, `Your place at ${formatKm(session.distance)} stays saved.`) : undefined);
   /** The way back for a tablet without an Esc key. */
-  const leave = { label: 'Fahrt beenden', onClick: () => backToStart() };
+  const leave = { label: t('Fahrt beenden', 'End the ride'), onClick: () => backToStart() };
   /** To choose another device or protocol. */
   const chooseAnother = {
-    label: 'Anderes Gerät wählen',
+    label: t('Anderes Gerät wählen', 'Choose another device'),
     onClick: () => {
       offerAllDevices = true;
       endRide();
@@ -512,21 +523,21 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
     hud.setConnection('connected', protocolDetail());
     const silent = ble.silent || ble.problem !== undefined;
     if (silent) {
-      hud.showHalt({ id: 'no-data', title: 'Noch keine Ruderdaten', text: ble.problem ?? 'Dein Rudergerät ist verbunden, sendet aber noch nichts. Zieh ein paar kräftige Schläge.', buttons: [chooseAnother, leave] });
+      hud.showHalt({ id: 'no-data', title: t('Noch keine Ruderdaten', 'No rowing data yet'), text: ble.problem ?? t('Dein Rudergerät ist verbunden, sendet aber noch nichts. Zieh ein paar kräftige Schläge.', 'Your rowing machine is connected but sends nothing yet. Row a few strong strokes.'), buttons: [chooseAnother, leave] });
     } else if (silentShown) hud.hideOverlay();
     silentShown = silent;
   };
   gone.addEventListener('abort', ble.onStatus(showSilence));
 
-  const showLost = (text = 'Dein Rudergerät sendet nicht mehr. Zieh einmal am Griff und verbinde es neu. Du ruderst genau hier weiter.') => {
-    hud.showHalt({ id: 'disconnected', title: 'Verbindung verloren', text, ride: standing(), buttons: [{ label: 'Neu verbinden', onClick: reconnect }, chooseAnother, leave], note: savedNote() });
+  const showLost = (text = t('Dein Rudergerät sendet nicht mehr. Zieh einmal am Griff und verbinde es neu. Du ruderst genau hier weiter.', 'Your rowing machine has stopped sending. Pull the handle once and connect it again. You will row on from exactly here.')) => {
+    hud.showHalt({ id: 'disconnected', title: t('Verbindung verloren', 'Connection lost'), text, ride: standing(), buttons: [{ label: t('Neu verbinden', 'Connect again'), onClick: reconnect }, chooseAnother, leave], note: savedNote() });
   };
 
   const reconnect = () => {
-    hud.showHalt({ id: 'reconnecting', title: 'Verbinde …', text: 'Zieh einmal am Griff, wenn dein Rudergerät schläft.', ride: standing(), buttons: [leave], note: savedNote() });
+    hud.showHalt({ id: 'reconnecting', title: t('Verbinde …', 'Connecting …'), text: t('Zieh einmal am Griff, wenn dein Rudergerät schläft.', 'Pull the handle once if your rowing machine is asleep.'), ride: standing(), buttons: [leave], note: savedNote() });
     ble.connect().catch((err: unknown) => {
       if (connectOutcome(err) === 'aborted' || source !== ble) return;
-      showLost(`Das Verbinden hat nicht geklappt. ${connectErrorText(err)}`);
+      showLost(`${t('Das Verbinden hat nicht geklappt.', 'Connecting did not work.')} ${connectErrorText(err)}`);
     });
   };
 
@@ -539,9 +550,9 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
     hud.showHalt({
       id: 'pause',
       title: 'Pause',
-      text: strokes ? 'Die Zeit steht. Mit dem nächsten Schlag geht es weiter.' : 'Die Zeit steht.',
+      text: strokes ? t('Die Zeit steht. Mit dem nächsten Schlag geht es weiter.', 'The clock has stopped. It goes on with your next stroke.') : t('Die Zeit steht.', 'The clock has stopped.'),
       ride: standing(),
-      buttons: [{ label: 'Weiterrudern', onClick: () => session.resume() }, leave],
+      buttons: [{ label: t('Weiterrudern', 'Row on'), onClick: () => session.resume() }, leave],
       note: savedNote(),
     });
   };
@@ -631,7 +642,7 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
       // Fullscreen that came with this attempt goes with it.
       if (tablet.full && !filled) void tablet.toggleFullscreen();
       offerAllDevices = true;
-      const message = connectOutcome(err) === 'cancelled' ? undefined : `Verbindung fehlgeschlagen. ${connectErrorText(err)}${params.debug ? '' : ' Einzelheiten zeigt die App mit ?debug=1 in der Adresse.'}`;
+      const message = connectOutcome(err) === 'cancelled' ? undefined : `${t('Verbindung fehlgeschlagen.', 'The connection failed.')} ${connectErrorText(err)}${params.debug ? '' : t(' Einzelheiten zeigt die App mit ?debug=1 in der Adresse.', ' The app shows details with ?debug=1 in its address.')}`;
       // On with the same choices, from the second menu.
       const goOn = resume;
       endRide();

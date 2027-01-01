@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { CONNECTION_STAGES, type ConnectionStage } from './connectionLog';
 
 /** The user closed the device picker without choosing a rower. */
@@ -23,7 +24,7 @@ export class ConnectAbortedError extends Error {
 /** The device lacks a service or characteristic that a protocol needs. */
 export class MissingPartError extends Error {
   constructor(what: string) {
-    super(`${what} fehlt`);
+    super(`${what} ${t('fehlt', 'is missing')}`);
     this.name = 'MissingPartError';
   }
 }
@@ -31,7 +32,7 @@ export class MissingPartError extends Error {
 /** A Bluetooth step that did not answer in time. */
 export class StepTimeoutError extends Error {
   constructor(what: string, ms: number) {
-    super(`${what}: keine Antwort nach ${Math.round(ms / 1000)} s`);
+    super(`${what}: ${t('keine Antwort nach', 'no answer after')} ${Math.round(ms / 1000)} s`);
     this.name = 'StepTimeoutError';
   }
 }
@@ -52,7 +53,7 @@ export class ConnectError extends Error {
   /** One text for the start screen. */
   get userText(): string {
     const label = CONNECTION_STAGES.find((s) => s.id === this.stage)!.label;
-    return [`Schritt „${label}“: ${this.message}`, this.hint].filter(Boolean).join(' ');
+    return [`${t(`Schritt „${label}“`, `Step “${label}”`)}: ${this.message}`, this.hint].filter(Boolean).join(' ');
   }
 }
 
@@ -79,10 +80,10 @@ export function describeError(err: unknown): string {
     const { code, name, message } = err as { code?: unknown; name?: unknown; message?: unknown };
     return [name, code, message].filter((v) => v !== undefined && v !== '').join(' ') || JSON.stringify(err);
   }
-  return typeof err === 'number' || /^\d+$/.test(String(err)) ? `Fehler ${String(err)} ohne Beschreibung` : String(err);
+  return typeof err === 'number' || /^\d+$/.test(String(err)) ? t(`Fehler ${String(err)} ohne Beschreibung`, `Error ${String(err)} without a description`) : String(err);
 }
 
-const PAIRING_HINT = 'Das Gerät erlaubt diesen Zugriff nicht. Vielleicht verlangt es eine Kopplung in den Android-Einstellungen.';
+const pairingHint = () => t('Das Gerät erlaubt diesen Zugriff nicht. Vielleicht verlangt es eine Kopplung in den Android-Einstellungen.', 'The device does not allow this access. It may have to be paired in the Android settings.');
 
 /** Chrome reports a closed picker, a missing adapter and a missing permission all as NotFoundError. */
 export function isPickerCancelled(err: unknown): boolean {
@@ -96,21 +97,21 @@ export function hintFor(stage: ConnectionStage, err: unknown): string | undefine
   const name = errorName(err);
   const message = err instanceof Error || err instanceof DOMException ? err.message : '';
   if (stage === 'picker') {
-    if (err !== undefined && name === '') return 'Der Browser nennt keinen Grund. Ist Bluetooth eingeschaltet, und darf der Browser es verwenden? Auf iPad und iPhone: Einstellungen → Datenschutz & Sicherheit → Bluetooth.';
-    if (/denied.*permission/i.test(message) || name === 'NotAllowedError') return 'Erlaube Chrome in den Android-Einstellungen „Geräte in der Nähe“ und den Standort.';
-    if (/disabled/i.test(message)) return 'Web Bluetooth ist in diesem Browser gesperrt.';
-    if (/adapter|not available|low energy/i.test(message)) return 'Schalte Bluetooth am Tablet ein.';
-    if (name === 'SecurityError') return 'Der Browser verlangt einen direkten Tipp auf den Knopf und eine https-Seite.';
+    if (err !== undefined && name === '') return t('Der Browser nennt keinen Grund. Ist Bluetooth eingeschaltet, und darf der Browser es verwenden? Auf iPad und iPhone: Einstellungen → Datenschutz & Sicherheit → Bluetooth.', 'The browser gives no reason. Is Bluetooth switched on, and may the browser use it? On iPad and iPhone: Settings → Privacy & Security → Bluetooth.');
+    if (/denied.*permission/i.test(message) || name === 'NotAllowedError') return t('Erlaube Chrome in den Android-Einstellungen „Geräte in der Nähe“ und den Standort.', 'Allow Chrome “Nearby devices” and the location in the Android settings.');
+    if (/disabled/i.test(message)) return t('Web Bluetooth ist in diesem Browser gesperrt.', 'Web Bluetooth is blocked in this browser.');
+    if (/adapter|not available|low energy/i.test(message)) return t('Schalte Bluetooth am Tablet ein.', 'Switch on Bluetooth on the tablet.');
+    if (name === 'SecurityError') return t('Der Browser verlangt einen direkten Tipp auf den Knopf und eine https-Seite.', 'The browser requires a direct tap on the button and an https page.');
     return undefined;
   }
-  if (name === 'MissingPartError') return 'Das Gerät bietet dieses Protokoll nicht an. Wähle „Automatisch“ oder ein anderes.';
-  if (/paired|authenti|encrypt/i.test(message)) return PAIRING_HINT;
-  if (/disconnected/i.test(message)) return 'Das Gerät hat die Verbindung selbst getrennt. Meist ist noch eine andere App verbunden.';
+  if (name === 'MissingPartError') return t('Das Gerät bietet dieses Protokoll nicht an. Wähle „Automatisch“ oder ein anderes.', 'The device does not offer this protocol. Choose “Automatic” or another one.');
+  if (/paired|authenti|encrypt/i.test(message)) return pairingHint();
+  if (/disconnected/i.test(message)) return t('Das Gerät hat die Verbindung selbst getrennt. Meist ist noch eine andere App verbunden.', 'The device ended the connection itself. Usually another app is still connected.');
   if (stage === 'gatt') {
-    return 'Schließe andere Apps, die mit dem Gerät verbunden sind (z. B. Kinomap), rudere kurz an, damit der Monitor wach ist, und geh näher heran.';
+    return t('Schließe andere Apps, die mit dem Gerät verbunden sind (z. B. Kinomap), rudere kurz an, damit der Monitor wach ist, und geh näher heran.', 'Close other apps that are connected to the device (e.g. Kinomap), row a little to wake the monitor, and move closer.');
   }
-  if (stage === 'services' && name === 'NotFoundError') return 'Das Gerät spricht keines der eingebauten Protokolle, oder ein anderes Gerät wurde gewählt.';
-  if (name === 'StepTimeoutError') return 'Schalte den Monitor aus und wieder ein und versuche es noch einmal.';
-  if (name === 'NotSupportedError' || name === 'NotAllowedError' || name === 'SecurityError') return PAIRING_HINT;
+  if (stage === 'services' && name === 'NotFoundError') return t('Das Gerät spricht keines der eingebauten Protokolle, oder ein anderes Gerät wurde gewählt.', 'The device speaks none of the built-in protocols, or another device was chosen.');
+  if (name === 'StepTimeoutError') return t('Schalte den Monitor aus und wieder ein und versuche es noch einmal.', 'Switch the monitor off and on again and try once more.');
+  if (name === 'NotSupportedError' || name === 'NotAllowedError' || name === 'SecurityError') return pairingHint();
   return undefined;
 }

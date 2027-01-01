@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import type { BluetoothSupport } from './bleRower';
 
 // What the visitor uses, as far as the browser tells, and what is missing there for a rowing machine over Web Bluetooth.
@@ -40,37 +41,43 @@ export function platformOf(nav: { userAgent: string; maxTouchPoints?: number; br
 
 /** `Firefox auf Windows`; undefined when neither is known. */
 export function platformName({ system, browser }: Platform): string | undefined {
-  return browser && system ? `${browser} auf ${system}` : (browser ?? system);
+  return browser && system ? `${browser} ${t('auf', 'on')} ${system}` : (browser ?? system);
 }
 
 /** What stands in the way and what to do about it here. */
 export function bluetoothAdvice(reason: Exclude<BluetoothSupport, { ok: true }>['reason'], p: Platform): { problem: string; remedy: string } {
   const here = platformName(p);
-  if (reason === 'insecure-context') return { problem: 'Diese Seite ist nicht über eine sichere Verbindung geöffnet.', remedy: 'Öffne die App mit https:// am Anfang der Adresse.' };
+  if (reason === 'insecure-context') return { problem: t('Diese Seite ist nicht über eine sichere Verbindung geöffnet.', 'This page was not opened over a secure connection.'), remedy: t('Öffne die App mit https:// am Anfang der Adresse.', 'Open the app with https:// at the beginning of the address.') };
   if (reason === 'no-adapter') {
     return {
-      problem: 'Der Browser passt, aber auf diesem Gerät ist kein Bluetooth verfügbar.',
-      remedy: 'Schalte Bluetooth ein und prüfe noch einmal. Hat das Gerät kein Bluetooth, hilft bei einem Computer ein Bluetooth-Stecker für USB.',
+      problem: t('Der Browser passt, aber auf diesem Gerät ist kein Bluetooth verfügbar.', 'The browser is fine, but there is no Bluetooth on this device.'),
+      remedy: t('Schalte Bluetooth ein und prüfe noch einmal. Hat das Gerät kein Bluetooth, hilft bei einem Computer ein Bluetooth-Stecker für USB.', 'Switch on Bluetooth and check again. If a computer has no Bluetooth, a USB Bluetooth adapter helps.'),
     };
   }
-  const problem = here ? `${here} kann keine Verbindung zu Bluetooth-Geräten aufbauen.` : 'Dieser Browser kann keine Verbindung zu Bluetooth-Geräten aufbauen.';
+  const problem = here ? t(`${here} kann keine Verbindung zu Bluetooth-Geräten aufbauen.`, `${here} cannot connect to Bluetooth devices.`) : t('Dieser Browser kann keine Verbindung zu Bluetooth-Geräten aufbauen.', 'This browser cannot connect to Bluetooth devices.');
   if (p.system === 'iOS' || p.system === 'iPadOS') {
     const device = p.system === 'iOS' ? 'iPhone' : 'iPad';
-    if (p.browser === 'Bluefy') return { problem, remedy: 'Aktualisiere Bluefy im App Store und öffne die Adresse noch einmal.' };
-    return { problem, remedy: `Installiere auf dem ${device} den Browser „Bluefy“ aus dem App Store und öffne diese Adresse dort. Safari, Chrome und Edge können es auf dem ${device} nicht.` };
+    if (p.browser === 'Bluefy') return { problem, remedy: t('Aktualisiere Bluefy im App Store und öffne die Adresse noch einmal.', 'Update Bluefy in the App Store and open the address again.') };
+    return { problem, remedy: t(
+      `Installiere auf dem ${device} den Browser „Bluefy“ aus dem App Store und öffne diese Adresse dort. Safari, Chrome und Edge können es auf dem ${device} nicht.`,
+      `Install the browser “Bluefy” from the App Store on the ${device} and open this address there. Safari, Chrome and Edge cannot do it on the ${device}.`,
+    ) };
   }
-  if (p.inApp) return { problem: 'Die Seite ist innerhalb einer anderen App geöffnet. Dort gibt es kein Bluetooth.', remedy: 'Öffne die Adresse direkt in Chrome.' };
-  if (p.browser === 'Brave') return { problem, remedy: 'Brave sperrt Web Bluetooth. Öffne die Adresse in Chrome oder Edge.' };
-  if (p.system === 'Linux') return { problem, remedy: 'Unter Linux ist Web Bluetooth in Chrome nur ein Versuch: Schalte unter chrome://flags „Experimental Web Platform features“ ein.' };
-  if (p.browser === 'Firefox' || p.browser === 'Safari' || !p.browser) return { problem, remedy: 'Öffne die Adresse in Chrome oder Edge.' };
-  return { problem, remedy: `Aktualisiere ${p.browser}. Hilft das nicht, ist Web Bluetooth in den Einstellungen oder von der Verwaltung des Geräts gesperrt.` };
+  if (p.inApp) return { problem: t('Die Seite ist innerhalb einer anderen App geöffnet. Dort gibt es kein Bluetooth.', 'The page is open inside another app. There is no Bluetooth there.'), remedy: t('Öffne die Adresse direkt in Chrome.', 'Open the address directly in Chrome.') };
+  if (p.browser === 'Brave') return { problem, remedy: t('Brave sperrt Web Bluetooth. Öffne die Adresse in Chrome oder Edge.', 'Brave blocks Web Bluetooth. Open the address in Chrome or Edge.') };
+  if (p.system === 'Linux') return { problem, remedy: t('Unter Linux ist Web Bluetooth in Chrome nur ein Versuch: Schalte unter chrome://flags „Experimental Web Platform features“ ein.', 'On Linux, Web Bluetooth in Chrome is only experimental: switch on “Experimental Web Platform features” at chrome://flags.') };
+  if (p.browser === 'Firefox' || p.browser === 'Safari' || !p.browser) return { problem, remedy: t('Öffne die Adresse in Chrome oder Edge.', 'Open the address in Chrome or Edge.') };
+  return { problem, remedy: t(
+      `Aktualisiere ${p.browser}. Hilft das nicht, ist Web Bluetooth in den Einstellungen oder von der Verwaltung des Geräts gesperrt.`,
+      `Update ${p.browser}. If that does not help, Web Bluetooth is blocked in the settings or by whoever manages the device.`,
+    ) };
 }
 
 /** Where it works, for the list in the window. */
-export const REQUIREMENTS: ReadonlyArray<{ system: string; needs: string }> = [
-  { system: 'Android', needs: 'ab Version 6 mit Chrome, Edge, Opera oder Samsung Internet' },
-  { system: 'Windows', needs: 'ab Windows 10 mit Chrome, Edge oder Opera' },
-  { system: 'macOS', needs: 'mit Chrome, Edge oder Opera' },
-  { system: 'ChromeOS', needs: 'mit Chrome' },
-  { system: 'iPhone und iPad', needs: 'mit dem Browser Bluefy aus dem App Store (mit einem Rudergerät noch nicht erprobt)' },
+export const requirements = (): ReadonlyArray<{ system: string; needs: string }> => [
+  { system: 'Android', needs: t('ab Version 6 mit Chrome, Edge, Opera oder Samsung Internet', 'version 6 or later with Chrome, Edge, Opera or Samsung Internet') },
+  { system: 'Windows', needs: t('ab Windows 10 mit Chrome, Edge oder Opera', 'Windows 10 or later with Chrome, Edge or Opera') },
+  { system: 'macOS', needs: t('mit Chrome, Edge oder Opera', 'with Chrome, Edge or Opera') },
+  { system: 'ChromeOS', needs: t('mit Chrome', 'with Chrome') },
+  { system: t('iPhone und iPad', 'iPhone and iPad'), needs: t('mit dem Browser Bluefy aus dem App Store (mit einem Rudergerät noch nicht erprobt)', 'with the browser Bluefy from the App Store (not yet tried with a rowing machine)') },
 ];

@@ -1,3 +1,4 @@
+import { t } from '../../i18n';
 import { fullUuid, type ProtocolLink } from '../gattLink';
 import { PacketError } from '../packetReader';
 import type { RowerMetrics } from '../types';
@@ -77,7 +78,9 @@ export const fitShow: RowerProtocol = {
   id: 'fitshow',
   label: 'FitShow / FitPlus',
   tested: false,
-  machines: 'Geräte mit Namen FS-…, MRK-… (Merach) oder XWROW-…',
+  get machines() {
+    return t('Geräte mit Namen FS-…, MRK-… (Merach) oder XWROW-…', 'Machines named FS-…, MRK-… (Merach) or XWROW-…');
+  },
   filters: [{ services: [SERVICE] }, { namePrefix: 'FS-' }, { namePrefix: 'MRK-' }, { namePrefix: 'XWROW-' }],
   services: [SERVICE],
   suits: (services) => (services.has(fullUuid(SERVICE)) ? 40 : 0),

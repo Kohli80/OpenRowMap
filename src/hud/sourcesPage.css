@@ -36,10 +36,33 @@
   outline: 3px solid var(--petrol);
   outline-offset: -3px;
 }
-.sources h2 {
+.sources h2,
+.sources h3 {
   margin: 26px 0 6px;
   font-size: 23px;
   line-height: 1.2;
+}
+.sources h2 {
+  font-size: 29px;
+  color: var(--petrol);
+}
+.sources .about {
+  padding-bottom: 22px;
+  border-bottom: 1px solid var(--rule);
+}
+.sources .about h2 {
+  margin-top: 18px;
+}
+.sources .version {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 20px;
+  font-weight: 600;
+}
+/* A link within a sentence keeps the line's height. */
+.sources p a {
+  display: inline;
 }
 .hud-board.sources .body p {
   max-width: 70ch;

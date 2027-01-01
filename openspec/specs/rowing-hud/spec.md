@@ -31,7 +31,7 @@ The start screen SHALL offer the available routes and mark the current one. The 
 The start screen SHALL offer a page that lists every source the app uses: map and height data of all routes, textures, models, program libraries, protocol references and literature. Each entry SHALL say what it is used for, and SHALL name the licence where the source is part of the app. The page SHALL contain the credit lines of all routes and the full licence texts of the bundled libraries.
 
 #### Scenario: Opening the page
-- **WHEN** the user taps "Quellen & Lizenzen" on the start screen
+- **WHEN** the user taps "Über die App" on the start screen
 - **THEN** the page appears in place of the start screen and can be scrolled by finger, mouse wheel and arrow keys
 
 #### Scenario: Going back
@@ -45,6 +45,39 @@ The start screen SHALL offer a page that lists every source the app uses: map an
 #### Scenario: New source
 - **WHEN** a route names a credit line, or the app bundles a library, that is missing on the page
 - **THEN** the tests fail
+
+### Requirement: Version and licence of the app
+The page about the app SHALL begin with the version, the day and the commit of the build, which can be copied together with the name of the browser, and with the licence of the app (GPL-3.0) and a link to its text.
+
+#### Scenario: Reporting a problem
+- **WHEN** the user taps "Kopieren" beside the version
+- **THEN** version, day, commit and browser are in the clipboard, or the version is selected where there is no access to it
+
+### Requirement: Choice of the language
+The start screen SHALL offer German and English, each by its own name. At first the app SHALL take the first language of the browser that it speaks, else English. The choice SHALL be remembered on the device.
+
+#### Scenario: Changing the language
+- **WHEN** the user chooses "English"
+- **THEN** menus, values, messages, numbers and sources are in English at once, without loading the route again or losing the rowing machine
+
+#### Scenario: Language that the app does not speak
+- **WHEN** the browser asks for Norwegian only
+- **THEN** the app starts in English
+
+#### Scenario: Credits
+- **WHEN** the app is in English
+- **THEN** the credit lines of the sources stay word for word as their owners ask
+
+### Requirement: Sign that the route is loading
+While the route loads, the app SHALL show a turning ring with a few words at the chosen route on the start screen and on the button that starts a ride in the second menu. It SHALL appear only after about 0.3 s and SHALL NOT move anything else on the board.
+
+#### Scenario: Slow connection
+- **WHEN** the route takes longer to load
+- **THEN** the ring is in sight on a phone without scrolling the start screen, and the choices can be used
+
+#### Scenario: Loaded
+- **WHEN** the route is loaded
+- **THEN** the ring gives way to length and usual time, and to the name of the button
 
 ### Requirement: Start screen before the route loads
 The app SHALL show the start screen with the choice of the route as soon as the page opens, before the route and its 3D world are loaded, unless `?sim=1` or `?at=` is given. The buttons that start a ride SHALL be disabled until the route is loaded.

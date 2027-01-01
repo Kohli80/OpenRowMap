@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import type { ConnectionLog, ConnectionStage, LogLevel } from './connectionLog';
 import { ConnectAbortedError, MissingPartError, StepTimeoutError, describeError } from './connectError';
 import { PacketError, toHex } from './packetReader';
@@ -123,14 +124,14 @@ export class GattLink {
 
   /** Reads services and characteristics; only those the app asked for in the picker are visible. */
   async discover(server: BluetoothRemoteGATTServer): Promise<void> {
-    const found = await this.run('services', 'Dienste lesen', () => server.getPrimaryServices(), { timeout: 15000 });
+    const found = await this.run('services', t('Dienste lesen', 'Read the services'), () => server.getPrimaryServices(), { timeout: 15000 });
     this.logger.add('services', 'ok', `${found.length} Dienst(e) sichtbar`);
     for (const service of found) {
       const entry: FoundService = { uuid: fullUuid(service.uuid), characteristics: new Map() };
       this.services.set(entry.uuid, entry);
       this.logger.add('services', 'info', `Dienst ${uuidName(service.uuid)}`);
       try {
-        const list = await this.run('services', `Merkmale von ${shortUuid(service.uuid)} lesen`, () => service.getCharacteristics());
+        const list = await this.run('services', t(`Merkmale von ${shortUuid(service.uuid)} lesen`, `Read the characteristics of ${shortUuid(service.uuid)}`), () => service.getCharacteristics());
         for (const c of list) {
           entry.characteristics.set(fullUuid(c.uuid), c);
           this.logger.add('services', 'info', `  · ${uuidName(c.uuid)} [${propertyList(c.properties)}]`);
@@ -193,7 +194,7 @@ export class ProtocolLink {
   private require(service: number | string, characteristic: number | string): BluetoothRemoteGATTCharacteristic {
     const c = this.gatt.find(service, characteristic);
     if (c) return c;
-    const missing = this.gatt.services.has(fullUuid(service)) ? `Merkmal ${uuidName(characteristic)}` : `Dienst ${uuidName(service)}`;
+    const missing = this.gatt.services.has(fullUuid(service)) ? `${t('Merkmal', 'Characteristic')} ${uuidName(characteristic)}` : `${t('Dienst', 'Service')} ${uuidName(service)}`;
     this.log('warn', `${missing} fehlt`);
     throw new MissingPartError(missing);
   }
@@ -227,7 +228,7 @@ export class ProtocolLink {
     };
     c.addEventListener('characteristicvaluechanged', listener);
     this.cleanups.push(() => c.removeEventListener('characteristicvaluechanged', listener));
-    await this.gatt.run('protocol', `${this.tag}: ${name} abonnieren`, () => c.startNotifications());
+    await this.gatt.run('protocol', `${this.tag}: ${t(`${name} abonnieren`, `subscribe to ${name}`)}`, () => c.startNotifications());
     this.log('ok', `${name} abonniert, warte auf Pakete`);
   }
 
@@ -240,7 +241,7 @@ export class ProtocolLink {
     try {
       await this.gatt.run(
         'protocol',
-        `${this.tag}: ${what} senden`,
+        `${this.tag}: ${t(`${what} senden`, `send ${what}`)}`,
         () => (c.properties.writeWithoutResponse ? c.writeValueWithoutResponse(data) : c.writeValueWithResponse(data)),
         { quiet },
       );

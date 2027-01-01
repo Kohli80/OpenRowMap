@@ -2,6 +2,7 @@
   "name": "openrowmap",
   "private": true,
   "version": "0.1.0",
+  "license": "GPL-3.0-only",
   "type": "module",
   "description": "Row on an FTMS rowing machine through a stylised 3D world of a real river.",
   "scripts": {

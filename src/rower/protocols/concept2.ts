@@ -1,3 +1,4 @@
+import { t } from '../../i18n';
 import type { ProtocolLink } from '../gattLink';
 import { PacketReader } from '../packetReader';
 import type { RowerMetrics } from '../types';
@@ -65,7 +66,9 @@ export const concept2: RowerProtocol = {
   id: 'concept2',
   label: 'Concept2 PM5',
   tested: false,
-  machines: 'Concept2 RowErg mit PM5 (am Monitor „Connect“ wählen)',
+  get machines() {
+    return t('Concept2 RowErg mit PM5 (am Monitor „Connect“ wählen)', 'Concept2 RowErg with PM5 (choose “Connect” on the monitor)');
+  },
   filters: [{ services: [DISCOVERY_SERVICE] }, { services: [ROWING_SERVICE] }, { namePrefix: 'PM5' }],
   services: [DISCOVERY_SERVICE, INFO_SERVICE, CONTROL_SERVICE, ROWING_SERVICE],
   // Newer PM5 offer FTMS as well; their own service says more.

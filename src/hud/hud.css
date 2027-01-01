@@ -508,6 +508,63 @@
   color: var(--muted);
 }
 
+.hud-board footer {
+  flex-wrap: wrap;
+}
+/* Beside the line about the scale; on a phone below it. */
+.hud-board .links {
+  flex: 1 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: calc(20 * var(--s));
+}
+.hud-board .language {
+  position: relative;
+  color: var(--petrol);
+}
+.hud-board .language select {
+  appearance: none;
+  width: auto;
+  min-height: 44px;
+  padding: 0 20px 0 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-size: max(16px, 17 * var(--s));
+  font-weight: 600;
+  cursor: pointer;
+}
+.hud-board .language option {
+  color: var(--ink);
+}
+.hud-board .language svg {
+  position: absolute;
+  right: 2px;
+  top: 50%;
+  width: 11px;
+  margin-top: -3px;
+  pointer-events: none;
+}
+.hud-board .language path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+@media (max-width: 480px) {
+  .hud-board footer {
+    padding-top: 10px;
+    padding-bottom: 6px;
+    row-gap: 0;
+  }
+  .hud-board .links {
+    justify-content: space-between;
+  }
+}
+
 /* Rowing machine, light and weather */
 .hud-board[data-screen='connect'] header {
   display: flex;

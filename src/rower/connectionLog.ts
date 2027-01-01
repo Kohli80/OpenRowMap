@@ -1,13 +1,14 @@
+import { t } from '../i18n';
 import { Emitter } from './rowerSource';
 
 /** The way to a running connection, in order. */
 export const CONNECTION_STAGES = [
   { id: 'browser', label: 'Browser' },
-  { id: 'picker', label: 'Gerät wählen' },
-  { id: 'gatt', label: 'Verbinden' },
-  { id: 'services', label: 'Dienste lesen' },
-  { id: 'protocol', label: 'Protokoll starten' },
-  { id: 'data', label: 'Daten empfangen' },
+  { id: 'picker', get label() { return t('Gerät wählen', 'Choose the device'); } },
+  { id: 'gatt', get label() { return t('Verbinden', 'Connect'); } },
+  { id: 'services', get label() { return t('Dienste lesen', 'Read the services'); } },
+  { id: 'protocol', get label() { return t('Protokoll starten', 'Start the protocol'); } },
+  { id: 'data', get label() { return t('Daten empfangen', 'Receive data'); } },
 ] as const;
 
 export type ConnectionStage = (typeof CONNECTION_STAGES)[number]['id'];

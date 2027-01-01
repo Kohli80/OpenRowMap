@@ -1,3 +1,4 @@
+import { t } from '../../i18n';
 import { fullUuid, type ProtocolLink } from '../gattLink';
 import { PacketReader } from '../packetReader';
 import type { RowerMetrics } from '../types';
@@ -66,9 +67,13 @@ async function open(link: ProtocolLink): Promise<void> {
 /** Power meter standard; pace and distance follow from the watts. */
 export const cyclingPower: RowerProtocol = {
   id: 'power',
-  label: 'Leistungsmesser',
+  get label() {
+    return t('Leistungsmesser', 'Power meter');
+  },
   tested: false,
-  machines: 'Geräte und Brücken, die nur Watt senden (Pace und Distanz werden daraus berechnet)',
+  get machines() {
+    return t('Geräte und Brücken, die nur Watt senden (Pace und Distanz werden daraus berechnet)', 'Machines and bridges that send only watts (pace and distance are worked out from them)');
+  },
   filters: [{ services: [SERVICE] }],
   services: [SERVICE],
   suits: (services) => (services.has(fullUuid(SERVICE)) ? 20 : 0),

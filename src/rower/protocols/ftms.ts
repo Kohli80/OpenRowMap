@@ -1,3 +1,4 @@
+import { t } from '../../i18n';
 import { FTMS_CONTROL_POINT, FTMS_SERVICE, INDOOR_BIKE_DATA_CHARACTERISTIC, ROWER_DATA_CHARACTERISTIC, parseIndoorBikeData, parseRowerData } from '../ftmsParser';
 import { fullUuid, type ProtocolLink } from '../gattLink';
 import type { RowerMetrics } from '../types';
@@ -46,9 +47,13 @@ const hasFtms = (services: ReadonlySet<string>): boolean => services.has(fullUui
 /** Bluetooth SIG standard for fitness machines, Rower Data 0x2AD1. */
 export const ftms: RowerProtocol = {
   id: 'ftms',
-  label: 'FTMS Rudergerät',
+  get label() {
+    return t('FTMS Rudergerät', 'FTMS rowing machine');
+  },
   tested: true,
-  machines: 'Bluetooth-Standard: viele neuere Geräte, WaterRower mit ComModule, Geräte für Kinomap und Zwift',
+  get machines() {
+    return t('Bluetooth-Standard: viele neuere Geräte, WaterRower mit ComModule, Geräte für Kinomap und Zwift', 'Bluetooth standard: many newer machines, WaterRower with ComModule, machines for Kinomap and Zwift');
+  },
   filters: [{ services: [FTMS_SERVICE] }],
   services: [FTMS_SERVICE],
   suits: (services) => (hasFtms(services) ? 100 : 0),
@@ -58,9 +63,13 @@ export const ftms: RowerProtocol = {
 /** Rowers whose module reports itself as an exercise bike, Indoor Bike Data 0x2AD2. */
 export const ftmsBike: RowerProtocol = {
   id: 'ftms-bike',
-  label: 'FTMS als Fahrrad',
+  get label() {
+    return t('FTMS als Fahrrad', 'FTMS as a bike');
+  },
   tested: false,
-  machines: 'Rudergeräte, deren Bluetooth-Modul sich als Fahrrad meldet',
+  get machines() {
+    return t('Rudergeräte, deren Bluetooth-Modul sich als Fahrrad meldet', 'Rowing machines whose Bluetooth module presents itself as a bike');
+  },
   filters: [{ services: [FTMS_SERVICE] }],
   services: [FTMS_SERVICE],
   suits: (services) => (hasFtms(services) ? 90 : 0),

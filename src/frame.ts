@@ -1,3 +1,4 @@
+import { language, setLanguage } from './i18n';
 import type { Host } from './host';
 import { BleRowerSource } from './rower/bleRower';
 
@@ -18,6 +19,7 @@ const host: Host = {
     // In place of the page before, so that the way back does not lead through the routes seen.
     frame.contentWindow!.location.replace(APP + query);
   },
+  setLanguage,
   // A frame does not learn this by itself.
   passInsets() {
     const edges = getComputedStyle(document.documentElement);
@@ -26,6 +28,7 @@ const host: Host = {
   },
 };
 window.openRowMap = host;
+setLanguage(language());
 
 window.addEventListener('resize', () => host.passInsets!());
 // The keys belong to the app.

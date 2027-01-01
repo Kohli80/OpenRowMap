@@ -1,3 +1,4 @@
+import { t } from '../../i18n';
 import { fullUuid, type ProtocolLink } from '../gattLink';
 import { PacketError } from '../packetReader';
 import type { RowerMetrics } from '../types';
@@ -64,7 +65,7 @@ async function open(link: ProtocolLink): Promise<void> {
     rest += String.fromCharCode(...new Uint8Array(view.buffer, view.byteOffset, view.byteLength));
     if (!locked && /V3\.|KEYLOCK/.test(rest)) {
       locked = true;
-      link.problem('Dieses SmartRow hat Firmware V3 mit Schlüsselsperre. Es gibt seine Daten nur an die SmartRow-App.');
+      link.problem(t('Dieses SmartRow hat Firmware V3 mit Schlüsselsperre. Es gibt seine Daten nur an die SmartRow-App.', 'This SmartRow has firmware V3, which is locked. It gives its data only to the SmartRow app.'));
     }
     // A message ends with a return; the last piece stays unless it is complete already.
     const pieces = rest.split(/[\r\n]+/);
@@ -90,7 +91,9 @@ export const smartRow: RowerProtocol = {
   id: 'smartrow',
   label: 'SmartRow',
   tested: false,
-  machines: 'WaterRower mit SmartRow-Umlenkrolle (Firmware V3 ist gesperrt)',
+  get machines() {
+    return t('WaterRower mit SmartRow-Umlenkrolle (Firmware V3 ist gesperrt)', 'WaterRower with the SmartRow pulley (firmware V3 is locked)');
+  },
   filters: [{ services: [SERVICE] }, { namePrefix: 'SmartRow' }, { namePrefix: 'SMARTROW' }],
   services: [SERVICE],
   suits: (services) => (services.has(fullUuid(SERVICE)) ? 80 : 0),

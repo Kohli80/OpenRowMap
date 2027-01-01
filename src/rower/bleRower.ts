@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { ConnectionLog, type ConnectionStage } from './connectionLog';
 import { ConnectAbortedError, ConnectError, MissingPartError, PickerCancelledError, StepTimeoutError, describeError, hintFor, isPickerCancelled } from './connectError';
 import { GattLink, ProtocolLink, fullUuid, shortUuid, uuidName } from './gattLink';
@@ -195,7 +196,7 @@ export class BleRowerSource implements RowerSource {
           });
         }
         const found = [...gatt.services.keys()].map(shortUuid).join(', ') || 'keine';
-        throw new ConnectError('services', `Kein bekannter Rudergeräte-Dienst gefunden (sichtbar: ${found}).`, hintFor('services', new DOMException('', 'NotFoundError')));
+        throw new ConnectError('services', t(`Kein bekannter Rudergeräte-Dienst gefunden (sichtbar: ${found}).`, `No known rowing machine service found (visible: ${found}).`), hintFor('services', new DOMException('', 'NotFoundError')));
       }
       this.log.add('protocol', 'info', `Reihenfolge der Versuche: ${this.waiting.map(protocolLabel).join(', ')}`);
       enter('protocol');
@@ -310,7 +311,7 @@ export class BleRowerSource implements RowerSource {
       try {
         if (!device.gatt) throw new DOMException('Device has no GATT server', 'NotSupportedError');
         this.log.add('gatt', 'info', `Verbindungsaufbau, Versuch ${tryNo} von ${CONNECT_TRIES}`);
-        const server = await gatt.run('gatt', 'Verbinden', () => device.gatt!.connect(), { timeout: CONNECT_TIMEOUT_MS });
+        const server = await gatt.run('gatt', t('Verbinden', 'Connect'), () => device.gatt!.connect(), { timeout: CONNECT_TIMEOUT_MS });
         this.gattUp = true;
         this.log.add('gatt', 'ok', 'Funkverbindung steht');
         enter('services');

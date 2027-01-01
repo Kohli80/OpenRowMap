@@ -1,3 +1,4 @@
+import { LANGUAGES, isLanguage, language, t, type Language } from '../i18n';
 import '@fontsource/barlow-semi-condensed/latin-500.css';
 import '@fontsource/barlow-semi-condensed/latin-600.css';
 import '@fontsource/barlow-semi-condensed/latin-700.css';
@@ -48,6 +49,7 @@ export interface RouteOptions {
   /** The chosen route is to be rowed; `resume`: from where the last ride was left. */
   onRide(resume: boolean): void;
   onSources?(): void;
+  onLanguage?(id: Language): void;
 }
 
 /** Second menu: light, weather, and the rowing machine or the simulation. */
@@ -89,18 +91,18 @@ export interface HaltOptions {
   note?: string;
 }
 
-const CONNECTION_TEXT: Record<HudConnection, string> = {
-  connected: 'Verbunden',
-  connecting: 'Verbinde …',
-  disconnected: 'Getrennt',
+const connectionText = (): Record<HudConnection, string> => ({
+  connected: t('Verbunden', 'Connected'),
+  connecting: t('Verbinde …', 'Connecting …'),
+  disconnected: t('Getrennt', 'Disconnected'),
   simulated: 'Simulation',
-};
+});
 
-const BLUETOOTH_PROBLEM: Record<Exclude<BluetoothSupport, { ok: true }>['reason'], string> = {
-  'insecure-context': 'Bluetooth braucht eine sichere Verbindung. Öffne die App über https:// oder localhost.',
-  'no-web-bluetooth': 'Dieser Browser unterstützt kein Web Bluetooth. Verwende Chrome auf Android oder am Desktop.',
-  'no-adapter': 'Kein Bluetooth verfügbar. Schalte Bluetooth ein und lade die Seite neu.',
-};
+const bluetoothProblem = (): Record<Exclude<BluetoothSupport, { ok: true }>['reason'], string> => ({
+  'insecure-context': t('Bluetooth braucht eine sichere Verbindung. Öffne die App über https:// oder localhost.', 'Bluetooth needs a secure connection. Open the app over https:// or localhost.'),
+  'no-web-bluetooth': t('Dieser Browser unterstützt kein Web Bluetooth. Verwende Chrome auf Android oder am Desktop.', 'This browser does not support Web Bluetooth. Use Chrome on Android or on a computer.'),
+  'no-adapter': t('Kein Bluetooth verfügbar. Schalte Bluetooth ein und lade die Seite neu.', 'Bluetooth is not available. Switch it on and reload the page.'),
+});
 
 /** Width of the rivers' drawings on the boards, in pixels at the usual size. All routes in the list share one scale. */
 const LIST_RIVER = 240;
@@ -160,7 +162,7 @@ function choiceMenu(label: string, key: string, { options, selected, onSelect }:
   const menu = el('div', 'menu');
   menu.append(select, hint);
   menu.hidden = true;
-  const change = button('Ändern', () => {
+  const change = button(t('Ändern', 'Change'), () => {
     menu.hidden = !menu.hidden;
     change.setAttribute('aria-expanded', String(!menu.hidden));
     if (!menu.hidden) {
@@ -172,6 +174,26 @@ function choiceMenu(label: string, key: string, { options, selected, onSelect }:
   const line = el('div', 'line');
   line.append(chosen, change);
   box.append(line, menu);
+  return box;
+}
+
+/** Every language has its own name, so that it is found by those who cannot read the one shown. */
+function languageMenu(onSelect: (id: Language) => void): HTMLElement {
+  const box = el('span', 'language');
+  const select = el('select');
+  select.dataset.action = 'language';
+  select.setAttribute('aria-label', language() === 'de' ? 'Sprache (language)' : 'Language');
+  for (const { id, label } of LANGUAGES) {
+    const option = el('option', undefined, label);
+    option.value = id;
+    option.lang = id;
+    option.selected = id === language();
+    select.append(option);
+  }
+  select.addEventListener('change', () => {
+    if (isLanguage(select.value)) onSelect(select.value);
+  });
+  box.append(select, svg('svg', { viewBox: '0 0 12 8', 'aria-hidden': 'true' }, svg('path', { d: 'M1 1L6 6L11 1' })));
   return box;
 }
 
@@ -206,8 +228,8 @@ const CROSS = 'M16.5 9L22 15M22 9L16.5 15';
 /** State of the route behind the menus. */
 export type Loading = 'loading' | 'failed' | 'done';
 
-const LOADING_FAILED = 'Die Strecke konnte nicht geladen werden. Lade die Seite neu oder wähle eine andere.';
-const WAKE_ROWER = 'Zieh einmal am Griff, damit dein Rudergerät aufwacht. Die Fahrt beginnt mit dem ersten Schlag.';
+const loadingFailed = () => t('Die Strecke konnte nicht geladen werden. Lade die Seite neu oder wähle eine andere.', 'The route could not be loaded. Reload the page or choose another one.');
+const wakeRower = () => t('Zieh einmal am Griff, damit dein Rudergerät aufwacht. Die Fahrt beginnt mit dem ersten Schlag.', 'Pull the handle once to wake your rowing machine. The ride begins with the first stroke.');
 
 /** Prepares an element to show a turning ring in place of what it says; the returned function switches that on and off. */
 function loadingIn(box: HTMLElement, text: string): (on: boolean) => void {
@@ -257,7 +279,9 @@ export class Hud {
   private readonly soundButton = button('', () => this.onSound(), 'hud-sound');
   private readonly sight = new SightName();
   private river: RiverCourse | undefined;
-  private goal = '';
+  private trip: Trip | undefined;
+  /** Write the words that stay on the page in the language chosen now. */
+  private readonly labels: Array<() => void> = [];
   private liveWanted = false;
   /** Corners in which no name may stand, and the scale of the display; read from the layout when needed. */
   private layout: { taken: Rect[]; scale: number } | undefined;
@@ -275,38 +299,47 @@ export class Hud {
     this.pauseButton.setAttribute('aria-label', 'Pause');
     this.pauseButton.append(svg('svg', { viewBox: '0 0 22 24', 'aria-hidden': 'true' }, svg('path', { d: 'M5 2V22M17 2V22' })));
 
-    this.soundButton.setAttribute('aria-label', 'Geräusche');
+    this.labels.push(() => this.soundButton.setAttribute('aria-label', t('Geräusche', 'Sounds')));
     this.setSound(true);
 
-    const value = (key: ValueKey, unit: string, icon?: SVGElement) => {
+    const value = (key: ValueKey, unit: () => string, icon?: SVGElement) => {
       const box = el('div', 'hud-value');
       box.dataset.metric = key;
       const number = el('span', 'number');
       if (icon) number.append(icon);
       number.append(this.values[key]);
-      box.append(number, el('span', 'unit', unit));
+      const words = el('span', 'unit');
+      this.labels.push(() => (words.textContent = unit()));
+      box.append(number, words);
       return box;
     };
     const icon = (viewBox: string, d: string) => svg('svg', { viewBox, 'aria-hidden': 'true' }, svg('path', { d }));
-    this.heartRate = value('heartRate', 'Puls', icon('0 0 24 22', 'M12 21C5 15 1 11.5 1 6.9C1 3.5 3.6 1 6.8 1C9 1 11 2.2 12 4C13 2.2 15 1 17.2 1C20.4 1 23 3.5 23 6.9C23 11.5 19 15 12 21Z'));
-    this.power = value('power', 'Watt', icon('0 0 16 24', 'M10 0L0 14H7L5 24L16 9H9Z'));
+    this.heartRate = value('heartRate', () => t('Puls', 'Heart rate'), icon('0 0 24 22', 'M12 21C5 15 1 11.5 1 6.9C1 3.5 3.6 1 6.8 1C9 1 11 2.2 12 4C13 2.2 15 1 17.2 1C20.4 1 23 3.5 23 6.9C23 11.5 19 15 12 21Z'));
+    this.power = value('power', () => t('Watt', 'Watts'), icon('0 0 16 24', 'M10 0L0 14H7L5 24L16 9H9Z'));
     this.power.hidden = this.heartRate.hidden = true;
     const left = el('div', 'hud-values left');
-    left.append(this.heartRate, value('pace', '/500 m'), value('strokeRate', 'Schläge/min'));
+    left.append(this.heartRate, value('pace', () => '/500 m'), value('strokeRate', () => t('Schläge/min', 'Strokes/min')));
     const right = el('div', 'hud-values right');
-    right.append(this.power, value('distance', 'Meter'), value('time', 'Zeit'));
+    right.append(this.power, value('distance', () => t('Meter', 'Metres')), value('time', () => t('Zeit', 'Time')));
 
     this.live.append(this.sight.element, this.where, this.soundButton, this.pauseButton, left, right);
     this.live.hidden = true;
     this.overlay.hidden = true;
     root.append(this.live, this.attribution, this.overlay);
-    this.setConnection('disconnected');
+    this.relabel();
     window.addEventListener('resize', () => {
       this.forgetLayout();
       this.onBoard(this.boardWidth);
     });
     // The names were measured in another typeface until this one is there.
     void document.fonts?.ready.then(() => this.forgetLayout());
+  }
+
+  /** After a change of the language; an open menu has to be shown again. */
+  relabel(): void {
+    for (const write of this.labels) write();
+    this.setConnection('disconnected');
+    this.forgetLayout();
   }
 
   /** Shows on the button of the ride whether sound is on. */
@@ -316,7 +349,7 @@ export class Hud {
   }
 
   setRoute(trip: Trip, attribution: string[] = []): void {
-    this.goal = tripText(trip).goal;
+    this.trip = trip;
     this.river = river(trip, LIVE_RIVER, 0);
     this.riverBox.replaceChildren(this.river.element);
     this.attribution.textContent = attribution.join(' · ');
@@ -347,7 +380,8 @@ export class Hud {
     this.values.strokeRate.textContent = formatStrokeRate(v.strokeRate);
     this.values.distance.textContent = formatMetreNumber(v.distance);
     this.values.time.textContent = formatTime(v.elapsed);
-    this.remaining.textContent = `noch ${formatKm(v.remaining)} bis ${this.goal}`;
+    const goal = this.trip ? tripText(this.trip).goal : '';
+    this.remaining.textContent = t(`noch ${formatKm(v.remaining)} bis ${goal}`, `${formatKm(v.remaining)} to ${goal}`);
     // In steps of 10 m, so that the line stays calm.
     this.bridge.textContent = v.bridge ? `${v.bridge.name} in ${formatMetres(Math.ceil(v.bridge.distance / 10) * 10)}` : '';
     this.river?.show(v.distance);
@@ -356,7 +390,8 @@ export class Hud {
   /** `detail` is appended to the label, e.g. the simulation factor "×10". A plain connection is not worth a line. */
   setConnection(state: HudConnection, detail?: string): void {
     this.connection.dataset.state = state;
-    this.connection.textContent = detail ? `${CONNECTION_TEXT[state]} ${detail}` : CONNECTION_TEXT[state];
+    const text = connectionText()[state];
+    this.connection.textContent = detail ? `${text} ${detail}` : text;
   }
 
   /** Whether the name of a sight that is at `at` on the screen has a place now. */
@@ -399,7 +434,7 @@ export class Hud {
     const board = el('main', 'hud-board');
     board.dataset.screen = 'start';
     const list = el('div', 'routes');
-    const failed = el('p', 'warn', LOADING_FAILED);
+    const failed = el('p', 'warn', loadingFailed());
     failed.setAttribute('role', 'alert');
     let loading: (on: boolean) => void = () => undefined;
     for (const { id, place } of ROUTES) {
@@ -418,7 +453,7 @@ export class Hud {
         continue;
       }
       head.setAttribute('aria-current', 'true');
-      loading = loadingIn(fact, 'Wird geladen …');
+      loading = loadingIn(fact, t('Wird geladen …', 'Loading …'));
       const section = el('section', 'chosen');
       const actions = el('div', 'actions');
       actions.append(failed);
@@ -427,12 +462,12 @@ export class Hud {
         b.dataset.ride = key;
         actions.append(b);
       };
-      if (saved === undefined) ride('Diese Strecke rudern', 'start', false, 'primary');
+      if (saved === undefined) ride(t('Diese Strecke rudern', 'Row this route'), 'start', false, 'primary');
       else {
-        ride(`Weiterrudern ab ${formatKm(saved)}`, 'resume', true, 'primary');
-        ride('Von vorne beginnen', 'restart', false, 'secondary');
+        ride(t(`Weiterrudern ab ${formatKm(saved)}`, `Row on from ${formatKm(saved)}`), 'resume', true, 'primary');
+        ride(t('Von vorne beginnen', 'Start from the beginning'), 'restart', false, 'secondary');
       }
-      const turned = button(`Umgekehrt fahren: ${tripText({ route: id, back: !back }).title}`, o.onReverse, 'link turn');
+      const turned = button(`${t('Umgekehrt fahren', 'Row it the other way')}: ${tripText({ route: id, back: !back }).title}`, o.onReverse, 'link turn');
       turned.dataset.action = 'reverse';
       turned.prepend(svg('svg', { viewBox: '0 0 24 20', 'aria-hidden': 'true' }, svg('path', { d: 'M2 6H21L16 1M22 14H3L8 19' })));
       actions.append(turned);
@@ -440,13 +475,16 @@ export class Hud {
       list.append(section);
     }
     const foot = el('footer');
-    foot.append(el('span', undefined, 'Alle Flussläufe im selben Maßstab'));
+    foot.append(el('span', undefined, t('Alle Flussläufe im selben Maßstab', 'All rivers drawn to the same scale')));
+    const links = el('div', 'links');
+    if (o.onLanguage) links.append(languageMenu(o.onLanguage));
     if (o.onSources) {
-      const sources = button('Quellen', o.onSources, 'link');
+      const sources = button(t('Über die App', 'About the app'), o.onSources, 'link');
       sources.dataset.action = 'sources';
-      foot.append(sources);
+      links.append(sources);
     }
-    board.append(el('h1', undefined, 'Wohin heute?'), list, foot);
+    foot.append(links);
+    board.append(el('h1', undefined, t('Wohin heute?', 'Where to today?')), list, foot);
     this.showBoard(board);
     this.refresh = () => {
       loading(this.loading === 'loading');
@@ -461,22 +499,22 @@ export class Hud {
     const { length } = COURSES[o.trip.route];
 
     const header = el('header');
-    const back = button('Andere Strecke', o.onBack, 'back');
+    const back = button(t('Andere Strecke', 'Other route'), o.onBack, 'back');
     back.prepend(svg('svg', { viewBox: '0 0 12 20', 'aria-hidden': 'true' }, svg('path', { d: 'M10 2L2 10L10 18' })));
     const line = el('div', 'head');
     const text = el('span', 'text');
     if (o.from === undefined) text.append(el('span', 'fact', formatKm(length)), el('span', 'fact', usualTime(length)));
-    else text.append(el('span', 'fact', `weiter ab ${formatKm(o.from)}`), el('span', 'fact', `noch ${formatKm(length - o.from)}`));
+    else text.append(el('span', 'fact', t(`weiter ab ${formatKm(o.from)}`, `on from ${formatKm(o.from)}`)), el('span', 'fact', t(`noch ${formatKm(length - o.from)}`, `${formatKm(length - o.from)} to go`)));
     text.prepend(el('span', 'place', ROUTES.find((r) => r.id === o.trip.route)!.place));
     line.append(text, listRiver(o.trip, o.from));
     header.append(back, el('h1', undefined, tripText(o.trip).title), line);
 
     const body = el('div', 'body');
-    if (o.light) body.append(choiceRow('Licht', 'light', o.light));
-    if (o.weather) body.append(choiceRow('Wetter', 'weather', o.weather));
-    if (o.sound) body.append(choiceRow('Geräusche', 'sound', o.sound));
+    if (o.light) body.append(choiceRow(t('Licht', 'Light'), 'light', o.light));
+    if (o.weather) body.append(choiceRow(t('Wetter', 'Weather'), 'weather', o.weather));
+    if (o.sound) body.append(choiceRow(t('Geräusche', 'Sounds'), 'sound', o.sound));
     if (o.names) {
-      const names = switchRow('Namen im Bild zeigen', o.names.on, o.names.onChange);
+      const names = switchRow(t('Namen im Bild zeigen', 'Show names in the picture'), o.names.on, o.names.onChange);
       names.dataset.action = 'names';
       body.append(names);
     }
@@ -491,40 +529,40 @@ export class Hud {
       actions.append(message);
     }
     if (o.bluetooth && !o.bluetooth.ok) {
-      const p = el('p', 'warn', BLUETOOTH_PROBLEM[o.bluetooth.reason]);
+      const p = el('p', 'warn', bluetoothProblem()[o.bluetooth.reason]);
       p.dataset.notice = 'unsupported';
       actions.append(p);
       if (o.onRequirements) {
-        const more = button('Systemvoraussetzungen', o.onRequirements, 'link');
+        const more = button(t('Systemvoraussetzungen', 'System requirements'), o.onRequirements, 'link');
         more.dataset.action = 'requirements';
         actions.append(more);
       }
     }
     const { connected } = o;
-    const bt = connected ? button(connected.name ? `Losrudern mit ${connected.name}` : 'Losrudern', connected.onRide, 'primary') : button('Rudergerät verbinden', o.onBluetooth, 'primary');
+    const bt = connected ? button(connected.name ? t(`Losrudern mit ${connected.name}`, `Start rowing with ${connected.name}`) : t('Losrudern', 'Start rowing'), connected.onRide, 'primary') : button(t('Rudergerät verbinden', 'Connect rowing machine'), o.onBluetooth, 'primary');
     bt.dataset.action = connected ? 'row' : 'bluetooth';
-    const sim = button('Simulation starten', o.onSimulation, 'secondary');
+    const sim = button(t('Simulation starten', 'Start simulation'), o.onSimulation, 'secondary');
     sim.dataset.action = 'simulation';
     const rides = connected || o.bluetooth?.ok ? [bt, sim] : [sim];
     bt.disabled = true;
     actions.append(bt, sim);
     if (connected) {
-      const off = button('Trennen', connected.onDisconnect, 'link');
+      const off = button(t('Trennen', 'Disconnect'), connected.onDisconnect, 'link');
       off.dataset.action = 'disconnect';
       actions.append(off);
     } else if (o.onAllDevices && o.bluetooth?.ok) {
-      const all = button('Nicht in der Liste? Alle Bluetooth-Geräte zeigen', o.onAllDevices, 'link');
+      const all = button(t('Nicht in der Liste? Alle Bluetooth-Geräte zeigen', 'Not in the list? Show all Bluetooth devices'), o.onAllDevices, 'link');
       rides.push(all);
       actions.append(all);
     }
     body.append(actions);
     board.append(header, body);
-    if (o.protocol && !connected) board.append(choiceMenu('Protokoll', 'protocol', o.protocol));
+    if (o.protocol && !connected) board.append(choiceMenu(t('Protokoll', 'Protocol'), 'protocol', o.protocol));
     this.showBoard(board);
-    const loading = loadingIn(rides[0], 'Strecke wird geladen …');
+    const loading = loadingIn(rides[0], t('Strecke wird geladen …', 'Loading the route …'));
     this.refresh = () => {
       loading(this.loading === 'loading');
-      status.textContent = this.loading === 'failed' ? LOADING_FAILED : WAKE_ROWER;
+      status.textContent = this.loading === 'failed' ? loadingFailed() : wakeRower();
       status.classList.toggle('warn', this.loading === 'failed');
       // What went wrong is more urgent than how to begin.
       status.hidden = this.loading !== 'failed' && (o.message !== undefined || o.bluetooth?.ok === false);
@@ -553,9 +591,9 @@ export class Hud {
       board.append(
         picture,
         facts([
-          { label: 'Gerudert', value: formatMetres(ride.distance), key: 'distance' },
-          { label: `Noch bis ${tripText(ride.trip).goal}`, value: formatMetres(ride.remaining), key: 'remaining' },
-          { label: 'Zeit', value: formatTime(ride.elapsed), key: 'time' },
+          { label: t('Gerudert', 'Rowed'), value: formatMetres(ride.distance), key: 'distance' },
+          { label: t(`Noch bis ${tripText(ride.trip).goal}`, `Still to ${tripText(ride.trip).goal}`), value: formatMetres(ride.remaining), key: 'remaining' },
+          { label: t('Zeit', 'Time'), value: formatTime(ride.elapsed), key: 'time' },
         ]),
       );
     }
@@ -573,21 +611,21 @@ export class Hud {
     const header = el('header');
     const picture = el('div', 'wide');
     picture.append(river(trip, BOARD_RIVER, COURSES[trip.route].length).element);
-    header.append(el('h1', undefined, `${goal} erreicht`), picture);
+    header.append(el('h1', undefined, t(`${goal} erreicht`, `You have reached ${goal}`)), picture);
     const time = el('div', 'time');
     time.dataset.summary = 'time';
-    time.append(el('span', 'value', formatTime(summary.elapsed)), el('span', 'unit', summary.elapsed < 3600 ? 'Minuten' : 'Stunden'));
+    time.append(el('span', 'value', formatTime(summary.elapsed)), el('span', 'unit', summary.elapsed < 3600 ? t('Minuten', 'minutes') : t('Stunden', 'hours')));
     const actions = el('div', 'actions');
-    actions.append(button('Zur Streckenwahl', onStart, 'primary'));
+    actions.append(button(t('Zur Streckenwahl', 'Choose a route'), onStart, 'primary'));
     board.append(
       header,
       time,
       facts([
-        { label: 'Strecke', value: formatMetres(summary.distance), key: 'distance' },
-        { label: 'Pace im Schnitt', value: `${formatPace(summary.avgPace)} /500 m`, key: 'avgPace' },
-        { label: 'Schläge im Schnitt', value: `${formatStrokeRate(summary.avgStrokeRate)} pro Minute`, key: 'avgStrokeRate' },
-        ...(summary.avgPower === undefined ? [] : [{ label: 'Leistung im Schnitt', value: `${Math.round(summary.avgPower)} Watt`, key: 'avgPower' }]),
-        ...(summary.avgHeartRate === undefined ? [] : [{ label: 'Puls im Schnitt', value: `${Math.round(summary.avgHeartRate)} pro Minute`, key: 'avgHeartRate' }]),
+        { label: t('Strecke', 'Distance'), value: formatMetres(summary.distance), key: 'distance' },
+        { label: t('Pace im Schnitt', 'Average pace'), value: `${formatPace(summary.avgPace)} /500 m`, key: 'avgPace' },
+        { label: t('Schläge im Schnitt', 'Average stroke rate'), value: `${formatStrokeRate(summary.avgStrokeRate)} ${t('pro Minute', 'per minute')}`, key: 'avgStrokeRate' },
+        ...(summary.avgPower === undefined ? [] : [{ label: t('Leistung im Schnitt', 'Average power'), value: `${Math.round(summary.avgPower)} ${t('Watt', 'watts')}`, key: 'avgPower' }]),
+        ...(summary.avgHeartRate === undefined ? [] : [{ label: t('Puls im Schnitt', 'Average heart rate'), value: `${Math.round(summary.avgHeartRate)} ${t('pro Minute', 'per minute')}`, key: 'avgHeartRate' }]),
       ]),
       actions,
     );

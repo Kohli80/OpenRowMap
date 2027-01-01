@@ -221,7 +221,7 @@ Data sources:
 | Elevation | [Terrain Tiles on AWS](https://registry.opendata.aws/terrain-tiles/) (Mapzen), Terrarium tiles at zoom 13. In Austria they are based on the DGM Österreich (10 m). | © offene Daten Österreichs – Digitales Geländemodell (DGM) Österreich, CC BY 3.0 AT |
 | Surfaces of walls, bridges and ships | [Poly Haven](https://polyhaven.com) | CC0 1.0 |
 
-The attribution is stored in `route.json` and shown at the bottom of the app. The page **Quellen und Lizenzen** lists every source with its licence: data, textures, models, libraries, protocols and literature. Add whatever is newly used to `src/hud/sources.ts`; `test/sources.test.ts` checks that no route credit, surface or shipped library is missing.
+The attribution is stored in `route.json` and shown at the bottom of the app. The page **Über die App** lists every source with its licence: data, textures, models, libraries, protocols and literature. Add whatever is newly used to `src/hud/sources.ts`; `test/sources.test.ts` checks that no route credit, surface or shipped library is missing.
 
 ### Fjord route: the Geirangerfjord
 
@@ -281,7 +281,7 @@ Not checked: ground, trees, people, animals and quay walls. Every building of Lo
 
 All menus are a white board at the left edge; the river stays in sight beside it, with the boat in the middle of the free part.
 
-- **Start screen:** all routes with the course of their river (all drawn to the same scale), length and usual time (at 2:10 /500 m). The chosen route has the button **Diese Strecke rudern**. Choosing another one loads the app again with it, and the device remembers it; a connected rowing machine and fullscreen stay (see [Two pages](#two-pages)). The start screen comes at once and the route loads behind it, in small pieces, so that the page answers taps meanwhile (`src/breathe.ts`).
+- **Start screen:** all routes with the course of their river (all drawn to the same scale), length and usual time (at 2:10 /500 m). The chosen route has the button **Diese Strecke rudern**. Choosing another one loads the app again with it, and the device remembers it; a connected rowing machine and fullscreen stay (see [Two pages](#two-pages)). The start screen comes at once and the route loads behind it, in small pieces, so that the page answers taps meanwhile (`src/breathe.ts`). Until it is there, a turning ring shows at the chosen route and, in the second menu, on the button that starts a ride.
 - **Umgekehrt fahren** turns the chosen route round, for example Ottensheim to Linz, on the Danube then with the current. The direction is remembered for each route. Only the boat goes the other way: ships keep their directions, and distance counts from the other end (`backwards` in `src/route/route.ts`).
 - **Second menu:** light (**Morgen**, **Mittag**, **Abend**, in Linz also **Nacht**), weather (**Klar**, **Nebel**, **Regen**), sounds (**Alles**, **Nur Umgebung** without the strokes, **Aus**), the switch **Namen im Bild zeigen**, then **Rudergerät verbinden** (Web Bluetooth) or **Simulation starten**. While a rowing machine is connected, **Losrudern mit …** takes the place of connecting, and **Trennen** ends the connection. All choices are remembered. With another light only colours, haze and brightness change; the sun direction stays, because the shadows in the orthophoto fit only that one. **Nacht** is the blue hour after sunset, without sun and shadows; a route without it shows **Abend** when **Nacht** was chosen on another one (`NIGHT_ROUTES` in [src/world/atmosphere.ts](src/world/atmosphere.ts)).
 - **While rowing:** pace /500 m and stroke rate at the bottom left, distance and time at the bottom right, all in one size; the pulse above the pace and the power above the time, each only once the machine has sent it (`src/rower/effort.ts`), a dash when the pulse is lost; at the top left the river with the boat on it, the way still to go and the next bridge from 1 km on. Starting a ride switches to fullscreen and landscape and keeps the screen awake, where the browser allows it. The screen also stays on in fullscreen without a ride (`src/tabletMode.ts`).
@@ -290,7 +290,8 @@ All menus are a white board at the left edge; the river stays in sight beside it
 - **Pause:** the button at the top right stops distance and time. On a rowing machine the next stroke goes on, in the simulation the button **Weiterrudern**.
 - **Lost connection:** the ride stands still and the board offers **Neu verbinden**. When it is lost outside a ride, there is no message; the second menu then offers connecting again.
 - **Finish:** a summary, whose button leads back to the start screen.
-- **Quellen**, at the bottom of the start screen, opens a list of all sources and licences, with links and the licence texts of the libraries. **Zurück** or Esc leads back.
+- **Language:** German or English, at the bottom of the start screen; at first that of the browser, English for all others. See [Languages](#languages).
+- **Über die App**, at the bottom of the start screen, tells version, day and commit of the build (**Kopieren** takes them along with the name of the browser) and the licence, then lists all sources and licences, with links and the licence texts of the libraries. **Zurück** or Esc leads back. A plus behind the commit marks a build with changes that were not committed.
 
 The rivers in the menus come from `src/route/courses.ts`, because they show before a route is loaded; `test/courses.test.ts` compares them with the routes. The typeface is Barlow Semi Condensed (OFL), shipped with the app. The icon is `public/icon.svg`; `public/apple-touch-icon.png` is the same boat for home screens.
 
@@ -414,6 +415,14 @@ Start: all shaders are compiled before the first picture (`src/world/warmUp.ts`)
 This folder is inside a Nextcloud sync folder. [.sync-exclude.lst](.sync-exclude.lst) keeps `node_modules/`, `dist/` and other generated folders from being uploaded. Keep it in step with [.gitignore](.gitignore).
 
 ## Installed AI Tools & Skills
+
+### Languages
+
+Both texts stand side by side where they are used: `t('Pause machen', 'Take a break')` from [src/i18n.ts](src/i18n.ts). Call `t` when a text is shown, not in a constant of a module, or a change of language does not reach it. Words that stay on the page belong into `labels` of `src/hud/hud.ts`. The quotations in this Readme are the German texts, and the tests run in German; `test/i18n.test.ts` looks for German left over in the English menus. Names of sights and bridges stay as they are in the country, and the connection log of `?debug=1` stays German.
+
+### Licence
+
+The code and the 3D models made for the app are under the [GNU General Public License, version 3](LICENSE) (`GPL-3.0-only`): free to use, change and pass on, commercially too, as long as the source code goes along under the same licence. Maps, textures, sounds and the shipped libraries keep the licences listed on the page **Über die App** (`src/hud/sources.ts`); data derived from OpenStreetMap are under the ODbL.
 
 ### OpenSpec (spec-driven development)
 
