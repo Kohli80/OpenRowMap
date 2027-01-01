@@ -48,6 +48,18 @@ describe('sources and licences', () => {
     expect(a?.getAttribute('href')).toBe('https://github.com/Kohli80/OpenRowMap');
   });
 
+  it('opens the forms for problems and ideas, filled in by ids that the forms have', () => {
+    const urlOf = (label: string) => new URL([...page.querySelectorAll<HTMLAnchorElement>('.feedback a')].find((a) => a.textContent === label)!.href);
+    const bug = urlOf('Fehler melden');
+    expect(bug.pathname).toBe('/Kohli80/OpenRowMap/issues/new');
+    expect(bug.searchParams.get('version')).toBe(buildText());
+    expect(bug.searchParams.get('browser')).toBe(navigator.userAgent);
+    for (const { searchParams } of [bug, urlOf('Idee vorschlagen')]) {
+      const form = readFileSync(`.github/ISSUE_TEMPLATE/${searchParams.get('template')}`, 'utf8');
+      for (const id of searchParams.keys()) if (id !== 'template') expect(form).toMatch(new RegExp(`id: ${id}\\s`));
+    }
+  });
+
   it('links the word basemap.at in its credit, as its owner asks', () => {
     const credit = [...page.querySelectorAll('.credit')].find((c) => c.textContent!.startsWith('Datenquelle'))!;
     const a = credit.querySelector('a')!;

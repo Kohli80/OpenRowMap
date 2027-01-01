@@ -31,6 +31,8 @@ Every route can also be rowed the other way round.
 
 Choose a route, tap **Connect rowing machine** and pull the handle: the ride begins with the first stroke.
 
+**Something wrong, or an idea?** [Tell us on GitHub](https://github.com/Kohli80/OpenRowMap/issues/new/choose), or use the links on the page **About the app**.
+
 ## Development
 
 All requirements are kept in OpenSpec: what the app does in [`openspec/specs/`](openspec/specs/), planned and finished changes in [`openspec/changes/`](openspec/changes/).
@@ -320,7 +322,7 @@ All menus are a white board at the left edge; the river stays in sight beside it
 - **Lost connection:** the ride stands still and the board offers **Neu verbinden**. When it is lost outside a ride, there is no message; the second menu then offers connecting again.
 - **Finish:** a summary, whose button leads back to the start screen.
 - **Language:** German, English, Spanish, French, Portuguese, Chinese or Hindi, at the bottom of the start screen; at first that of the browser, English for all others. See [Languages](#languages).
-- **Über die App**, at the bottom of the start screen, tells version, day and commit of the build (**Kopieren** takes them along with the name of the browser) and the licence, with a link to the source code on GitHub, then lists all sources and licences, with links and the licence texts of the libraries. **Zurück** or Esc leads back. A plus behind the commit marks a build with changes that were not committed.
+- **Über die App**, at the bottom of the start screen, tells version, day and commit of the build (**Kopieren** takes them along with the name of the browser) and the licence, with links to the source code on GitHub and to its forms for problems and ideas (`.github/ISSUE_TEMPLATE/`; version and browser are filled in), then lists all sources and licences, with links and the licence texts of the libraries. **Zurück** or Esc leads back. A plus behind the commit marks a build with changes that were not committed.
 
 The rivers in the menus come from `src/route/courses.ts`, because they show before a route is loaded; `test/courses.test.ts` compares them with the routes. The typeface is Barlow Semi Condensed (OFL), shipped with the app. The icon is `public/icon.svg`; `public/apple-touch-icon.png` is the same boat for home screens.
 

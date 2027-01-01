@@ -40,6 +40,10 @@ function entry(s: Source): HTMLElement {
   return li;
 }
 
+/** Address of an empty form on GitHub; `fields` are filled in by their ids (.github/ISSUE_TEMPLATE). */
+const issueForm = (template: string, fields: Record<string, string> = {}) =>
+  `${REPOSITORY}/issues/new?${new URLSearchParams({ template, ...fields })}`;
+
 /** What the app is, which build of it, and under which licence. */
 function aboutApp(): HTMLElement {
   const box = el('section', 'about');
@@ -75,7 +79,20 @@ function aboutApp(): HTMLElement {
   );
   const code = el('p');
   code.append(link({ label: t('Quellcode auf GitHub', 'Source code on GitHub'), url: REPOSITORY }));
-  box.append(el('h2', undefined, 'OpenRowMap'), line, el('p', undefined, '© 2026–2027 OpenRowMap contributors'), licence, code);
+  const feedback = el('div', 'feedback');
+  feedback.append(
+    link({ label: t('Fehler melden', 'Report a problem'), url: issueForm('bug.yml', { version: buildText(), browser: navigator.userAgent }) }),
+    link({ label: t('Idee vorschlagen', 'Suggest an idea'), url: issueForm('idea.yml') }),
+  );
+  const how = el(
+    'p',
+    undefined,
+    t(
+      'Beides öffnet ein Formular auf GitHub. Du brauchst dort ein Konto, und alle können deinen Beitrag lesen. Bei Fehlern sind Version und Browser schon eingetragen.',
+      'Both open a form on GitHub. You need an account there, and everybody can read what you write. For problems, version and browser are already filled in.',
+    ),
+  );
+  box.append(el('h2', undefined, 'OpenRowMap'), line, el('p', undefined, '© 2026–2027 OpenRowMap contributors'), licence, code, feedback, how);
   return box;
 }
 

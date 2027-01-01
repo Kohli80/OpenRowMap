@@ -1,0 +1,20 @@
+name: Suggest an idea / Idee vorschlagen
+description: A new route, a feature, or something that could be better. / Eine neue Strecke, eine Funktion oder eine Verbesserung.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Any language is fine. Everybody can read this, so please leave out private details.
+        Jede Sprache ist in Ordnung. Alle können das lesen, bitte nichts Privates hineinschreiben.
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like? / Was wünschst du dir?
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: What would it be good for? / Wofür wäre es gut?
+      description: For a new route, name the river and the start and end. / Bei einer neuen Strecke bitte Fluss, Start und Ziel nennen.

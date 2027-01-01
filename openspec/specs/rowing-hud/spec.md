@@ -53,6 +53,17 @@ The page about the app SHALL begin with the version, the day and the commit of t
 - **WHEN** the user taps "Kopieren" beside the version
 - **THEN** version, day, commit and browser are in the clipboard, or the version is selected where there is no access to it
 
+### Requirement: Reporting problems and ideas
+The page about the app SHALL offer a link for reporting a problem and one for suggesting an idea. Each SHALL open a form of its own on GitHub in a new tab. The page SHALL say that an account is needed there and that the report is public. The app SHALL NOT send anything by itself.
+
+#### Scenario: Reporting a problem on GitHub
+- **WHEN** the user taps "Fehler melden"
+- **THEN** the form for problems opens with version, day, commit and browser filled in, and nothing is sent until the user submits it
+
+#### Scenario: Suggesting an idea
+- **WHEN** the user taps "Idee vorschlagen"
+- **THEN** the form for ideas opens
+
 ### Requirement: Choice of the language
 The start screen SHALL offer German, English, Spanish, French, Portuguese, simplified Chinese and Hindi, each by its own name. At first the app SHALL take the first language of the browser that it speaks, else English. The choice SHALL be remembered on the device.
 

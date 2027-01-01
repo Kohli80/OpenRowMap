@@ -60,6 +60,13 @@
   gap: 0 20px;
   font-weight: 600;
 }
+.sources .feedback {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 28px;
+  margin-top: 14px;
+  font-weight: 600;
+}
 /* A link within a sentence keeps the line's height. */
 .sources p a {
   display: inline;

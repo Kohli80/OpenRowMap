@@ -1,0 +1,36 @@
+# The app fills in `version` and `browser` by these ids (src/hud/sourcesPage.ts).
+name: Report a problem / Fehler melden
+description: Something does not work or looks wrong. / Etwas funktioniert nicht oder sieht falsch aus.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Any language is fine. Everybody can read this report, so please leave out private details.
+        Jede Sprache ist in Ordnung. Alle können diese Meldung lesen, bitte nichts Privates hineinschreiben.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened? / Was ist passiert?
+      description: And what did you expect? Pictures can be dropped in here. / Und was hättest du erwartet? Bilder kannst du hier hineinziehen.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Where and how does it happen? / Wo und wie tritt es auf?
+      description: Route, distance, light and weather, and what you tapped before. / Strecke, Kilometer, Licht und Wetter, und was du davor angetippt hast.
+  - type: input
+    id: machine
+    attributes:
+      label: Rowing machine / Rudergerät
+      description: Make and model, only if it has to do with the connection or the values. / Marke und Modell, nur wenn es um Verbindung oder Werte geht.
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Shown on "About the app". / Steht auf „Über die App“.
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and device / Browser und Gerät
