@@ -60,6 +60,10 @@ describe('languages', () => {
     expect([t('Zurück', 'Back'), document.documentElement.lang]).toEqual(['Retour', 'fr']);
     await setLanguage('pt');
     expect([t('Zurück', 'Back'), usualTime(4131)]).toEqual(['Voltar', 'cerca de 18 minutos']);
+    await setLanguage('zh');
+    expect([t('Zurück', 'Back'), usualTime(19726), formatMetres(12345)]).toEqual(['返回', '约 1 小时 25 分', '12,345 m']);
+    await setLanguage('hi');
+    expect([t('Zurück', 'Back'), usualTime(4131)]).toEqual(['वापस', 'लगभग 18 मिनट']);
   });
 
   it('takes the first one of the browser that the app speaks, else English', () => {
@@ -96,7 +100,7 @@ describe('languages', () => {
     const show = () => hud.showRoutes({ selected: 'linz-ottensheim', trips, onSelect: vi.fn(), onReverse: vi.fn(), onRide: vi.fn(), onSources: vi.fn(), onLanguage });
     show();
     const select = root.querySelector<HTMLSelectElement>('[data-action=language]')!;
-    expect([select.value, ...[...select.options].map((o) => o.textContent)]).toEqual(['de', 'Deutsch', 'English', 'Español', 'Français', 'Português']);
+    expect([select.value, ...[...select.options].map((o) => o.textContent)]).toEqual(['de', 'Deutsch', 'English', 'Español', 'Français', 'Português', '中文', 'हिन्दी']);
     select.value = 'en';
     select.dispatchEvent(new Event('change'));
     expect(onLanguage).toHaveBeenCalledWith('en');
@@ -104,7 +108,7 @@ describe('languages', () => {
     hud.relabel();
     show();
     expect(root.textContent).toContain('Where to today?');
-    expect(root.textContent!.replace(/Deutsch|Español|Français|Português/g, '')).not.toMatch(GERMAN);
+    expect(root.textContent!.replace(/Deutsch|Español|Français|Português|中文|हिन्दी/g, '')).not.toMatch(GERMAN);
     hud.showConnect({ trip: { route: 'linz-ottensheim', back: false }, from: 4210, bluetooth: { ok: false, reason: 'no-adapter' }, onBack: vi.fn(), onBluetooth: vi.fn(), onSimulation: vi.fn(), onRequirements: vi.fn(), names: { on: true, onChange: vi.fn() } });
     expect(root.textContent).not.toMatch(GERMAN);
     hud.showFinish({ distance: 13488, elapsed: 3700, avgPace: 130, avgStrokeRate: 22, avgPower: 150, avgHeartRate: 140 }, { route: 'linz-ottensheim', back: false }, vi.fn());

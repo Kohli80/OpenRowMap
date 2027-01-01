@@ -552,7 +552,7 @@ export async function startApp(canvas: HTMLCanvasElement, hudRoot: HTMLElement, 
     keepRide();
     hud.showHalt({
       id: 'pause',
-      title: 'Pause',
+      title: t('Pause', 'Pause'),
       text: strokes ? t('Die Zeit steht. Mit dem nächsten Schlag geht es weiter.', 'The clock has stopped. It goes on with your next stroke.') : t('Die Zeit steht.', 'The clock has stopped.'),
       ride: standing(),
       buttons: [{ label: t('Weiterrudern', 'Row on'), onClick: () => session.resume() }, leave],

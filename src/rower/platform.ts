@@ -41,7 +41,7 @@ export function platformOf(nav: { userAgent: string; maxTouchPoints?: number; br
 
 /** `Firefox auf Windows`; undefined when neither is known. */
 export function platformName({ system, browser }: Platform): string | undefined {
-  return browser && system ? `${browser} ${t('auf', 'on')} ${system}` : (browser ?? system);
+  return browser && system ? t('{0} auf {1}', '{0} on {1}', browser, system) : (browser ?? system);
 }
 
 /** What stands in the way and what to do about it here. */

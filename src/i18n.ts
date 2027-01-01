@@ -10,6 +10,8 @@ export const LANGUAGES = [
   { id: 'es', label: 'Español', locale: 'es-ES' },
   { id: 'fr', label: 'Français', locale: 'fr-FR' },
   { id: 'pt', label: 'Português', locale: 'pt-PT' },
+  { id: 'zh', label: '中文', locale: 'zh-CN' },
+  { id: 'hi', label: 'हिन्दी', locale: 'hi-IN' },
 ] as const;
 
 export type Language = (typeof LANGUAGES)[number]['id'];
@@ -38,6 +40,8 @@ const TEXTS: Partial<Record<Language, () => Promise<{ default: Record<string, st
   es: () => import('./languages/es'),
   fr: () => import('./languages/fr'),
   pt: () => import('./languages/pt'),
+  zh: () => import('./languages/zh'),
+  hi: () => import('./languages/hi'),
 };
 const loaded = new Map<Language, Record<string, string>>();
 

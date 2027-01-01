@@ -95,7 +95,7 @@ const connectionText = (): Record<HudConnection, string> => ({
   connected: t('Verbunden', 'Connected'),
   connecting: t('Verbinde …', 'Connecting …'),
   disconnected: t('Getrennt', 'Disconnected'),
-  simulated: 'Simulation',
+  simulated: t('Simulation', 'Simulation'),
 });
 
 const bluetoothProblem = (): Record<Exclude<BluetoothSupport, { ok: true }>['reason'], string> => ({
@@ -296,7 +296,7 @@ export class Hud {
     lines.append(this.remaining, this.bridge, this.connection);
     this.where.append(this.riverBox, lines);
 
-    this.pauseButton.setAttribute('aria-label', 'Pause');
+    this.labels.push(() => this.pauseButton.setAttribute('aria-label', t('Pause', 'Pause')));
     this.pauseButton.append(svg('svg', { viewBox: '0 0 22 24', 'aria-hidden': 'true' }, svg('path', { d: 'M5 2V22M17 2V22' })));
 
     this.labels.push(() => this.soundButton.setAttribute('aria-label', t('Geräusche', 'Sounds')));
@@ -383,7 +383,7 @@ export class Hud {
     const goal = this.trip ? tripText(this.trip).goal : '';
     this.remaining.textContent = t('noch {0} bis {1}', '{0} to {1}', formatKm(v.remaining), goal);
     // In steps of 10 m, so that the line stays calm.
-    this.bridge.textContent = v.bridge ? `${v.bridge.name} in ${formatMetres(Math.ceil(v.bridge.distance / 10) * 10)}` : '';
+    this.bridge.textContent = v.bridge ? t('{0} in {1}', '{0} in {1}', v.bridge.name, formatMetres(Math.ceil(v.bridge.distance / 10) * 10)) : '';
     this.river?.show(v.distance);
   }
 

@@ -54,7 +54,7 @@ The page about the app SHALL begin with the version, the day and the commit of t
 - **THEN** version, day, commit and browser are in the clipboard, or the version is selected where there is no access to it
 
 ### Requirement: Choice of the language
-The start screen SHALL offer German, English, Spanish, French and Portuguese, each by its own name. At first the app SHALL take the first language of the browser that it speaks, else English. The choice SHALL be remembered on the device.
+The start screen SHALL offer German, English, Spanish, French, Portuguese, simplified Chinese and Hindi, each by its own name. At first the app SHALL take the first language of the browser that it speaks, else English. The choice SHALL be remembered on the device.
 
 #### Scenario: Changing the language
 - **WHEN** the user chooses "English"

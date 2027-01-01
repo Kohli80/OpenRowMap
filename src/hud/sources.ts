@@ -30,7 +30,7 @@ export interface SourceGroup {
 }
 
 /** Creative Commons explains its licences in many languages. */
-const deed = (label: string, path: string): Link => ({ label, url: `https://creativecommons.org/${path}/deed.${language()}` });
+const deed = (label: string, path: string): Link => ({ label, url: `https://creativecommons.org/${path}/deed.${language() === 'zh' ? 'zh-hans' : language()}` });
 const ccBy = () => deed('CC BY 4.0', 'licenses/by/4.0');
 const cc0 = () => deed('CC0 1.0', 'publicdomain/zero/1.0');
 const MIT: Link = { label: 'MIT', url: 'https://spdx.org/licenses/MIT.html' };

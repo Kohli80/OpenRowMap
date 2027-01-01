@@ -65,11 +65,11 @@ export function rowedPart(points: Point[], share: number): Point[] {
 /** Seconds per 500 m that the menus reckon with. */
 const USUAL_PACE = 130;
 
-/** "etwa 18 Minuten", "etwa 1 Stunde 25" or "about 18 minutes", "about 1 hour 25"; from half an hour on in steps of 5 minutes. */
+/** "etwa 18 Minuten", "etwa 1 Stunde 25" or "about 18 minutes", "about 1 hour 25 min"; from half an hour on in steps of 5 minutes. */
 export function usualTime(metres: number): string {
   const exact = (metres / 500) * (USUAL_PACE / 60);
   const minutes = Math.max(1, exact < 30 ? Math.round(exact) : Math.round(exact / 5) * 5);
   if (minutes < 60) return `${t('etwa', 'about')} ${minutes} ${minutes === 1 ? t('Minute', 'minute') : t('Minuten', 'minutes')}`;
   const hours = Math.floor(minutes / 60);
-  return `${t('etwa', 'about')} ${hours} ${hours === 1 ? t('Stunde', 'hour') : t('Stunden', 'hours')}${minutes % 60 ? ` ${minutes % 60}` : ''}`;
+  return `${t('etwa', 'about')} ${hours} ${hours === 1 ? t('Stunde', 'hour') : t('Stunden', 'hours')}${minutes % 60 ? ` ${t('{0}', '{0} min', String(minutes % 60))}` : ''}`;
 }

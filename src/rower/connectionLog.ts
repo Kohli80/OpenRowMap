@@ -3,7 +3,7 @@ import { Emitter } from './rowerSource';
 
 /** The way to a running connection, in order. */
 export const CONNECTION_STAGES = [
-  { id: 'browser', label: 'Browser' },
+  { id: 'browser', get label() { return t('Browser', 'Browser'); } },
   { id: 'picker', get label() { return t('Gerät wählen', 'Choose the device'); } },
   { id: 'gatt', get label() { return t('Verbinden', 'Connect'); } },
   { id: 'services', get label() { return t('Dienste lesen', 'Read the services'); } },
